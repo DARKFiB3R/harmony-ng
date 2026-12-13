@@ -39,14 +39,16 @@ void render_frame(void);
 void render_screen(void);
 void render_header(void);
 void header_layout(header_layout_t *l);
-/* Page dots in the middle of the status bar: the pages of the running activity a swipe moves
- * between (its commands, then its number pad), as the carousel home's dots */
+/* Page dots in the middle of the status bar show the available screens in navigation order. */
 #define PAGE_DOT_SIZE  6
 #define PAGE_DOT_PITCH 10
-/* How many such pages there are (0 on any other screen, over Help or the Sleep Timer, or with no
- * activity running) and, in *current, the one shown (0 the commands, 1 the number pad) */
+/* The number of page dots and the current index. Over Help or the Sleep Timer there are no dots. */
 int activity_pages(int *current);
 int ui_top_nav_pages(ui_view_t *out, int max, int *cur_idx);
+/* The running activity's available pages, in swipe order. Commands is always available. */
+int activity_page_order(ui_view_t pages[3]);
+void activity_open_page(ui_view_t page);
+bool activity_step_page(int direction);
 int ui_screen_btn_row_h(void);
 int ui_list_row_h(void);
 int ui_list_row_pitch(void);

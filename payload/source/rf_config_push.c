@@ -601,7 +601,7 @@ static void *config_push_once(void *arg) {
             }
             free(entries);
 
-            /* 4b. Per-activity UI flags (numpadDisabled, favoritesEnabled, favoritesIconOnly) &
+            /* 4b. Per-activity UI flags &
              * per-key confirm rules */
             if (act_ui_opts || btn_layout) {
                 pthread_mutex_lock(&g_map_lock);
@@ -624,6 +624,8 @@ static void *config_push_once(void *arg) {
                         if (jnd && cJSON_IsTrue(jnd)) aflags |= RF_ACT_FLAG_NUMPAD_DISABLED;
                         if (jfe && cJSON_IsTrue(jfe)) aflags |= RF_ACT_FLAG_FAVORITES_ENABLED;
                         if (jfi && cJSON_IsTrue(jfi)) aflags |= RF_ACT_FLAG_FAVORITES_ICON_ONLY;
+                        cJSON *jcf = cJSON_GetObjectItemCaseSensitive(aobj, "channelsFirst");
+                        if (cJSON_IsTrue(jcf)) aflags |= RF_ACT_FLAG_CHANNELS_FIRST;
                         if (aflags) {
                             uint8_t ap[25] = {0};
                             strncpy((char *)&ap[0], ctxs[ci], 11);

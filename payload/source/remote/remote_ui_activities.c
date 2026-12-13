@@ -20,6 +20,42 @@ bool remote_view_follows_hub(void) {
            g_current_view == VIEW_GESTURES || g_current_view == VIEW_NOT_PAIRED;
 }
 
+int activity_page_order(ui_view_t pages[3]) {
+    int count = 0;
+    bool channels_first = activity_channels_first();
+    if (!channels_first) pages[count++] = VIEW_DEVICES;
+    if (channels_first && activity_favorites_enabled()) pages[count++] = VIEW_FAVORITES;
+    if (activity_numpad_enabled()) pages[count++] = VIEW_NUMPAD;
+    if (channels_first) pages[count++] = VIEW_DEVICES;
+    else if (activity_favorites_enabled()) pages[count++] = VIEW_FAVORITES;
+    return count;
+}
+
+void activity_open_page(ui_view_t page) {
+    if (page == VIEW_NUMPAD && numpad_open()) return;
+    if (page == VIEW_FAVORITES && favorites_open()) return;
+    g_current_view = VIEW_DEVICES;
+}
+
+bool activity_step_page(int direction) {
+    ui_view_t pages[3];
+    int count = activity_page_order(pages);
+    for (int i = 0; i < count; i++) {
+        if (pages[i] != g_current_view) continue;
+        int target = i + direction;
+        if (target < 0 || target >= count) return false;
+        activity_open_page(pages[target]);
+        return true;
+    }
+    return false;
+}
+
+static void open_first_activity_page(void) {
+    ui_view_t pages[3];
+    activity_page_order(pages);
+    activity_open_page(pages[0]);
+}
+
 /* The number pad, favorites grid and gesture screen stay up while their activity runs: a wake or
  * a query reply that reports the same activity must not close them. A switch to another activity
  * ends on that activity's screen, as a switch from any other view does. */
@@ -28,7 +64,9 @@ static void show_activity_screen(const char *act_id) {
     if (running && g_current_view == VIEW_NUMPAD && numpad_is_for(act_id) && activity_numpad_enabled()) return;
     if (running && g_current_view == VIEW_FAVORITES && favorites_is_for(act_id) && activity_favorites_enabled()) return;
     if (running && g_current_view == VIEW_GESTURES && gestures_is_for(act_id)) return;
-    g_current_view = running ? VIEW_DEVICES : VIEW_ACTIVITIES;
+    if (!running) g_current_view = VIEW_ACTIVITIES;
+    else if (strcmp(g_active_activity_id, act_id) == 0) open_first_activity_page();
+    else g_current_view = VIEW_DEVICES; /* Wait for the Hub to confirm the activity. */
 }
 
 void remote_show_switch_target(void) {
@@ -94,7 +132,7 @@ void request_activity_switch_with_confirm(int act_idx) {
     if (strcmp(g_active_activity_id, sel->id) == 0) {
         /* Already running: open its screen, as after a switch */
         g_confirm_pending_idx = -1;
-        g_current_view = VIEW_DEVICES;
+        open_first_activity_page();
         g_selected_device_cmd = 0;
         render_screen();
         return;

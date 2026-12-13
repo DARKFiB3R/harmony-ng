@@ -443,6 +443,7 @@ bool rf_activity_key_requires_confirm(uint16_t rf_code);
 bool activity_numpad_enabled(void);
 bool activity_favorites_enabled(void);
 bool activity_favorites_icon_only(void);
+bool activity_channels_first(void);
 int get_active_btn_count(uint8_t ctype);
 int get_active_btn_item(uint8_t ctype, int filtered_idx, char *out_label, size_t label_len, uint8_t *out_btn_index, uint8_t *out_atype, char *out_icon, size_t icon_len, uint16_t *out_icon_id, uint8_t *out_width, uint8_t *out_icon_only, uint8_t *out_confirm);
 int get_active_dev_cmd_count(void);

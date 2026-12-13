@@ -337,6 +337,11 @@ bool activity_favorites_icon_only(void) {
     return a && (a->ui_flags & RF_ACT_FLAG_FAVORITES_ICON_ONLY) != 0;
 }
 
+bool activity_channels_first(void) {
+    const rf_activity_t *a = active_rf_act();
+    return a && (a->ui_flags & RF_ACT_FLAG_CHANNELS_FIRST) != 0;
+}
+
 int get_active_btn_count(uint8_t ctype) {
     if (!g_has_hub_config || g_rf_button_count == 0) {
         return 0;

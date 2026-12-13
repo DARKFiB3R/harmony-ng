@@ -199,13 +199,8 @@ int ui_top_nav_pages(ui_view_t *out, int max, int *cur_idx) {
         list[n++] = VIEW_SETTINGS;
     } else {
         bool has_acts = has_configured_activities();
-        bool running = g_active_activity_id[0] && strcmp(g_active_activity_id, "-1") != 0;
         if (has_acts) list[n++] = VIEW_ACTIVITIES;
-        list[n++] = VIEW_DEVICES;
-        if (running) {
-            if (activity_numpad_enabled()) list[n++] = VIEW_NUMPAD;
-            if (activity_favorites_enabled()) list[n++] = VIEW_FAVORITES;
-        }
+        n += activity_page_order(list + n);
         list[n++] = VIEW_DEVICE_BROWSER;
         list[n++] = VIEW_SETTINGS;
     }

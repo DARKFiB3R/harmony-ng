@@ -811,6 +811,10 @@ export class HarmonyAppRemotesScreen extends HarmonyAppRemotesB25 {
     if (numpad) numpad.style.display = numpadShown ? '' : 'none';
     const globalNumpadEnabled = !(this.remoteConfig?.numpadEnabled === false || this.remoteConfig?.numpad_enabled === 0);
     const actNumpadDisabled = Boolean(actMap.numpadDisabled);
+    const pageOrder = document.getElementById('remoteActPageOrder');
+    if (pageOrder) pageOrder.value = actMap.channelsFirst ? 'channels' : 'commands';
+    const npSwipeHint = document.getElementById('remoteActNumpadSwipeHint');
+    if (npSwipeHint) npSwipeHint.style.display = actMap.channelsFirst ? 'none' : '';
     const npChk = document.getElementById('remoteActNumpadEnabled');
     if (npChk) {
       npChk.checked = globalNumpadEnabled && !actNumpadDisabled;

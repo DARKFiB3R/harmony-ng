@@ -3375,12 +3375,20 @@
                   <span data-i18n="enabled_lbl">Enabled</span>
                 </label>
               </div>
+              <div style="margin-bottom:8px;">
+                <label for="remoteActPageOrder" data-i18n="activity_page_order">Opening screen</label>
+                <select id="remoteActPageOrder" class="form-control">
+                  <option value="commands" data-i18n="activity_commands_first">Activity buttons first</option>
+                  <option value="channels" data-i18n="activity_channels_first">Favourites or number pad first</option>
+                </select>
+                <p class="help" data-i18n="activity_channels_first_help">Opens Favourites when configured, then the number pad, then activity buttons.</p>
+              </div>
               <div id="remoteActNumpadCtrlRow" style="margin-bottom:8px;">
                 <label for="remoteActNumpadDevice" style="font-size:11px;display:block;margin-bottom:3px;" data-i18n="numpad_controls_device_lbl">Controls Device:</label>
                 <select id="remoteActNumpadDevice" class="form-control" style="font-size:12px;padding:4px 6px;"></select>
               </div>
               <div class="remote-numpad-hint" id="remoteNumpadDisabledHint" style="display:none;color:var(--warning);" data-i18n="numpad_disabled_hint">Number pad is disabled for this activity or remote.</div>
-              <div class="remote-numpad-hint" data-i18n="numpad_hint">On the remote, swipe left on the activity screen to open it.</div>
+              <div id="remoteActNumpadSwipeHint" class="remote-numpad-hint" data-i18n="numpad_hint">On the remote, swipe left on the activity screen to open it.</div>
               <div class="remote-numpad-grid" translate="no">
                 <button type="button" class="remote-hotspot rect" data-btn="Number1" title="1">1</button>
                 <button type="button" class="remote-hotspot rect" data-btn="Number2" title="2">2</button>

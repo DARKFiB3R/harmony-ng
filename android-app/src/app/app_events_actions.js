@@ -391,6 +391,14 @@ export class HarmonyAppEventsActions extends HarmonyAppEventsNav {
     document.getElementById('rfCopySlotCancelBtn')?.addEventListener('click', () => this.closeCopySlotModal());
     document.getElementById('rfCopySlotConfirmBtn')?.addEventListener('click', () => this.confirmCopySlotModal());
     document.getElementById('rfCopySourceSelect')?.addEventListener('change', () => this.updateCopySlotNote());
+    document.getElementById('remoteActPageOrder')?.addEventListener('change', (e) => {
+      const actId = this.remoteSelectedActivityId || document.getElementById('remoteActivitySelect')?.value;
+      if (!actId || actId === '-1') return;
+      this.remoteMapData.activities ??= {};
+      const map = this.remoteMapData.activities[actId] ??= {};
+      if (e.target.value === 'channels') map.channelsFirst = true;
+      else delete map.channelsFirst;
+    });
     document.getElementById('remoteActNumpadEnabled')?.addEventListener('change', (e) => {
       const actId = this.remoteSelectedActivityId || '-1';
       if (!this.remoteMapData.activities) this.remoteMapData.activities = {};
