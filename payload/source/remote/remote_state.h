@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <stdint.h>
 #include <stdbool.h>
+#include <stdatomic.h>
 #include <string.h>
 #include <ctype.h>
 #include <fcntl.h>
@@ -382,7 +383,7 @@ extern int g_touch_cur_x;
 extern int g_touch_cur_y;
 extern int g_touch_down_x;
 extern int g_touch_down_y;
-extern bool g_touch_is_down;
+extern atomic_bool g_touch_is_down;
 extern bool g_touch_need_down_latch;
 extern uint64_t g_touch_down_ms;
 

@@ -17,6 +17,8 @@ extern "C" {
 
 /* Movement in screen pixels that still counts as a tap, by touch sensitivity */
 int touch_tap_slop(void);
+/* -1 for a left swipe, 1 for a right swipe, or 0 before page navigation wins. */
+int page_swipe_direction(int dx, int dy);
 
 void home_scroll_touch_down(int x, int y, uint64_t ms);
 /* Returns whether the screen needs a new frame */
@@ -74,6 +76,7 @@ void list_scroll_cancel(void);
 
 /* Either scroller is moving: frames are paced to the display, and slow work waits */
 bool ui_scroll_active(void);
+bool ui_scroll_dragging(void);
 /* Either is settling: the main loop draws its frames without waiting for input */
 bool ui_scroll_settling(void);
 

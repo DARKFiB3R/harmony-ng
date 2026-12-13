@@ -11,6 +11,16 @@
 #include "remote_fb.h"
 
 uint16_t g_backbuffer[FB_WIDTH * FB_HEIGHT];
+static uint16_t *s_draw_pixels = g_backbuffer;
+static uint32_t s_asset_revision;
+
+void fb_draw_target(uint16_t *pixels) {
+    s_draw_pixels = pixels ? pixels : g_backbuffer;
+}
+
+uint32_t fb_asset_revision(void) {
+    return s_asset_revision;
+}
 uint16_t g_bg_wallpaper[FB_WIDTH * FB_HEIGHT];
 bool g_has_wallpaper = false;
 
@@ -124,13 +134,14 @@ void fb_clip_reset(void) {
 }
 
 void fb_fill_rect(int x, int y, int w, int h, uint16_t color) {
-    for (int j = y; j < y + h && j < g_clip_y1; j++) {
-        if (j < g_clip_y0) continue;
-        for (int i = x; i < x + w && i < FB_WIDTH; i++) {
-            if (i < 0) continue;
-            g_backbuffer[j * FB_WIDTH + i] = color;
-        }
-    }
+    int left = x < 0 ? 0 : x, right = x + w < FB_WIDTH ? x + w : FB_WIDTH;
+    int top = y < g_clip_y0 ? g_clip_y0 : y, bottom = y + h < g_clip_y1 ? y + h : g_clip_y1;
+    if (left >= right || top >= bottom) return;
+    uint16_t *row = s_draw_pixels + top * FB_WIDTH + left;
+    int width = right - left;
+    for (int i = 0; i < width; i++) row[i] = color;
+    for (int j = top + 1; j < bottom; j++)
+        memcpy(s_draw_pixels + j * FB_WIDTH + left, row, (size_t)width * sizeof(*row));
 }
 
 void fb_draw_rect(int x, int y, int w, int h, uint16_t color) {
@@ -225,9 +236,9 @@ void fb_draw_text_aa(int x, int y, const char *text, uint16_t fg_color, const fo
                     uint8_t alpha = src[r * g->w + col];
                     if (alpha == 0) continue;
                     if (alpha == 255) {
-                        g_backbuffer[py * FB_WIDTH + px] = fg_color;
+                        s_draw_pixels[py * FB_WIDTH + px] = fg_color;
                     } else {
-                        uint16_t bg = g_backbuffer[py * FB_WIDTH + px];
+                        uint16_t bg = s_draw_pixels[py * FB_WIDTH + px];
                         uint8_t bg_r = ((bg >> 11) & 0x1F) << 3;
                         uint8_t bg_g = ((bg >> 5) & 0x3F) << 2;
                         uint8_t bg_b = (bg & 0x1F) << 3;
@@ -240,7 +251,7 @@ void fb_draw_text_aa(int x, int y, const char *text, uint16_t fg_color, const fo
                         uint8_t out_g = (fg_g * alpha + bg_g * (255 - alpha)) >> 8;
                         uint8_t out_b = (fg_b * alpha + bg_b * (255 - alpha)) >> 8;
 
-                        g_backbuffer[py * FB_WIDTH + px] = ((out_r >> 3) << 11) | ((out_g >> 2) << 5) | (out_b >> 3);
+                        s_draw_pixels[py * FB_WIDTH + px] = ((out_r >> 3) << 11) | ((out_g >> 2) << 5) | (out_b >> 3);
                     }
                 }
             }
@@ -253,7 +264,7 @@ void fb_draw_text_aa(int x, int y, const char *text, uint16_t fg_color, const fo
    cached under "<path>@<w>x<h>" (and the line art colour, when recoloured), so a frame only
    composites it. */
 typedef struct {
-    char path[128];
+    char path[160];
     int w, h;
     unsigned char *rgba;
 } cached_png_t;
@@ -357,9 +368,9 @@ static void blit_rgba(int dst_x, int dst_y, const unsigned char *data, int w, in
             if (recolor) recolor_pixel(&r, &g, &b, a);
 
             if (a == 255) {
-                g_backbuffer[py * FB_WIDTH + px] = ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3);
+                s_draw_pixels[py * FB_WIDTH + px] = ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3);
             } else {
-                uint16_t bg = g_backbuffer[py * FB_WIDTH + px];
+                uint16_t bg = s_draw_pixels[py * FB_WIDTH + px];
                 uint8_t bg_r = ((bg >> 11) & 0x1F) << 3;
                 uint8_t bg_g = ((bg >> 5) & 0x3F) << 2;
                 uint8_t bg_b = (bg & 0x1F) << 3;
@@ -368,13 +379,13 @@ static void blit_rgba(int dst_x, int dst_y, const unsigned char *data, int w, in
                 uint8_t out_g = (g * a + bg_g * (255 - a)) >> 8;
                 uint8_t out_b = (b * a + bg_b * (255 - a)) >> 8;
 
-                g_backbuffer[py * FB_WIDTH + px] = ((out_r >> 3) << 11) | ((out_g >> 2) << 5) | (out_b >> 3);
+                s_draw_pixels[py * FB_WIDTH + px] = ((out_r >> 3) << 11) | ((out_g >> 2) << 5) | (out_b >> 3);
             }
         }
     }
 }
 
-bool blit_png_file(int dst_x, int dst_y, int target_w, int target_h, const char *filepath) {
+static bool prepare_png_file(int dst_x, int dst_y, int target_w, int target_h, const char *filepath, bool draw) {
     if (!filepath || !filepath[0] || target_w <= 0 || target_h <= 0) return false;
     char themed[160];
     filepath = theme_stock_path(filepath, themed, sizeof(themed));
@@ -391,7 +402,7 @@ bool blit_png_file(int dst_x, int dst_y, int target_w, int target_h, const char 
     }
     cached_png_t *c = png_cache_find(scaled_key);
     if (c) {
-        blit_rgba(dst_x, dst_y, c->rgba, c->w, c->h, false);
+        if (draw) blit_rgba(dst_x, dst_y, c->rgba, c->w, c->h, false);
         return true;
     }
 
@@ -413,12 +424,12 @@ bool blit_png_file(int dst_x, int dst_y, int target_w, int target_h, const char 
     }
 
     if (w == target_w && h == target_h) {
-        blit_rgba(dst_x, dst_y, data, w, h, recolor);
+        if (draw) blit_rgba(dst_x, dst_y, data, w, h, recolor);
     } else {
         unsigned char *scaled = scale_rgba(data, w, h, target_w, target_h, recolor);
         g_png_scales++;
         if (scaled) {
-            blit_rgba(dst_x, dst_y, scaled, target_w, target_h, false);
+            if (draw) blit_rgba(dst_x, dst_y, scaled, target_w, target_h, false);
             if (!png_cache_add(scaled_key, target_w, target_h, scaled)) free(scaled);
         }
     }
@@ -428,7 +439,16 @@ bool blit_png_file(int dst_x, int dst_y, int target_w, int target_h, const char 
     return true;
 }
 
+bool blit_png_file(int dst_x, int dst_y, int target_w, int target_h, const char *filepath) {
+    return prepare_png_file(dst_x, dst_y, target_w, target_h, filepath, true);
+}
+
+void fb_cache_png_file(int width, int height, const char *path) {
+    prepare_png_file(0, 0, width, height, path, false);
+}
+
 void load_wallpaper_asset(void) {
+    s_asset_revision++;
     g_has_wallpaper = false;
     if (strcmp(g_theme.wallpaper, "none") == 0) return; /* render_frame fills the theme's background */
     const char *paths[] = {
@@ -482,6 +502,7 @@ void load_wallpaper_asset(void) {
 void fb_invalidate_png_cache(const char *substr) {
     if (!substr) return;
     pthread_mutex_lock(&g_render_mutex);
+    s_asset_revision++;
     for (int i = 0; i < g_png_cache_count; ) {
         if (strstr(g_png_cache[i].path, substr)) {
             free(g_png_cache[i].rgba); /* stbi_load() and scale_rgba() memory, both malloc */

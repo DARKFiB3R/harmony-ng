@@ -15,6 +15,8 @@
 
 #include "remote/remote_state.h"
 #include "remote/remote_fb.h"
+#include "remote/remote_ui.h"
+#include "remote/remote_ui_scroll.h"
 
 /* A 4x4 RGBA PNG */
 static const unsigned char k_png[] = {
@@ -53,6 +55,28 @@ int main(void) {
             fail = 1;
         }
         fb_invalidate_png_cache("activity_12"); /* what the remote does when the icon is updated */
+    }
+
+    if (!fail) {
+        /* The icon on the next grid page is cold. Draw at rest, then drag its page into view. */
+        g_current_view = VIEW_ACTIVITIES;
+        g_home_layout = HOME_LAYOUT_GRID;
+        int next = activity_page_size();
+        g_activity_count = next + 1;
+        snprintf(g_activities[next].icon_path, sizeof(g_activities[next].icon_path), "%s", path);
+        render_activities_screen();
+        fb_png_work_take(&decodes, &scales);
+        if (decodes != 1 || scales != 1) {
+            printf("[-] The Activities grid did %d decodes and %d scales at rest, expected 1 and 1\n", decodes, scales);
+            fail = 1;
+        }
+        home_scroll_set_offset(-HOME_PAGE_PITCH + 8);
+        render_activities_screen();
+        fb_png_work_take(&decodes, &scales);
+        if (decodes || scales) {
+            printf("[-] The first drag frame did %d decodes and %d scales, expected 0 and 0\n", decodes, scales);
+            fail = 1;
+        }
     }
     unlink(path);
     rmdir(dir);

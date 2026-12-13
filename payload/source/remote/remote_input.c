@@ -331,6 +331,22 @@ void remote_haptic_tap(void) {
     close(fd);
 }
 
+bool handle_activity_page_swipe(int x, int y) {
+    if (!g_screen_on || !g_touch_enabled || g_menu_open || ui_help_active() || ui_sleep_active() ||
+        g_link_panel_open || g_key_hint_pending || ui_charging_page_active() ||
+        g_is_switching_activity || g_is_syncing_config || g_is_ota_updating || ui_scroll_dragging()) return false;
+    if (g_current_view != VIEW_ACTIVITIES && g_current_view != VIEW_DEVICES &&
+        g_current_view != VIEW_NUMPAD && g_current_view != VIEW_FAVORITES) return false;
+    if (g_current_view == VIEW_ACTIVITIES && home_layout_is_carousel() &&
+        g_touch_down_y >= UI_CONTENT_Y && activity_list_count() > 1) return false;
+    int swipe = page_swipe_direction(x - g_touch_down_x, y - g_touch_down_y);
+    if (!(swipe > 0 && ui_go_back()) && !(swipe < 0 && activity_step_page(1))) return false;
+    home_scroll_cancel();
+    list_scroll_cancel();
+    g_screen_dirty = true;
+    return true;
+}
+
 void handle_screen_touch_tap(int x, int y) {
     reset_idle_timer();
     if (!g_screen_on) {
@@ -372,6 +388,11 @@ void handle_screen_touch_tap(int x, int y) {
         return;
     }
 
+    if (handle_activity_page_swipe(x, y)) {
+        render_screen();
+        return;
+    }
+
     if (is_tap && y < UI_CONTENT_Y) {
         header_layout_t l;
         pthread_mutex_lock(&g_render_mutex); /* measures text with the theme fonts, which a theme change frees */
@@ -393,9 +414,14 @@ void handle_screen_touch_tap(int x, int y) {
         return;
     }
 
-    /* A right swipe goes back; a left swipe advances through the activity's available pages. */
+    /* A short horizontal swipe against the end of a page sequence is never a tap. */
+    if (page_swipe_direction(dx, dy) &&
+        (g_current_view == VIEW_ACTIVITIES || g_current_view == VIEW_DEVICES ||
+         g_current_view == VIEW_NUMPAD || g_current_view == VIEW_FAVORITES)) return;
+
+    /* The other screens still use a right swipe to go back. */
     if (!is_tap && abs(dx) >= h_thresh && abs(dx) >= (abs(dy) * 3 / 2) && y < FB_HEIGHT) {
-        if ((dx > 0 && ui_go_back()) || (dx < 0 && activity_step_page(1))) render_screen();
+        if (dx > 0 && ui_go_back()) render_screen();
         return;
     }
 

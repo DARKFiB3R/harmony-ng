@@ -23,7 +23,8 @@ typedef struct { sample_t samples[8]; int count; } tracker_t;
 static struct {
     bool tracking;     /* a touch went down on the home screen's pages */
     bool dragging;     /* it moved past the tap slop, mostly vertically */
-    int down_x, down_y;
+    bool caught;       /* the touch grabbed a page that was still settling */
+    int down_x, down_y, last_axis, raw_offset;
     int offset;
     tracker_t finger;
     bool settling;
@@ -34,6 +35,12 @@ static struct {
 
 int touch_tap_slop(void) {
     return g_touch_sensitivity == 1 ? 16 : (g_touch_sensitivity == 3 ? 25 : 20);
+}
+
+int page_swipe_direction(int dx, int dy) {
+    int threshold = g_touch_sensitivity == 1 ? 26 : (g_touch_sensitivity == 3 ? 16 : 20);
+    if (abs(dx) < threshold || abs(dx) * 4 < abs(dy) * 5) return 0;
+    return dx < 0 ? -1 : 1;
 }
 
 static int page_count(void) {
@@ -60,13 +67,9 @@ static bool can_scroll(void) {
 }
 
 /* The finger's travel as a page offset, resisting past the first and last page */
-static int drag_offset(int d) {
-    bool no_prev = current_page() == 0, no_next = current_page() >= page_count() - 1;
-    if ((d > 0 && no_prev) || (d < 0 && no_next)) {
-        int edge = d / EDGE_RESISTANCE;
-        return edge > EDGE_MAX_PX ? EDGE_MAX_PX : (edge < -EDGE_MAX_PX ? -EDGE_MAX_PX : edge);
-    }
-    return d > pitch() ? pitch() : (d < -pitch() ? -pitch() : d);
+static bool home_at_edge(int offset) {
+    return (offset > 0 && current_page() == 0) ||
+           (offset < 0 && current_page() >= page_count() - 1);
 }
 
 static void add_sample(tracker_t *t, int pos, uint64_t ms) {
@@ -92,14 +95,17 @@ static float release_velocity(const tracker_t *t) {
 }
 
 void home_scroll_touch_down(int x, int y, uint64_t ms) {
-    s.tracking = false;
-    s.dragging = false;
-    if (s.settling || !can_scroll() || y < UI_CONTENT_Y) return;
+    s.tracking = s.dragging = s.caught = false;
+    if (!can_scroll() || y < UI_CONTENT_Y) return;
     s.tracking = true;
+    s.caught = s.settling;
+    s.settling = false;
     s.down_x = x;
     s.down_y = y;
+    s.last_axis = sideways() ? x : y;
+    s.raw_offset = home_at_edge(s.offset) ? s.offset * EDGE_RESISTANCE : s.offset;
     s.finger.count = 0;
-    add_sample(&s.finger, sideways() ? x : y, ms);
+    add_sample(&s.finger, s.last_axis, ms);
 }
 
 bool home_scroll_touch_move(int x, int y, uint64_t ms) {
@@ -108,14 +114,22 @@ bool home_scroll_touch_move(int x, int y, uint64_t ms) {
         home_scroll_cancel();
         return true;
     }
-    add_sample(&s.finger, sideways() ? x : y, ms);
+    int axis = sideways() ? x : y;
+    add_sample(&s.finger, axis, ms);
     int along = sideways() ? x - s.down_x : y - s.down_y;
     int across = sideways() ? y - s.down_y : x - s.down_x;
     if (!s.dragging) {
-        if (abs(along) <= touch_tap_slop() || abs(along) < abs(across)) return false;
+        int slop = sideways() ? touch_tap_slop() : (g_touch_sensitivity == 1 ? 13 : 8);
+        if (abs(along) <= slop || abs(along) * 3 < abs(across) * 4) return false;
         s.dragging = true;
     }
-    int offset = drag_offset(along);
+    s.raw_offset += axis - s.last_axis;
+    s.last_axis = axis;
+    bool edge = home_at_edge(s.raw_offset);
+    int limit = edge ? EDGE_MAX_PX * EDGE_RESISTANCE : pitch();
+    if (s.raw_offset > limit) s.raw_offset = limit;
+    if (s.raw_offset < -limit) s.raw_offset = -limit;
+    int offset = edge ? s.raw_offset / EDGE_RESISTANCE : s.raw_offset;
     if (offset == s.offset) return false;
     s.offset = offset;
     return true;
@@ -136,7 +150,12 @@ static void settle_to(int target, float velocity, uint64_t ms) {
 bool home_scroll_touch_up(int x, int y, uint64_t ms) {
     if (!s.tracking) return false;
     s.tracking = false;
-    if (!s.dragging) return false;
+    if (!s.dragging) {
+        if (!s.caught) return false;
+        s.caught = false;
+        settle_to(s.settle_to, 0, ms);
+        return !page_swipe_direction(x - s.down_x, y - s.down_y);
+    }
     s.dragging = false;
     add_sample(&s.finger, sideways() ? x : y, ms);
 
@@ -195,7 +214,7 @@ bool home_scroll_settling(void) {
 }
 
 void home_scroll_cancel(void) {
-    s.tracking = s.dragging = s.settling = false;
+    s.tracking = s.dragging = s.caught = s.settling = false;
     s.offset = 0;
 }
 
@@ -335,7 +354,6 @@ bool list_scroll_touch_move(int x, int y, uint64_t ms) {
 /* A fling carries on and slows down, coming to rest with a row at the top */
 bool list_scroll_touch_up(int x, int y, uint64_t ms) {
     list_geom_t g;
-    (void)x;
     if (!l.tracking) return false;
     l.tracking = false;
     if (!list_sync(&g)) return false;
@@ -345,7 +363,7 @@ bool list_scroll_touch_up(int x, int y, uint64_t ms) {
         int pitch = g.row_pitch > 0 ? g.row_pitch : LIST_ROW_PITCH;
         int row = (l.scroll + pitch / 2) / pitch * pitch;
         list_settle_to(clamp_scroll(&g, row), LIST_SETTLE_MS, ms);
-        return true;
+        return !page_swipe_direction(x - l.down_x, y - l.down_y);
     }
     l.dragging = l.caught = false;
     add_sample(&l.finger, y, ms);
@@ -458,6 +476,10 @@ void list_scroll_cancel(void) {
 
 bool ui_scroll_active(void) {
     return home_scroll_active() || list_scroll_active();
+}
+
+bool ui_scroll_dragging(void) {
+    return s.dragging || l.dragging;
 }
 
 bool ui_scroll_settling(void) {

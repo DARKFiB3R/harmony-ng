@@ -18,10 +18,14 @@
 #include "remote/remote_fb.h"
 
 static int s_presents;
+static int s_battery_reads;
 
-bool __wrap_fb_present(const uint16_t *frame, bool wait_vsync) {
+void __wrap_read_remote_battery(void) {
+    s_battery_reads++;
+}
+
+bool __wrap_fb_present(const uint16_t *frame) {
     (void)frame;
-    (void)wait_vsync;
     s_presents++;
     if (s_presents == 1) g_screen_dirty = true; /* state changed by another thread during the frame */
     return true;
@@ -40,6 +44,10 @@ int main(void) {
 
     g_screen_dirty = true;
     render_screen();
+    if (s_battery_reads != 0) {
+        printf("[-] Drawing a frame must not sample the hardware battery\n");
+        return 1;
+    }
     if (s_presents != 1) {
         printf("[-] test_remote_redraw_request: %d frames presented, expected 1\n", s_presents);
         return 1;

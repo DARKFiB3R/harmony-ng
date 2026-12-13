@@ -327,19 +327,18 @@ int main(void) {
     g_confirm_key_count = 0;
     init_act_triggers();
 
-    /* The page dots in the status bar: shown on all primary pages (commands, number pad,
-     * optional favorites, devices, settings), hidden when Help or Sleep covers the page */
+    /* The page dots in the status bar track the horizontal Activities sequence. */
     int cur = -1;
     snprintf(g_active_activity_id, sizeof(g_active_activity_id), "%s", "40001");
     g_current_view = VIEW_DEVICES;
     int pages = activity_pages(&cur);
-    CHECK(pages >= 4 && cur == 0, "the activity's commands: first page dot when no activities listed");
+    CHECK(pages >= 3 && cur == 1, "the activity's commands follow Activities");
     numpad_open();
-    CHECK(activity_pages(&cur) == pages && cur == 1, "the number pad: second page dot");
+    CHECK(activity_pages(&cur) == pages && cur == 2, "the number pad follows the activity's commands");
     g_current_view = VIEW_DEVICE_BROWSER;
-    CHECK(activity_pages(&cur) == pages && cur == 2, "the device browser has its own page dot");
+    CHECK(activity_pages(&cur) == 0, "the device browser has no activity page dots");
     g_current_view = VIEW_SETTINGS;
-    CHECK(activity_pages(&cur) == pages && cur == 3, "the settings screen has its own page dot");
+    CHECK(activity_pages(&cur) == 0, "settings has no activity page dots");
     g_current_view = VIEW_DEVICES;
     ui_help_start();
     CHECK(activity_pages(NULL) == 0, "Help over the activity's commands: no dots");
@@ -349,7 +348,7 @@ int main(void) {
     ui_sleep_close();
     snprintf(g_active_activity_id, sizeof(g_active_activity_id), "-1");
     g_current_view = VIEW_DEVICE_BROWSER;
-    CHECK(activity_pages(&cur) == 3 && cur == 1, "with no activity running, activity screen, devices and settings keep dots");
+    CHECK(activity_pages(&cur) == 0, "no activity page dots on the device browser when powered off");
     snprintf(g_active_activity_id, sizeof(g_active_activity_id), "%s", "40001");
 
     header_layout_t hl;
@@ -369,9 +368,10 @@ int main(void) {
     render_header();
     int pitch = (pages > 4) ? 9 : PAGE_DOT_PITCH;
     int dot_y = 9 + 8; /* the middle of the dots: HDR_Y + 8 */
-    int x2 = dx + pitch + PAGE_DOT_SIZE / 2, x1 = dx + PAGE_DOT_SIZE / 2;
-    CHECK(g_backbuffer[dot_y * FB_WIDTH + x2] == RGB_TEAL && g_backbuffer[dot_y * FB_WIDTH + x1] != RGB_TEAL,
-          "on the number pad the second dot is filled, the first is not");
+    int x1 = dx + PAGE_DOT_SIZE / 2, x2 = x1 + pitch, x3 = x2 + pitch;
+    CHECK(g_backbuffer[dot_y * FB_WIDTH + x3] == RGB_TEAL &&
+          g_backbuffer[dot_y * FB_WIDTH + x1] != RGB_TEAL && g_backbuffer[dot_y * FB_WIDTH + x2] != RGB_TEAL,
+          "on the number pad only the third dot is filled");
 
     printf("%s: %d failure(s)\n", s_failures ? "FAIL" : "PASS", s_failures);
     return s_failures ? 1 : 0;

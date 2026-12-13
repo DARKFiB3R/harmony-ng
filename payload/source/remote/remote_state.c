@@ -171,7 +171,7 @@ int g_touch_cur_x = 0;
 int g_touch_cur_y = 0;
 int g_touch_down_x = 0;
 int g_touch_down_y = 0;
-bool g_touch_is_down = false;
+atomic_bool g_touch_is_down = false;
 bool g_touch_need_down_latch = false;
 uint64_t g_touch_down_ms = 0;
 

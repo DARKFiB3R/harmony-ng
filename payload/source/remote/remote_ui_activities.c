@@ -40,6 +40,15 @@ void activity_open_page(ui_view_t page) {
 bool activity_step_page(int direction) {
     ui_view_t pages[3];
     int count = activity_page_order(pages);
+    if (g_current_view == VIEW_ACTIVITIES && direction == 1 &&
+        g_active_activity_id[0] && strcmp(g_active_activity_id, "-1") != 0) {
+        if (g_confirm_pending_idx >= 0) show_notice(NULL, 0);
+        g_confirm_pending_idx = -1;
+        g_confirm_pending_deadline_ms = 0;
+        home_scroll_cancel();
+        activity_open_page(pages[0]);
+        return true;
+    }
     for (int i = 0; i < count; i++) {
         if (pages[i] != g_current_view) continue;
         int target = i + direction;
@@ -232,6 +241,10 @@ int home_card_device_at(int y) {
     return act ? activity_card_device_at(act, UI_CONTENT_Y + HOME_PAGE_PITCH, y) : -1;
 }
 
+static int grid_icon_size(int available) {
+    return available >= 40 ? 40 : (available >= 32 ? 32 : 28);
+}
+
 /* The icon in its well; a placeholder when the image is missing. In the grid the tile's own
    border shows the selection, so the well keeps its idle border. */
 static void draw_activity_icon(int idx, int icon_x, int icon_y, bool is_sel, bool grid) {
@@ -256,6 +269,76 @@ static void draw_centered_text(int x, int w, int y, const char *text, uint16_t c
     fb_draw_text_aa(x + (w - fb_text_width_aa(fit, &g_font_main)) / 2, y, fit, color, &g_font_main);
 }
 
+/* Grid tiles are opaque. Cache their final pixels so a drag only copies visible rows. */
+static struct {
+    uint16_t pixels[FB_WIDTH * ACT_TILE_H];
+    activity_item_t activity;
+    uint32_t revision;
+    const void *font;
+    const char *confirmation;
+    uint16_t bg, border, mark, text;
+    int font_height;
+    bool selected, valid;
+} s_grid_tiles[MAX_ACTIVITIES];
+
+static void render_grid_tile(int idx, int x, int y, int w, bool selected, bool confirm,
+                             uint16_t bg, uint16_t border, uint16_t mark, uint16_t text) {
+    const char *confirmation = confirm ? tr(STR_CONFIRM_PRESS_OK) : NULL;
+    int font_height = g_font_main.height;
+    uint32_t revision = fb_asset_revision();
+    if (!s_grid_tiles[idx].valid || s_grid_tiles[idx].revision != revision ||
+        s_grid_tiles[idx].font != g_theme.font_main || s_grid_tiles[idx].font_height != font_height ||
+        s_grid_tiles[idx].confirmation != confirmation || s_grid_tiles[idx].selected != selected ||
+        s_grid_tiles[idx].bg != bg || s_grid_tiles[idx].border != border ||
+        s_grid_tiles[idx].mark != mark || s_grid_tiles[idx].text != text ||
+        strcmp(s_grid_tiles[idx].activity.name, g_activities[idx].name) ||
+        strcmp(s_grid_tiles[idx].activity.icon_path, g_activities[idx].icon_path)) {
+        fb_draw_target(s_grid_tiles[idx].pixels);
+        fb_clip_rows(0, ACT_TILE_H);
+        fb_fill_rect(0, 0, w, ACT_TILE_H, bg);
+        fb_draw_rect(0, 0, w, ACT_TILE_H, border);
+        if (mark) fb_fill_rect(0, 0, w, 4, mark);
+        int text_h = confirm ? font_height * 2 + 2 : font_height;
+        int text_top = ACT_TILE_H - text_h - (confirm ? 2 : 8);
+        int icon_avail = text_top - 6;
+        int size = grid_icon_size(icon_avail);
+        int icon_x = (w - size) / 2;
+        int icon_y = 6 + (icon_avail - size) / 2;
+        if (size == 40) {
+            draw_activity_icon(idx, icon_x, icon_y, selected, true);
+        } else {
+            fb_fill_rect(icon_x - 2, icon_y - 2, size + 4, size + 4, selected ? g_theme.pal.icon_well_sel : g_theme.pal.icon_well);
+            fb_draw_rect(icon_x - 2, icon_y - 2, size + 4, size + 4, g_theme.pal.icon_well_border);
+            if (!blit_png_file(icon_x, icon_y, size, size, g_activities[idx].icon_path))
+                fb_draw_rect(icon_x, icon_y, size, size, selected ? RGB_TEAL : g_theme.pal.icon_outline);
+        }
+        draw_centered_text(0, w, text_top, g_activities[idx].name, text);
+        if (confirm) draw_centered_text(0, w, text_top + font_height + 2, confirmation, RGB_YELLOW);
+        fb_draw_target(NULL);
+        fb_clip_rows(UI_CONTENT_Y, UI_CONTENT_Y + HOME_PAGE_PITCH);
+
+        s_grid_tiles[idx].activity = g_activities[idx];
+        s_grid_tiles[idx].revision = revision;
+        s_grid_tiles[idx].font = g_theme.font_main;
+        s_grid_tiles[idx].font_height = font_height;
+        s_grid_tiles[idx].confirmation = confirmation;
+        s_grid_tiles[idx].bg = bg;
+        s_grid_tiles[idx].border = border;
+        s_grid_tiles[idx].mark = mark;
+        s_grid_tiles[idx].text = text;
+        s_grid_tiles[idx].selected = selected;
+        s_grid_tiles[idx].valid = true;
+    }
+
+    int top = y < UI_CONTENT_Y ? UI_CONTENT_Y : y;
+    int bottom = y + ACT_TILE_H;
+    if (bottom > UI_CONTENT_Y + HOME_PAGE_PITCH) bottom = UI_CONTENT_Y + HOME_PAGE_PITCH;
+    for (int row = top; row < bottom; row++) {
+        memcpy(g_backbuffer + row * FB_WIDTH + x, s_grid_tiles[idx].pixels + (row - y) * FB_WIDTH,
+               (size_t)w * sizeof(uint16_t));
+    }
+}
+
 /* One page of activities, page_start first, drawn y_off pixels below its place */
 static void render_activity_page(int page_start, int y_off) {
     int page_size = activity_page_size();
@@ -267,7 +350,9 @@ static void render_activity_page(int page_start, int y_off) {
         int x, y, w, card_h;
         activity_slot_rect(i, &x, &y, &w, &card_h);
         y += y_off;
-        bool is_sel = (idx == g_selected_activity);
+        if (y + card_h <= UI_CONTENT_Y || y >= UI_CONTENT_Y + HOME_PAGE_PITCH) continue;
+        /* A touch selection tracks the page. Only key navigation needs a focus highlight. */
+        bool is_sel = idx == g_selected_activity && (g_physical_nav_enabled || !g_touch_enabled);
         bool is_active = (strcmp(g_activities[idx].id, g_active_activity_id) == 0);
 
         bool is_confirm_pending = (g_confirm_pending_idx == idx);
@@ -276,31 +361,13 @@ static void render_activity_page(int page_start, int y_off) {
         uint16_t mark = is_confirm_pending ? RGB_YELLOW : (is_active ? RGB_GREEN : (is_sel ? RGB_TEAL : 0));
         uint16_t text_color = (is_sel || is_active || is_confirm_pending) ? RGB_WHITE : RGB_TEXT_MUTED;
 
-        fb_fill_rect(x, y, w, card_h, bg);
-        fb_draw_rect(x, y, w, card_h, border);
-
         if (grid) {
-            /* Reserve a second line only when the user needs the confirmation prompt. */
-            if (mark) fb_fill_rect(x, y, w, 4, mark);
-            int text_h = is_confirm_pending ? g_font_main.height * 2 + 2 : g_font_main.height;
-            int text_top = y + card_h - text_h - (is_confirm_pending ? 2 : 8);
-            int icon_avail = text_top - (y + 6);
-            int isz = icon_avail >= 40 ? 40 : (icon_avail >= 32 ? 32 : 28);
-            int icon_y = y + 6 + (icon_avail - isz) / 2;
-            if (isz == 40) {
-                draw_activity_icon(idx, x + (w - 40) / 2, icon_y, is_sel, true);
-            } else {
-                fb_fill_rect(x + (w - isz) / 2 - 2, icon_y - 2, isz + 4, isz + 4, is_sel ? g_theme.pal.icon_well_sel : g_theme.pal.icon_well);
-                fb_draw_rect(x + (w - isz) / 2 - 2, icon_y - 2, isz + 4, isz + 4, g_theme.pal.icon_well_border);
-                if (!g_activities[idx].icon_path[0] || !blit_png_file(x + (w - isz) / 2, icon_y, isz, isz, g_activities[idx].icon_path)) {
-                    fb_draw_rect(x + (w - isz) / 2, icon_y, isz, isz, is_sel ? RGB_TEAL : g_theme.pal.icon_outline);
-                }
-            }
-            draw_centered_text(x, w, text_top, g_activities[idx].name, text_color);
-            if (is_confirm_pending) draw_centered_text(x, w, text_top + g_font_main.height + 2, tr(STR_CONFIRM_PRESS_OK), RGB_YELLOW);
+            render_grid_tile(idx, x, y, w, is_sel, is_confirm_pending, bg, border, mark, text_color);
             continue;
         }
 
+        fb_fill_rect(x, y, w, card_h, bg);
+        fb_draw_rect(x, y, w, card_h, border);
         if (mark) fb_fill_rect(x, y, 4, card_h, mark);
         draw_activity_icon(idx, 14, y + (card_h - 40) / 2, is_sel, false);
 
@@ -390,6 +457,16 @@ void render_activities_screen(void) {
     if (off > 0 && page > 0) render_activity_page((page - 1) * page_size, off - HOME_PAGE_PITCH);
     if (off < 0 && page + 1 < total_pages) render_activity_page((page + 1) * page_size, off + HOME_PAGE_PITCH);
     fb_clip_reset();
+
+    /* Warm adjacent pages while the list or grid is at rest. The first sliver of a
+       neighbouring page can then be drawn without loading or scaling its icons. */
+    if (!off && !g_touch_is_down && !home_scroll_active()) {
+        int size = home_layout_is_grid() ? grid_icon_size(ACT_TILE_H - g_font_main.height - 14) : 40;
+        int start = page > 0 ? (page - 1) * page_size : 0;
+        for (int i = start; i < total && i < (page + 2) * page_size; i++) {
+            if (i / page_size != page) fb_cache_png_file(size, size, g_activities[i].icon_path);
+        }
+    }
 
     render_page_indicator(page + 1, total_pages);
 }

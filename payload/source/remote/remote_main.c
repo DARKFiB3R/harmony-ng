@@ -9,6 +9,7 @@
 #include "remote_ui.h"
 #include "remote_input.h"
 #include "remote_present.h"
+#include "remote_transition.h"
 #include "remote_ui_scroll.h"
 #include "harmony_version.h"
 #include "remote_migrate.h"
@@ -241,7 +242,10 @@ static int touch_scale(int v, int max, int out) {
 
 /* The end of a touch: the gesture screen's (a swipe's key released, a tap sent), a drag of the home
  * pages or a list that settles, anything else is a tap or swipe */
+static bool s_touch_page_swiped;
+
 static void touch_released(void) {
+    if (s_touch_page_swiped) return;
     uint64_t ms = get_monotonic_ms();
     if (gestures_touch_up(g_touch_cur_x, g_touch_cur_y)) {
         reset_idle_timer();
@@ -598,6 +602,8 @@ int main(int argc, char **argv) {
     remote_wdt_init();
 
     uint64_t last_sync_query_ms = 0;
+    const uint64_t frame_interval_us = 16000;
+    uint64_t next_frame_us = 0;
     while (g_running) {
         fd_set rfds;
         FD_ZERO(&rfds);
@@ -620,9 +626,10 @@ int main(int argc, char **argv) {
         }
 
         struct timeval tv;
-        if (g_screen_on && (ui_scroll_settling() || g_screen_dirty)) {
+        if (g_screen_on && (ui_scroll_settling() || transition_active() || g_screen_dirty)) {
             tv.tv_sec = 0;
-            tv.tv_usec = 0; /* draw now; settle frames are paced by fb_present() */
+            uint64_t now_us = get_monotonic_us();
+            tv.tv_usec = next_frame_us > now_us ? (suseconds_t)(next_frame_us - now_us) : 0;
         } else if (g_screen_on) {
             tv.tv_sec = 0;
             tv.tv_usec = 100000;
@@ -644,16 +651,18 @@ int main(int argc, char **argv) {
 
         uint64_t now_ms = get_monotonic_ms();
         remote_wdt_ping();
+        bool interacting = g_touch_is_down || ui_scroll_active() || transition_active() ||
+                           (g_touch_fd >= 0 && FD_ISSET(g_touch_fd, &rfds));
         /* the saved pairing too: after a boot the Hub's address is only learned over the link,
          * so requiring it left the remote one sync attempt to find the Hub */
         bool has_paired_hub = is_remote_paired();
-        if (g_screen_on && g_rf_fd >= 0 && g_pairing_state != 1 && has_paired_hub && !g_is_syncing_config && !g_is_ota_updating && (now_ms - last_sync_query_ms >= 800)) {
+        if (!interacting && g_screen_on && g_rf_fd >= 0 && g_pairing_state != 1 && has_paired_hub && !g_is_syncing_config && !g_is_ota_updating && (now_ms - last_sync_query_ms >= 800)) {
             rf_send_sync_query();
             last_sync_query_ms = now_ms;
         }
 
         static uint64_t last_reconnect_pulse_ms = 0;
-        if (!g_rf_link_connected && g_screen_on && g_rf_fd >= 0 && g_pairing_state != 1 && has_paired_hub && (now_ms - last_reconnect_pulse_ms >= 2000)) {
+        if (!interacting && !g_rf_link_connected && g_screen_on && g_rf_fd >= 0 && g_pairing_state != 1 && has_paired_hub && (now_ms - last_reconnect_pulse_ms >= 2000)) {
             rf_wake_and_reconnect();
             last_reconnect_pulse_ms = now_ms;
         }
@@ -705,9 +714,9 @@ int main(int argc, char **argv) {
 
         static uint64_t last_usb_check_ms = 0;
         uint32_t usb_check_interval = g_usb_connected ? 1000 : 2500;
-        if (now_ms - last_usb_check_ms >= usb_check_interval) {
+        if (!interacting && now_ms - last_usb_check_ms >= usb_check_interval) {
             last_usb_check_ms = now_ms;
-            bool usb_now = is_usb_hardware_connected();
+            bool usb_now = strcmp(g_battery_info.powersource, "usb") == 0;
             if (usb_now != g_usb_connected) {
                 g_usb_connected = usb_now;
                 if (g_usb_connected) {
@@ -725,9 +734,8 @@ int main(int argc, char **argv) {
         static bool s_link_was_up = false;
         if (g_rf_link_connected && !s_link_was_up) remote_battery_request_report(&g_batt_report);
         s_link_was_up = g_rf_link_connected;
-        /* The battery read takes about 4 ms, so it waits until a drag or settle ends */
-        if (g_rf_fd >= 0 && g_rf_link_connected && !g_is_ota_updating && !ui_scroll_active()) {
-            read_remote_battery();
+        /* The power worker samples the battery. Only the RF report is sent here. */
+        if (!interacting && g_rf_fd >= 0 && g_rf_link_connected && !g_is_ota_updating) {
             if (remote_battery_report_due(&g_batt_report, get_boot_ms(), g_battery_info.percent,
                                          g_battery_info.charging != 0, g_screen_on)) {
                 send_battery_status_rf();
@@ -736,7 +744,7 @@ int main(int argc, char **argv) {
         }
 
         static uint64_t last_version_report_ms = 0;
-        if (g_screen_on && g_rf_fd >= 0 && g_rf_link_connected && !g_is_ota_updating) {
+        if (!interacting && g_screen_on && g_rf_fd >= 0 && g_rf_link_connected && !g_is_ota_updating) {
             if (last_version_report_ms == 0 || (now_ms - last_version_report_ms >= 86400000ULL)) {
                 last_version_report_ms = now_ms;
                 send_version_report_rf();
@@ -858,15 +866,9 @@ int main(int argc, char **argv) {
             }
         }
 
-        if (home_scroll_tick(get_monotonic_ms())) g_screen_dirty = true;
-        if (list_scroll_tick(get_monotonic_ms())) g_screen_dirty = true;
-        if (g_screen_dirty && g_screen_on) {
-            render_screen();
-        }
-
         frame_timing_poll();
         static uint64_t last_log_check_ms = 0;
-        if (now_ms - last_log_check_ms >= 60000) {
+        if (!interacting && now_ms - last_log_check_ms >= 60000) {
             last_log_check_ms = now_ms;
             remote_log_rotate(REMOTE_UI_LOG, REMOTE_UI_LOG_MAX);
         }
@@ -928,7 +930,7 @@ int main(int argc, char **argv) {
 
                     if (g_is_switching_activity || g_is_syncing_config || g_is_ota_updating) continue;
 
-                    if (ev.value == 1 && (ui_charging_page_dismiss() || ui_key_hint_dismiss())) {
+                    if (ev.value == 1 && (ui_charging_page_dismiss() || ui_key_hint_dismiss()) && ev.code != KEY_POWER) {
                         key_set_swallowed(ev.code, true);
                         continue;
                     }
@@ -1030,10 +1032,10 @@ int main(int argc, char **argv) {
                         if (ev.value == 0) {
                             if (g_touch_is_down) {
                                 g_touch_is_down = false;
+                                if (!g_touch_need_down_latch) touch_released();
                                 g_touch_need_down_latch = false;
-                                touch_released();
                             }
-                        } else {
+                        } else if (!g_touch_is_down) {
                             reset_idle_timer();
                             g_touch_is_down = true;
                             g_touch_need_down_latch = true;
@@ -1055,17 +1057,20 @@ int main(int argc, char **argv) {
                         } else {
                             if (g_touch_is_down) {
                                 g_touch_is_down = false;
+                                if (!g_touch_need_down_latch) touch_released();
                                 g_touch_need_down_latch = false;
-                                touch_released();
                             }
                         }
                     }
-                } else if (ev.type == EV_SYN) {
+                } else if (ev.type == EV_SYN && ev.code == SYN_REPORT) {
                     if (g_touch_need_down_latch && g_touch_is_down) {
+                        /* A new touch starts from the page that the last swipe opened. */
+                        transition_finish();
                         g_touch_down_x = g_touch_cur_x;
                         g_touch_down_y = g_touch_cur_y;
                         g_touch_down_ms = get_monotonic_ms();
                         g_touch_need_down_latch = false;
+                        s_touch_page_swiped = false;
                         printf("[*] Touch DOWN latched on SYN at (%d, %d)\n", g_touch_down_x, g_touch_down_y);
                         /* The gesture screen and the activity screen's handle take their touches
                          * whole: no list or page scrolls under them */
@@ -1073,13 +1078,18 @@ int main(int argc, char **argv) {
                             home_scroll_touch_down(g_touch_down_x, g_touch_down_y, g_touch_down_ms);
                             list_scroll_touch_down(g_touch_down_x, g_touch_down_y, g_touch_down_ms);
                         }
-                    } else if (g_touch_is_down && gestures_touch_active()) {
+                    } else if (g_touch_is_down && !s_touch_page_swiped && gestures_touch_active()) {
                         /* a swipe goes to the Hub while the finger moves, not when it lifts */
                         gestures_touch_move(g_touch_cur_x, g_touch_cur_y);
-                    } else if (g_touch_is_down) {
+                    } else if (g_touch_is_down && !s_touch_page_swiped) {
                         uint64_t ms = get_monotonic_ms();
                         if (home_scroll_touch_move(g_touch_cur_x, g_touch_cur_y, ms)) g_screen_dirty = true;
                         if (list_scroll_touch_move(g_touch_cur_x, g_touch_cur_y, ms)) g_screen_dirty = true;
+                        s_touch_page_swiped = handle_activity_page_swipe(g_touch_cur_x, g_touch_cur_y);
+                        if (s_touch_page_swiped) {
+                            next_frame_us = get_monotonic_us() + frame_interval_us;
+                            render_screen();
+                        }
                     }
                 }
             }
@@ -1094,6 +1104,16 @@ int main(int argc, char **argv) {
                 log_power_debug("[*] Accelerometer INT1 motion interrupt, waking display\n");
                 reset_idle_timer(); /* wakes and redraws; no second fb_set_blank(false) */
             }
+        }
+
+        uint64_t frame_us = get_monotonic_us();
+        if (g_screen_on && frame_us >= next_frame_us) {
+            if (home_scroll_tick(frame_us / 1000)) g_screen_dirty = true;
+            if (list_scroll_tick(frame_us / 1000)) g_screen_dirty = true;
+            if (g_screen_dirty || transition_active() || ui_scroll_settling())
+                next_frame_us = frame_us + frame_interval_us;
+            if (g_screen_dirty) render_screen();
+            else if (transition_active()) transition_tick();
         }
     }
 
