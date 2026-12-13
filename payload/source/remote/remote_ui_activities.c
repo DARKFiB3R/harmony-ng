@@ -234,7 +234,7 @@ static void render_activity_page(int page_start, int y_off) {
 
         bool is_confirm_pending = (g_confirm_pending_idx == idx);
         uint16_t bg = is_confirm_pending ? g_theme.pal.warning_bg : (is_sel ? RGB_CARD_SEL : RGB_CARD);
-        uint16_t border = is_confirm_pending ? RGB_YELLOW : (is_sel ? RGB_TEAL : g_theme.pal.outline);
+        uint16_t border = is_confirm_pending ? RGB_YELLOW : (is_active ? RGB_GREEN : (is_sel ? RGB_TEAL : g_theme.pal.outline));
         uint16_t mark = is_confirm_pending ? RGB_YELLOW : (is_active ? RGB_GREEN : (is_sel ? RGB_TEAL : 0));
         uint16_t text_color = (is_sel || is_active || is_confirm_pending) ? RGB_WHITE : RGB_TEXT_MUTED;
 
@@ -242,10 +242,10 @@ static void render_activity_page(int page_start, int y_off) {
         fb_draw_rect(x, y, w, card_h, border);
 
         if (grid) {
-            /* Tile: the state as a bar along the top, the icon, the name, then the state */
+            /* Reserve a second line only when the user needs the confirmation prompt. */
             if (mark) fb_fill_rect(x, y, w, 4, mark);
-            int two_line_h = g_font_main.height * 2 + 2;
-            int text_top = y + card_h - two_line_h - 2;
+            int text_h = is_confirm_pending ? g_font_main.height * 2 + 2 : g_font_main.height;
+            int text_top = y + card_h - text_h - (is_confirm_pending ? 2 : 8);
             int icon_avail = text_top - (y + 6);
             int isz = icon_avail >= 40 ? 40 : (icon_avail >= 32 ? 32 : 28);
             int icon_y = y + 6 + (icon_avail - isz) / 2;
@@ -258,10 +258,8 @@ static void render_activity_page(int page_start, int y_off) {
                     fb_draw_rect(x + (w - isz) / 2, icon_y, isz, isz, is_sel ? RGB_TEAL : g_theme.pal.icon_outline);
                 }
             }
-            int name_y = (is_confirm_pending || is_active) ? text_top : (text_top + g_font_main.height / 2);
-            draw_centered_text(x, w, name_y, g_activities[idx].name, text_color);
+            draw_centered_text(x, w, text_top, g_activities[idx].name, text_color);
             if (is_confirm_pending) draw_centered_text(x, w, text_top + g_font_main.height + 2, tr(STR_CONFIRM_PRESS_OK), RGB_YELLOW);
-            else if (is_active) draw_centered_text(x, w, text_top + g_font_main.height + 2, tr(STR_ACTIVE), RGB_GREEN);
             continue;
         }
 
@@ -269,26 +267,17 @@ static void render_activity_page(int page_start, int y_off) {
         draw_activity_icon(idx, 14, y + (card_h - 40) / 2, is_sel, false);
 
         char name[sizeof(g_activities[0].name)];
-        bool has_sub = is_confirm_pending || is_active;
-        int name_y, sub_y;
-        if (has_sub) {
-            int pad = (card_h - 2 * g_font_main.height - 2) / 2;
-            if (pad < 2) pad = 2;
-            name_y = y + pad;
-            sub_y = name_y + g_font_main.height + 2;
-        } else {
-            name_y = y + (card_h - g_font_main.height) / 2;
-            sub_y = name_y;
-        }
+        int text_h = is_confirm_pending ? g_font_main.height * 2 + 2 : g_font_main.height;
+        int pad = (card_h - text_h) / 2;
+        if (pad < 2) pad = 2;
+        int name_y = y + pad;
         fb_draw_text_aa(64, name_y, fb_fit_text_aa(name, sizeof(name), g_activities[idx].name, &g_font_main, FB_WIDTH - 30 - 64), text_color, &g_font_main);
 
         /* Fitted like the name: left of the selection chevron */
         if (is_confirm_pending) {
-            fb_draw_text_aa(64, sub_y, fb_fit_text_aa(name, sizeof(name), tr(STR_CONFIRM_PRESS_OK), &g_font_main, FB_WIDTH - 30 - 64),
+            fb_draw_text_aa(64, name_y + g_font_main.height + 2,
+                            fb_fit_text_aa(name, sizeof(name), tr(STR_CONFIRM_PRESS_OK), &g_font_main, FB_WIDTH - 30 - 64),
                             RGB_YELLOW, &g_font_main);
-        } else if (is_active) {
-            fb_draw_text_aa(64, sub_y, fb_fit_text_aa(name, sizeof(name), tr(STR_ACTIVE), &g_font_main, FB_WIDTH - 30 - 64),
-                            RGB_GREEN, &g_font_main);
         }
 
         if (is_sel) {
@@ -314,8 +303,8 @@ static void render_carousel_page(int idx, int x_off) {
     bool active = strcmp(g_activities[idx].id, g_active_activity_id) == 0;
     bool confirm = g_confirm_pending_idx == idx;
     draw_activity_card(act, x_off, UI_CONTENT_Y + HOME_PAGE_PITCH,
-                       confirm ? tr(STR_CONFIRM_PRESS_OK) : active ? tr(STR_ACTIVE) : NULL,
-                       confirm ? RGB_YELLOW : RGB_GREEN);
+                       confirm ? tr(STR_CONFIRM_PRESS_OK) : NULL,
+                       confirm ? RGB_YELLOW : (active ? RGB_GREEN : 0));
 }
 
 /* A dot per activity below the content, the current one filled */

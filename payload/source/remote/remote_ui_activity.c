@@ -57,15 +57,19 @@ void draw_activity_card(const rf_activity_t *act, int x, int bottom, const char 
     int rows = act->dev_count > HERO_DEVICE_ROWS ? HERO_DEVICE_ROWS + 1 : act->dev_count;
     int ry = device_rows_y(act, bottom);
 
-    /* The icon, name and state are centred in the space above the device rows */
+    /* Centre the icon and name, with room for a prompt only when shown. */
     int space_bottom = rows > 0 ? ry - 6 : bottom;
-    int block_h = HERO_ICON + 26 + g_font_main.height;
+    int block_h = HERO_ICON + (state ? 26 + g_font_main.height : 4 + g_font_title.height);
     int y = UI_CONTENT_Y + (space_bottom - UI_CONTENT_Y - block_h) / 2;
 
     char icon[128] = {0}, large[160];
     resolve_activity_icon(act->icon_id, act->icon, act->name, icon, sizeof(icon));
     large_icon_path(icon, large, sizeof(large));
     blit_png_file(x + (FB_WIDTH - HERO_ICON) / 2, y, HERO_ICON, HERO_ICON, large);
+    if (state_color) {
+        int icon_x = x + (FB_WIDTH - HERO_ICON) / 2;
+        fb_draw_rect(icon_x - 3, y - 3, HERO_ICON + 6, HERO_ICON + 6, state_color);
+    }
 
     draw_centered(x, y + HERO_ICON + 4, act->name, RGB_WHITE, &g_font_title);
     if (state) draw_centered(x, y + HERO_ICON + 26, state, state_color, &g_font_main);
@@ -94,6 +98,6 @@ void draw_activity_card(const rf_activity_t *act, int x, int bottom, const char 
 bool render_activity_hero(void) {
     const rf_activity_t *act = rf_activity_by_id(g_active_activity_id);
     if (!act || strcmp(g_active_activity_id, "-1") == 0) return false;
-    draw_activity_card(act, 0, activity_screen_bottom(), tr(STR_ACTIVE), RGB_GREEN);
+    draw_activity_card(act, 0, activity_screen_bottom(), NULL, RGB_GREEN);
     return true;
 }
