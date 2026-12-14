@@ -27,6 +27,7 @@ const char *fb_fit_text_aa(char *out, size_t size, const char *text, const font_
 void fb_draw_text_aa(int x, int y, const char *text, uint16_t fg_color, const font_aa_t *font);
 bool blit_png_file(int dst_x, int dst_y, int target_w, int target_h, const char *filepath);
 void fb_cache_png_file(int width, int height, const char *path);
+bool blit_png_logo(int dst_x, int dst_y, int target_w, int target_h, const char *filepath, bool fit, bool outline);
 void load_wallpaper_asset(void);
 void fb_invalidate_png_cache(const char *substr);
 /* PNG decodes and scalings since the last call, for the frame timing log */

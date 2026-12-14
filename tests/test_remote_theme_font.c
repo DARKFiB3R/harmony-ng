@@ -29,6 +29,70 @@ static void *test_malloc(size_t n) {
 #undef long
 #undef malloc
 
+static bool write_fixture(const char *path, const void *data, size_t size) {
+    FILE *file = fopen(path, "wb");
+    if (!file) return false;
+    bool ok = fwrite(data, 1, size, file) == size;
+    return fclose(file) == 0 && ok;
+}
+
+static bool test_screen_fonts(uint8_t *font, size_t size) {
+    char root[] = "/tmp/hng_screen_fonts_XXXXXX";
+    if (!mkdtemp(root)) return false;
+    char data[128], themes[128], directory[128], normal[128], large[128], json[128];
+    snprintf(data, sizeof(data), "%s/data", root);
+    snprintf(themes, sizeof(themes), "%s/data/themes", root);
+    snprintf(directory, sizeof(directory), "%s/data/themes/test", root);
+    snprintf(normal, sizeof(normal), "%s/data/themes/test/standard.faa", root);
+    snprintf(large, sizeof(large), "%s/data/themes/test/large.faa", root);
+    snprintf(json, sizeof(json), "%s/data/themes/test/theme.json", root);
+    const char settings[] = "{\"fonts\":{\"main\":\"standard.faa\",\"title\":\"standard.faa\"},"
+        "\"fonts_large\":{\"main\":\"large.faa\",\"title\":\"large.faa\"},"
+        "\"large_text\":[\"activity\",\"device\"]}";
+    bool ok = false;
+    if (mkdir(data, 0700) || mkdir(themes, 0700) || mkdir(directory, 0700)) goto cleanup;
+    if (!write_fixture(normal, font, size)) goto cleanup;
+    font[4] = 18;
+    if (!write_fixture(large, font, size) || !write_fixture(json, settings, sizeof(settings) - 1)) goto cleanup;
+
+    g_fs_root = root;
+    theme_load("test");
+    theme_apply_font_size(RF_FONT_XLARGE); /* Explicit theme sizes take precedence. */
+    theme_select_fonts(VIEW_ACTIVITIES, false);
+    if (g_theme.font_main->height != 12 || g_theme.font_title->height != 12) goto cleanup;
+    theme_select_fonts(VIEW_DEVICES, false);
+    if (g_theme.font_main->height != 18 || g_theme.font_title->height != 18) goto cleanup;
+    theme_select_fonts(VIEW_DEVICE_BROWSER, false);
+    if (g_theme.font_main->height != 12) goto cleanup;
+    theme_select_fonts(VIEW_DEVICE_BROWSER, true);
+    if (g_theme.font_main->height != 18) goto cleanup;
+    theme_select_fonts(VIEW_SETTINGS, false);
+    if (g_theme.font_main->height != 12) goto cleanup;
+
+    theme_select_fonts(VIEW_DEVICES, false);
+    theme_load("classic");
+    theme_select_fonts(VIEW_DEVICES, false);
+    if (g_theme.font_main != &g_font_main_classic || g_theme.font_title != &g_font_title_classic) goto cleanup;
+
+    /* Reload with an unavailable large pair. Affected views keep their standard fonts. */
+    unlink(large);
+    theme_load("test");
+    theme_select_fonts(VIEW_DEVICES, false);
+    ok = g_theme.font_main->height == 12 && g_theme.font_title->height == 12;
+
+cleanup:
+    theme_load("classic");
+    g_fs_root = "";
+    unlink(json);
+    unlink(large);
+    unlink(normal);
+    rmdir(directory);
+    rmdir(themes);
+    rmdir(data);
+    rmdir(root);
+    return ok;
+}
+
 int main(void) {
     char path[] = "/tmp/hng_font_XXXXXX";
     int fd = mkstemp(path);
@@ -69,5 +133,10 @@ int main(void) {
     }
     free(font);
     printf("[+] test_remote_theme_font: a data length past the file end is refused with the remote's 32-bit long\n");
+    if (!test_screen_fonts(file, sizeof(file))) {
+        printf("[-] test_remote_theme_font: screen font selection or fallback failed\n");
+        return 1;
+    }
+    printf("[+] test_remote_theme_font: per-screen fonts switch and fall back correctly\n");
     return 0;
 }

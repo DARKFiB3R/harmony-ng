@@ -245,18 +245,26 @@ static int grid_icon_size(int available) {
     return available >= 40 ? 40 : (available >= 32 ? 32 : 28);
 }
 
+static bool blit_activity_icon(int idx, int x, int y, int size) {
+    const activity_item_t *act = &g_activities[idx];
+    static const char custom_dir[] = "/data/assets/custom/";
+    if (g_theme.dir[0] && strncmp(act->icon_path, custom_dir, sizeof(custom_dir) - 1) == 0 &&
+        act->id[0] && act->id[strspn(act->id, "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_-")] == '\0') {
+        char key[96], path[256];
+        snprintf(key, sizeof(key), "%sactivity_%s.png", custom_dir, act->id);
+        if (theme_stock_path(key, path, sizeof(path)) == path &&
+            blit_png_file(x, y, size, size, path)) return true;
+    }
+    return act->icon_path[0] && blit_png_file(x, y, size, size, act->icon_path);
+}
+
 /* The icon in its well; a placeholder when the image is missing. In the grid the tile's own
    border shows the selection, so the well keeps its idle border. */
 static void draw_activity_icon(int idx, int icon_x, int icon_y, bool is_sel, bool grid) {
     fb_fill_rect(icon_x - 2, icon_y - 2, 44, 44, is_sel ? g_theme.pal.icon_well_sel : g_theme.pal.icon_well);
     fb_draw_rect(icon_x - 2, icon_y - 2, 44, 44, is_sel && !grid ? RGB_TEAL : g_theme.pal.icon_well_border);
 
-    bool has_icon = false;
-    if (g_activities[idx].icon_path[0]) {
-        has_icon = blit_png_file(icon_x, icon_y, 40, 40, g_activities[idx].icon_path);
-    }
-
-    if (!has_icon) {
+    if (!blit_activity_icon(idx, icon_x, icon_y, 40)) {
         fb_draw_rect(icon_x, icon_y, 40, 40, is_sel ? RGB_TEAL : g_theme.pal.icon_outline);
         fb_draw_rect(icon_x + 10, icon_y + 12, 20, 14, is_sel ? RGB_WHITE : RGB_TEXT_MUTED);
         fb_fill_rect(icon_x + 18, icon_y + 26, 4, 3, is_sel ? RGB_WHITE : RGB_TEXT_MUTED);
@@ -269,6 +277,148 @@ static void draw_centered_text(int x, int w, int y, const char *text, uint16_t c
     fb_draw_text_aa(x + (w - fb_text_width_aa(fit, &g_font_main)) / 2, y, fit, color, &g_font_main);
 }
 
+static int corner_inset(int row, int radius) {
+    /* Test at pixel centres, using twice the distance to avoid floating point. */
+    int dy = 2 * (radius - row) - 1;
+    int inset = 0;
+    for (; inset < radius; ++inset) {
+        int dx = 2 * (radius - inset) - 1;
+        if (dx * dx + dy * dy <= 4 * radius * radius) break;
+    }
+    return inset;
+}
+
+static void draw_rounded_tile(int x, int y, int w, int h, int radius, int stroke, uint16_t fill, uint16_t edge,
+                              bool paint_fill) {
+    fb_fill_rect(x, y + radius, stroke, h - 2 * radius, edge);
+    if (paint_fill) fb_fill_rect(x + stroke, y + radius, w - 2 * stroke, h - 2 * radius, fill);
+    fb_fill_rect(x + w - stroke, y + radius, stroke, h - 2 * radius, edge);
+    for (int row = 0; row < radius; ++row) {
+        int outer = corner_inset(row, radius);
+        int top = y + row, bottom = y + h - 1 - row;
+        if (row < stroke) {
+            fb_fill_rect(x + outer, top, w - 2 * outer, 1, edge);
+            fb_fill_rect(x + outer, bottom, w - 2 * outer, 1, edge);
+            continue;
+        }
+        int inner = stroke + corner_inset(row - stroke, radius - stroke);
+        fb_fill_rect(x + outer, top, inner - outer, 1, edge);
+        fb_fill_rect(x + outer, bottom, inner - outer, 1, edge);
+        fb_fill_rect(x + w - inner, top, inner - outer, 1, edge);
+        fb_fill_rect(x + w - inner, bottom, inner - outer, 1, edge);
+        if (paint_fill) {
+            fb_fill_rect(x + inner, top, w - 2 * inner, 1, fill);
+            fb_fill_rect(x + inner, bottom, w - 2 * inner, 1, fill);
+        }
+    }
+}
+
+static void draw_centered_text_opt(int x, int w, int y, const char *text, uint16_t color, bool shadow, bool outline) {
+    char fit[sizeof(g_activities[0].name)];
+    fb_fit_text_aa(fit, sizeof(fit), text, &g_font_main, w - 8);
+    int tx = x + (w - fb_text_width_aa(fit, &g_font_main)) / 2;
+    /* A 1px dark offset behind the label, the way Minecraft's font outlines its text, so a
+       light label stays readable over a busy background texture. */
+    if (outline) {
+        for (int dy = -1; dy <= 1; ++dy) {
+            for (int dx = -1; dx <= 1; ++dx) {
+                if (dx || dy) fb_draw_text_aa(tx + dx, y + dy, fit, 0x18c3, &g_font_main);
+            }
+        }
+    } else if (shadow) fb_draw_text_aa(tx + 1, y + 1, fit, 0x0000, &g_font_main);
+    fb_draw_text_aa(tx, y, fit, color, &g_font_main);
+}
+
+/* Align icons and wrapped labels across each row. Textured tiles use a tighter icon inset and
+   a text shadow for contrast over the artwork. */
+static void render_grid_tile_content(int idx, int x, int y, int w, int h, bool confirm, bool textured) {
+    const activity_item_t *act = &g_activities[idx];
+    bool outline = textured && g_theme.grid_art_outline;
+    int down = outline ? 3 : 0;
+    int text_top = y + h - 2 * g_font_main.height - 7;
+    int icon_room = text_top - y - (textured ? 7 : 8);
+    int max_icon_size = textured ? 44 : 40;
+    int icon_size = icon_room > max_icon_size ? max_icon_size : icon_room;
+    if (icon_size >= 16) {
+        int ix = x + (w - icon_size) / 2;
+        int iy = y + down + (textured ? 4 : 5) + (icon_room - icon_size) / 2;
+        bool drawn = false;
+        if (textured) {
+            for (size_t i = 0; i < sizeof(g_theme.grid_wide_icons) / sizeof(g_theme.grid_wide_icons[0]); ++i) {
+                if (!g_theme.grid_wide_icons[i][0]) break;
+                if (strcmp(act->id, g_theme.grid_wide_icons[i]) != 0) continue;
+                int logo_width = 58;
+                drawn = blit_png_logo(x + (w - logo_width) / 2, y + down + 4, logo_width, icon_room, act->icon_path, true, outline);
+                break;
+            }
+        }
+        if (!drawn && outline) drawn = blit_png_logo(ix, iy, icon_size, icon_size, act->icon_path, false, true);
+        if (!drawn && !blit_activity_icon(idx, ix, iy, icon_size)) {
+            fb_draw_rect(ix + 4, iy + 4, icon_size - 8, icon_size - 8, g_theme.pal.icon_outline);
+        }
+    }
+
+    char label[sizeof(g_activities[0].name)];
+    char full_label[sizeof(label)];
+    const char *name = textured ? theme_grid_label(act->id, act->name) : act->name;
+    snprintf(full_label, sizeof(full_label), "%s", name);
+    if (textured && g_theme.grid_uppercase) {
+        for (char *p = full_label; *p; ++p) {
+            if (*p >= 'a' && *p <= 'z') *p -= 'a' - 'A';
+        }
+    }
+    snprintf(label, sizeof(label), "%s", full_label);
+    const char *second_line = confirm ? tr(STR_CONFIRM_PRESS_OK) : NULL;
+    if (!confirm && fb_text_width_aa(label, &g_font_main) > w - 8) {
+        for (char *space = strrchr(label, ' '); space && space != label; space = strrchr(label, ' ')) {
+            *space = '\0';
+            if (fb_text_width_aa(label, &g_font_main) <= w - 8) {
+                const char *tail = full_label + (space - label) + 1;
+                if (*tail) second_line = tail;
+                break;
+            }
+        }
+        if (!second_line) snprintf(label, sizeof(label), "%s", full_label);
+    }
+    text_top += down;
+    if (!second_line) text_top += g_font_main.height / 2;
+    draw_centered_text_opt(x, w, text_top, label, RGB_WHITE, textured, outline);
+    if (second_line) {
+        draw_centered_text_opt(x, w, text_top + g_font_main.height, second_line, confirm ? RGB_YELLOW : RGB_WHITE, textured, outline);
+    }
+}
+
+static void render_rounded_grid_activity(int idx, int x, int y, int w, int h, bool active, bool selected, bool confirm) {
+    uint16_t fill = confirm ? g_theme.pal.warning_bg : (active ? RGB_CARD_SEL : RGB_CARD);
+    uint16_t edge = confirm ? RGB_YELLOW : (active ? RGB_GREEN : (selected ? RGB_TEAL : g_theme.pal.card_border));
+    draw_rounded_tile(x, y, w, h, 7, active || confirm ? 3 : (selected ? 2 : 1), fill, edge, true);
+    render_grid_tile_content(idx, x, y, w, h, confirm, false);
+}
+
+/* A uniform, stroke-px outline on all four sides. */
+static void draw_tile_outline(int x, int y, int w, int h, int stroke, uint16_t colour) {
+    for (int i = 0; i < stroke; i++) fb_draw_rect(x + i, y + i, w - 2 * i, h - 2 * i, colour);
+}
+
+/* All states share the same native-size grass art. The glow uses nested rounded strokes so
+   the interior is untouched and no blur is needed during drawing. */
+static void render_textured_grid_activity(int idx, int x, int y, int w, int h, bool active, bool selected, bool confirm) {
+    char tile_path[96];
+    snprintf(tile_path, sizeof(tile_path), "%s/grid/tile.png", g_theme.dir);
+    if (!blit_png_file(x, y, w, h, tile_path)) {
+        fb_fill_rect(x, y, w, h, RGB_CARD);
+    }
+    if (active || confirm) {
+        const uint16_t amber_halo = 0x9aa3;
+        draw_rounded_tile(x, y, w, h, 9, 4, 0, amber_halo, false);
+        draw_rounded_tile(x + 1, y + 1, w - 2, h - 2, 8, 2, 0, confirm ? RGB_YELLOW : RGB_GREEN, false);
+    } else if (selected) {
+        /* D-pad focus on an idle tile: drawn outside the art's own border, so it doesn't cover it. */
+        draw_tile_outline(x - 2, y - 2, w + 4, h + 4, 2, RGB_TEAL);
+    }
+    render_grid_tile_content(idx, x, y, w, h, confirm, true);
+}
+
 /* Grid tiles are opaque. Cache their final pixels so a drag only copies visible rows. */
 static struct {
     uint16_t pixels[FB_WIDTH * ACT_TILE_H];
@@ -278,42 +428,61 @@ static struct {
     const char *confirmation;
     uint16_t bg, border, mark, text;
     int font_height;
-    bool selected, valid;
+    bool selected, active, rounded, textured, valid;
 } s_grid_tiles[MAX_ACTIVITIES];
 
-static void render_grid_tile(int idx, int x, int y, int w, bool selected, bool confirm,
+static void render_grid_tile(int idx, int x, int y, int w, bool selected, bool active, bool confirm,
                              uint16_t bg, uint16_t border, uint16_t mark, uint16_t text) {
+    bool rounded = g_theme.rounded_grid;
+    bool textured = g_theme.textured_grid;
+    if (textured && g_has_wallpaper) {
+        render_textured_grid_activity(idx, x, y, w, ACT_TILE_H, active, selected, confirm);
+        return;
+    }
+    if (rounded && g_has_wallpaper) {
+        render_rounded_grid_activity(idx, x, y, w, ACT_TILE_H, active, selected, confirm);
+        return;
+    }
     const char *confirmation = confirm ? tr(STR_CONFIRM_PRESS_OK) : NULL;
     int font_height = g_font_main.height;
     uint32_t revision = fb_asset_revision();
     if (!s_grid_tiles[idx].valid || s_grid_tiles[idx].revision != revision ||
         s_grid_tiles[idx].font != g_theme.font_main || s_grid_tiles[idx].font_height != font_height ||
         s_grid_tiles[idx].confirmation != confirmation || s_grid_tiles[idx].selected != selected ||
+        s_grid_tiles[idx].rounded != rounded || s_grid_tiles[idx].textured != textured || s_grid_tiles[idx].active != active ||
         s_grid_tiles[idx].bg != bg || s_grid_tiles[idx].border != border ||
         s_grid_tiles[idx].mark != mark || s_grid_tiles[idx].text != text ||
+        strcmp(s_grid_tiles[idx].activity.id, g_activities[idx].id) ||
         strcmp(s_grid_tiles[idx].activity.name, g_activities[idx].name) ||
         strcmp(s_grid_tiles[idx].activity.icon_path, g_activities[idx].icon_path)) {
         fb_draw_target(s_grid_tiles[idx].pixels);
         fb_clip_rows(0, ACT_TILE_H);
-        fb_fill_rect(0, 0, w, ACT_TILE_H, bg);
-        fb_draw_rect(0, 0, w, ACT_TILE_H, border);
-        if (mark) fb_fill_rect(0, 0, w, 4, mark);
-        int text_h = confirm ? font_height * 2 + 2 : font_height;
-        int text_top = ACT_TILE_H - text_h - (confirm ? 2 : 8);
-        int icon_avail = text_top - 6;
-        int size = grid_icon_size(icon_avail);
-        int icon_x = (w - size) / 2;
-        int icon_y = 6 + (icon_avail - size) / 2;
-        if (size == 40) {
-            draw_activity_icon(idx, icon_x, icon_y, selected, true);
+        if (textured) {
+            render_textured_grid_activity(idx, 0, 0, w, ACT_TILE_H, active, false, confirm);
+        } else if (rounded) {
+            fb_fill_rect(0, 0, w, ACT_TILE_H, RGB_BG);
+            render_rounded_grid_activity(idx, 0, 0, w, ACT_TILE_H, active, selected, confirm);
         } else {
-            fb_fill_rect(icon_x - 2, icon_y - 2, size + 4, size + 4, selected ? g_theme.pal.icon_well_sel : g_theme.pal.icon_well);
-            fb_draw_rect(icon_x - 2, icon_y - 2, size + 4, size + 4, g_theme.pal.icon_well_border);
-            if (!blit_png_file(icon_x, icon_y, size, size, g_activities[idx].icon_path))
-                fb_draw_rect(icon_x, icon_y, size, size, selected ? RGB_TEAL : g_theme.pal.icon_outline);
+            fb_fill_rect(0, 0, w, ACT_TILE_H, bg);
+            fb_draw_rect(0, 0, w, ACT_TILE_H, border);
+            if (mark) fb_fill_rect(0, 0, w, 4, mark);
+            int text_h = confirm ? font_height * 2 + 2 : font_height;
+            int text_top = ACT_TILE_H - text_h - (confirm ? 2 : 8);
+            int icon_avail = text_top - 6;
+            int size = grid_icon_size(icon_avail);
+            int icon_x = (w - size) / 2;
+            int icon_y = 6 + (icon_avail - size) / 2;
+            if (size == 40) {
+                draw_activity_icon(idx, icon_x, icon_y, selected, true);
+            } else {
+                fb_fill_rect(icon_x - 2, icon_y - 2, size + 4, size + 4, selected ? g_theme.pal.icon_well_sel : g_theme.pal.icon_well);
+                fb_draw_rect(icon_x - 2, icon_y - 2, size + 4, size + 4, g_theme.pal.icon_well_border);
+                if (!blit_activity_icon(idx, icon_x, icon_y, size))
+                    fb_draw_rect(icon_x, icon_y, size, size, selected ? RGB_TEAL : g_theme.pal.icon_outline);
+            }
+            draw_centered_text(0, w, text_top, g_activities[idx].name, text);
+            if (confirm) draw_centered_text(0, w, text_top + font_height + 2, confirmation, RGB_YELLOW);
         }
-        draw_centered_text(0, w, text_top, g_activities[idx].name, text);
-        if (confirm) draw_centered_text(0, w, text_top + font_height + 2, confirmation, RGB_YELLOW);
         fb_draw_target(NULL);
         fb_clip_rows(UI_CONTENT_Y, UI_CONTENT_Y + HOME_PAGE_PITCH);
 
@@ -327,6 +496,9 @@ static void render_grid_tile(int idx, int x, int y, int w, bool selected, bool c
         s_grid_tiles[idx].mark = mark;
         s_grid_tiles[idx].text = text;
         s_grid_tiles[idx].selected = selected;
+        s_grid_tiles[idx].active = active;
+        s_grid_tiles[idx].rounded = rounded;
+        s_grid_tiles[idx].textured = textured;
         s_grid_tiles[idx].valid = true;
     }
 
@@ -336,6 +508,9 @@ static void render_grid_tile(int idx, int x, int y, int w, bool selected, bool c
     for (int row = top; row < bottom; row++) {
         memcpy(g_backbuffer + row * FB_WIDTH + x, s_grid_tiles[idx].pixels + (row - y) * FB_WIDTH,
                (size_t)w * sizeof(uint16_t));
+    }
+    if (textured && selected && !active && !confirm) {
+        draw_tile_outline(x - 2, y - 2, w + 4, ACT_TILE_H + 4, 2, RGB_TEAL);
     }
 }
 
@@ -362,7 +537,7 @@ static void render_activity_page(int page_start, int y_off) {
         uint16_t text_color = (is_sel || is_active || is_confirm_pending) ? RGB_WHITE : RGB_TEXT_MUTED;
 
         if (grid) {
-            render_grid_tile(idx, x, y, w, is_sel, is_confirm_pending, bg, border, mark, text_color);
+            render_grid_tile(idx, x, y, w, is_sel, is_active, is_confirm_pending, bg, border, mark, text_color);
             continue;
         }
 
