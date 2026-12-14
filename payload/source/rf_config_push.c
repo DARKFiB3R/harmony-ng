@@ -626,6 +626,13 @@ static void *config_push_once(void *arg) {
                         if (jfi && cJSON_IsTrue(jfi)) aflags |= RF_ACT_FLAG_FAVORITES_ICON_ONLY;
                         cJSON *jcf = cJSON_GetObjectItemCaseSensitive(aobj, "channelsFirst");
                         if (cJSON_IsTrue(jcf)) aflags |= RF_ACT_FLAG_CHANNELS_FIRST;
+                        cJSON *jl = cJSON_GetObjectItemCaseSensitive(aobj, "screenButtonLayout");
+                        if (cJSON_IsString(jl)) {
+                            if (strcmp(jl->valuestring, "grid-3") == 0) aflags |= RF_ACT_FLAG_SCREEN_GRID_3;
+                            else if (strcmp(jl->valuestring, "grid-4") == 0) aflags |= RF_ACT_FLAG_SCREEN_GRID_4;
+                            else if (strcmp(jl->valuestring, "grid-5") == 0) aflags |= RF_ACT_FLAG_SCREEN_GRID_5;
+                            else if (strcmp(jl->valuestring, "configured") == 0) aflags |= RF_ACT_FLAG_SCREEN_CONFIGURED;
+                        }
                         if (aflags) {
                             uint8_t ap[25] = {0};
                             strncpy((char *)&ap[0], ctxs[ci], 11);

@@ -34,6 +34,12 @@ The browser saves colour overrides in its theme draft. If a saved colour masks a
 
 Use a matching display runtime for the new grid styles, mixed font sizes, and custom artwork overrides. The branch starts from navigation revision `da71737` and includes its swipe handling and tile cache. Before replacing a live display runtime, verify its current hash, back up its settings, RF configuration, theme and binary, confirm enough handset storage, and stage and verify the replacement before rebooting. After reboot, check the running binary, active theme, RF mapping, sync status, and swipe behaviour. Retain the previous binary and settings for USB rollback.
 
+## Activity button layout
+
+In **Settings → Handset Themes**, set **Activity button layout** to preview and export the theme’s default for the activity commands page. It can use the configured button widths or fit two columns with three, four, or five visible rows. Additional buttons scroll vertically.
+
+On the handset, **Settings → Display → Activity Buttons** cycles through **Auto**, **Widths**, **2x3**, **2x4**, and **2x5**. **Auto** follows the activity’s mapping in Harmony RF Remote, or the installed theme if the mapping uses its default. The handset saves a manual override locally.
+
 ## Opening-screen follow-up
 
 Make the per-activity opening screen easy to find beside its on-screen buttons. The existing **Opening screen** control in the Harmony RF Remote mapping view already offers **Activity buttons first** and **Favourites or number pad first**. It uses the `channelsFirst` slot-mapping field. Reuse that field and RF configuration sync so the setting does not require a theme export or a firmware build. Keep the existing buttons, favourites, and number-pad settings when switching page order.

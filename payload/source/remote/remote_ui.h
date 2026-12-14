@@ -50,6 +50,7 @@ int activity_page_order(ui_view_t pages[3]);
 void activity_open_page(ui_view_t page);
 bool activity_step_page(int direction);
 int ui_screen_btn_row_h(void);
+#define SCREEN_BTN_GAP 6
 int ui_list_row_h(void);
 int ui_list_row_pitch(void);
 int ui_list_page_size(void);

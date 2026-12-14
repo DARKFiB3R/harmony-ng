@@ -391,6 +391,23 @@ export class HarmonyAppEventsActions extends HarmonyAppEventsNav {
     document.getElementById('rfCopySlotCancelBtn')?.addEventListener('click', () => this.closeCopySlotModal());
     document.getElementById('rfCopySlotConfirmBtn')?.addEventListener('click', () => this.confirmCopySlotModal());
     document.getElementById('rfCopySourceSelect')?.addEventListener('change', () => this.updateCopySlotNote());
+    document.getElementById('remoteScreenButtonLayout')?.addEventListener('change', (e) => {
+      const actId = this.remoteSelectedActivityId || document.getElementById('remoteActivitySelect')?.value;
+      if (!actId || actId === '-1') return;
+      const layout = e.target.value;
+      if (['configured', 'grid-3', 'grid-4', 'grid-5'].includes(layout)) {
+        this.remoteMapData.activities ??= {};
+        const map = this.remoteMapData.activities[actId] ??= {};
+        map.screenButtonLayout = layout;
+      } else {
+        const map = this.remoteMapData.activities?.[actId];
+        if (map) {
+          delete map.screenButtonLayout;
+          if (!Object.keys(map).length) delete this.remoteMapData.activities[actId];
+        }
+      }
+      this.renderRemoteScreenButtons();
+    });
     document.getElementById('remoteActPageOrder')?.addEventListener('change', (e) => {
       const actId = this.remoteSelectedActivityId || document.getElementById('remoteActivitySelect')?.value;
       if (!actId || actId === '-1') return;

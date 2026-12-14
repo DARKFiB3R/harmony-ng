@@ -57,6 +57,7 @@ typedef struct {
     const font_aa_t *font_title_large;
     const font_aa_t *font_title_xlarge;
     theme_layout_t layout;
+    int activity_button_rows;  /* 0 uses the configured widths, 3–5 selects a two-column grid */
     bool rounded_grid;         /* rounded activity tiles with two-line labels */
     bool textured_grid;        /* tiles painted with <dir>/grid/tile.png */
     bool grid_art_outline;

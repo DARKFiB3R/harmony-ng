@@ -29,11 +29,15 @@ const screenScopes = { activities: 'activities', commands: 'activity', devices: 
 const homeLayouts = new Map([
   ['list', 'opt_layout_list'], ['grid', 'opt_layout_grid'], ['carousel', 'opt_layout_carousel'],
 ]);
+const activityButtonRows = new Map([
+  ['0', 'activity_button_layout_configured'], ['3', 'activity_button_layout_grid_3'],
+  ['4', 'activity_button_layout_grid_4'], ['5', 'activity_button_layout_grid_5'],
+]);
 const sample = {
   active: '1',
   activities: [{ id: '1', name: 'Watch TV', icon: 'watchtv.png', deviceIds: ['1'] }, { id: '2', name: 'Listen to Music', icon: 'music.png' }],
   devices: [{ id: '1', name: 'TV', commands: ['PowerOn', 'VolumeUp', 'VolumeDown', 'Mute', 'Input', 'Guide'] }],
-  remoteMap: { activities: { 1: { screen_buttons: ['Guide', 'Recordings', 'On Demand', 'Info', 'Audio', 'Subtitles'].map(label => ({ label })) } } },
+  remoteMap: { activities: { 1: { screen_buttons: ['Guide', 'Recordings', 'On Demand', 'Info', 'Audio', 'Subtitles', 'Live TV', 'Channel Up', 'Channel Down', 'Mute'].map(label => ({ label })) } } },
 };
 
 async function previewConfig(client) {
@@ -138,6 +142,12 @@ export async function openThemeEditor(root, client, pickIcon) {
               { layout: t(homeLayouts.get(matchedLayout)) })}</option>
             ${Array.from(homeLayouts, ([value, label]) => `<option value="${value}">${t(label)}</option>`).join('')}
           </select></label>
+          <label><span>${t('activity_button_layout')}</span>
+            <select class="form-control" name="activityButtonRows" aria-describedby="handset-theme-button-layout-help">
+              ${Array.from(activityButtonRows, ([rows, key]) => `<option value="${rows}">${t(key)}</option>`).join('')}
+            </select>
+            <span class="help" id="handset-theme-button-layout-help">${t('theme_editor_activity_button_layout_help')}</span>
+          </label>
           <label><span id="handset-theme-palette">${t('theme_editor_palette')}</span><select aria-labelledby="handset-theme-palette" class="form-control" name="palette">
             ${Array.from(presets, ([value, label]) => `<option value="${value}">${label}</option>`).join('')}
           </select></label>
@@ -218,6 +228,8 @@ export async function openThemeEditor(root, client, pickIcon) {
     // Old drafts saved List even when the layout control was never changed.
     const layoutChoice = saved.layoutChoice ?? (['grid', 'carousel'].includes(saved.layout) ? saved.layout : 'auto');
     field('layout').value = homeLayouts.has(layoutChoice) ? layoutChoice : 'auto';
+    const savedRows = String(saved.activityButtonRows ?? base.activity_button_rows ?? '0');
+    field('activityButtonRows').value = activityButtonRows.has(savedRows) ? savedRows : '0';
     field('palette').value = presets.has(saved.palette) ? saved.palette : 'colourful';
     const palette = () => presetPalette(base.palette, field('palette').value);
     function setColours(colours) {
@@ -231,11 +243,13 @@ export async function openThemeEditor(root, client, pickIcon) {
 
     const readDraft = () => ({
       name: field('themeName').value.trim(), layoutChoice: field('layout').value,
+      activityButtonRows: Number(field('activityButtonRows').value),
       sizes: Object.fromEntries(Object.keys(textScreens).map(scope => [scope, field(`size-${scope}`).value])),
       palette: field('palette').value, colours: Object.fromEntries(colourKeys.map(key => [key, field(key).value])),
     });
     const themeJson = (state, largeScreens = []) => encoder.encode(JSON.stringify({ ...base, name: state.name,
       layout: state.layoutChoice === 'auto' ? matchedLayout : state.layoutChoice,
+      activity_button_rows: state.activityButtonRows,
       palette: { ...presetPalette(base.palette, state.palette), ...state.colours },
       ...(state.palette === 'mono' ? { line_art: '#f5f5f5' } : {}),
       ...(state.palette === 'contrast' ? { line_art: '#ffffff' } : {}),
@@ -298,7 +312,10 @@ export async function openThemeEditor(root, client, pickIcon) {
         drawnArtworkRevision = artworkRevision;
       }
       // The renderer caps total command entries. Send the selected activity first for its preview.
-      const entry = data.remoteMap?.activities?.[activity.value];
+      const savedEntry = data.remoteMap?.activities?.[activity.value];
+      const entry = savedEntry ? { ...savedEntry } : null;
+      // Preview the layout the theme exports, even if this activity has a mapping override.
+      if (entry) delete entry.screenButtonLayout;
       preview.writeRemoteConfig(module, {
         ...data,
         activities: data.activities.map(item => selectedIcons.has(String(item.id))
@@ -491,6 +508,9 @@ export async function openThemeEditor(root, client, pickIcon) {
       if (field('palette').value === 'mono' && event.target.type === 'color') {
         event.target.value = monoColour(event.target.value);
       }
+      if (event.target === field('activityButtonRows') && !screen.querySelector('[value="commands"]').disabled) {
+        screen.value = 'commands';
+      }
       const scope = event.target.dataset.textScope;
       if (scope && scope !== screenScopes[screen.value]) {
         const next = scope === 'activity' ? 'commands' : scope;
@@ -557,7 +577,7 @@ export async function openThemeEditor(root, client, pickIcon) {
         const fonts = themeFonts(state);
         const files = new Map([...artwork, ...fonts.files, ['theme.json', fonts.manifest]]);
         downloadTheme(id, packTheme(id, files));
-        status.textContent = t(fonts.mixed || state.palette === 'sharp' || state.palette === 'grass' || (state.palette !== 'colourful' && (custom.size || activityArtwork.size))
+        status.textContent = t(state.activityButtonRows || fonts.mixed || state.palette === 'sharp' || state.palette === 'grass' || (state.palette !== 'colourful' && (custom.size || activityArtwork.size))
           ? 'theme_editor_exported_runtime' : 'theme_editor_exported');
       } catch (error) {
         status.textContent = t('theme_editor_export_error');

@@ -333,7 +333,26 @@ export function createButtonEditor() {
     h('p', { className: 'text-dim eb-hint', text: t('numpad_hint', 'On the remote, swipe left on the activity screen to open it.') }),
     numpadPicture,
   ]);
-  const numpadShown = () => !screenless && ctxKind() === 'a' && ctxId() !== '-1';
+  const activityScreenShown = () => !screenless && ctxKind() === 'a' && ctxId() !== '-1';
+  const commandLayoutSelect = h('select', {
+    className: 'form-select',
+    onchange: () => {
+      const layout = commandLayoutSelect.value;
+      screenView = null;
+      listTop = null;
+      setBinding('screenButtonLayout', layout === 'auto' ? null : layout);
+      drawScreen();
+    },
+  }, [
+    h('option', { value: 'auto', text: t('activity_button_layout_auto', 'Use theme default') }),
+    h('option', { value: 'configured', text: t('activity_button_layout_configured', 'Configured widths') }),
+    h('option', { value: 'grid-3', text: t('activity_button_layout_grid_3', 'Grid 2 × 3') }),
+    h('option', { value: 'grid-4', text: t('activity_button_layout_grid_4', 'Grid 2 × 4') }),
+    h('option', { value: 'grid-5', text: t('activity_button_layout_grid_5', 'Grid 2 × 5') }),
+  ]);
+  const commandLayoutField = h('label', { className: 'eb-field eb-theme' }, [
+    h('span', { text: t('activity_button_layout', 'Activity button layout') }), commandLayoutSelect,
+  ]);
 
   // The command of a device for a number key: the first alias it has, in the order of the list
   // (as the legacy UI)
@@ -370,7 +389,7 @@ export function createButtonEditor() {
 
   // Fills the device select for the current activity; keeps the user's choice while it stays there
   function refreshNumpadDevices() {
-    if (!numpadShown()) return;
+    if (!activityScreenShown()) return;
     const ids = numpadDevices();
     const keep = numpadDevCtx === ctxId() && ids.includes(numpadDevSelect.value) ? numpadDevSelect.value : '';
     numpadDevSelect.replaceChildren(...ids.map(id => h('option', { value: id, text: deviceName(id) })));
@@ -825,10 +844,13 @@ export function createButtonEditor() {
     const copyLabel = t('copy_from_slot', 'Copy from Slot {slot}', { slot: otherSlot() });
     copyBtn.textContent = `📋 ${copyLabel}`;
     dirtyBadge.style.display = dirty ? '' : 'none';
-    numpadWrap.style.display = numpadShown() ? '' : 'none';
+    numpadWrap.style.display = activityScreenShown() ? '' : 'none';
+    commandLayoutField.style.display = activityScreenShown() ? '' : 'none';
+    const commandLayout = map.activities?.[ctxId()]?.screenButtonLayout;
+    commandLayoutSelect.value = ['configured', 'grid-3', 'grid-4', 'grid-5'].includes(commandLayout) ? commandLayout : 'auto';
     refreshNumpadDevices();
     // A number key selected for an activity stays selected only while the pad is shown
-    if (!numpadShown() && NUMPAD_KEYS.some(k => k.id === selected)) selected = 'VolumeUp';
+    if (!activityScreenShown() && NUMPAD_KEYS.some(k => k.id === selected)) selected = 'VolumeUp';
     [...KEYS, ...NUMPAD_KEYS].forEach((k) => {
       const isReserved = physicalNavEnabled && PHYSICAL_NAV_KEYS.has(k.id);
       const r = resolveBinding(k.id);
@@ -930,6 +952,7 @@ export function createButtonEditor() {
     h('div', { className: 'eb-layout' }, [
       h('div', { className: 'eb-picture-col' }, [
         pictureWrap,
+        commandLayoutField,
         numpadWrap,
         h('div', { className: 'eb-legend' }, [
           h('span', {}, [h('span', { className: 'eb-swatch eb-here' }), t('legend_set_here', 'Set here')]),

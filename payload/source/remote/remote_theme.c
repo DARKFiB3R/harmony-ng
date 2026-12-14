@@ -246,6 +246,7 @@ void theme_load(const char *name) {
     g_theme.dir[0] = '\0';
     g_theme.pal = CLASSIC_PALETTE;
     g_theme.layout = THEME_LAYOUT_LIST;
+    g_theme.activity_button_rows = 0;
     g_theme.rounded_grid = false;
     g_theme.textured_grid = false;
     g_theme.wallpaper[0] = '\0';
@@ -299,6 +300,10 @@ void theme_load(const char *name) {
     const cJSON *layout = cJSON_GetObjectItem(root, "layout");
     if (cJSON_IsString(layout) && strcmp(layout->valuestring, "grid") == 0) g_theme.layout = THEME_LAYOUT_GRID;
     if (cJSON_IsString(layout) && strcmp(layout->valuestring, "carousel") == 0) g_theme.layout = THEME_LAYOUT_CAROUSEL;
+    const cJSON *button_rows = cJSON_GetObjectItemCaseSensitive(root, "activity_button_rows");
+    if (cJSON_IsNumber(button_rows) && (button_rows->valueint == 3 || button_rows->valueint == 4 || button_rows->valueint == 5)) {
+        g_theme.activity_button_rows = button_rows->valueint;
+    }
     const cJSON *grid_style = cJSON_GetObjectItem(root, "grid_style");
     g_theme.rounded_grid = cJSON_IsString(grid_style) && strcmp(grid_style->valuestring, "rounded") == 0;
     g_theme.textured_grid = cJSON_IsString(grid_style) && strcmp(grid_style->valuestring, "textured") == 0;

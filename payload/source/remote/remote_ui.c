@@ -171,6 +171,8 @@ void render_header(void) {
 }
 
 int ui_screen_btn_row_h(void) {
+    int rows = activity_screen_grid_rows();
+    if (rows) return (activity_screen_bottom() - UI_CONTENT_Y - (rows - 1) * SCREEN_BTN_GAP) / rows;
     int h = g_font_main.height + 25;
     return h < 40 ? 40 : h;
 }

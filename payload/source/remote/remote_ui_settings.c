@@ -15,7 +15,7 @@ int get_settings_sub_count(void) {
     switch (g_settings_subview) {
         case SETTINGS_VIEW_CATEGORIES: return 6;
         case SETTINGS_VIEW_ACTIVITIES: return 5;
-        case SETTINGS_VIEW_DISPLAY:    return 9;
+        case SETTINGS_VIEW_DISPLAY:    return 10;
         case SETTINGS_VIEW_TOUCH:      return 5;
         case SETTINGS_VIEW_POWER:      return 5;
         case SETTINGS_VIEW_SYSTEM:     return 3;
@@ -436,11 +436,14 @@ void render_settings_screen(void) {
             break;
         }
         case SETTINGS_VIEW_DISPLAY: {
-            const char *labels[9] = { tr(STR_DISPLAY_BRIGHTNESS), tr(STR_DISPLAY_TIMEOUT), tr(STR_BTN_BACKLIGHT), tr(STR_NIGHT_START), tr(STR_NIGHT_END), tr(STR_DISPLAY_THEME), tr(STR_HOME_LAYOUT), tr(STR_CLEAN_WAKE), tr(STR_FONT_SIZE) };
+            const char *labels[] = { tr(STR_DISPLAY_BRIGHTNESS), tr(STR_DISPLAY_TIMEOUT), tr(STR_BTN_BACKLIGHT),
+                tr(STR_NIGHT_START), tr(STR_NIGHT_END), tr(STR_DISPLAY_THEME), tr(STR_HOME_LAYOUT),
+                tr(STR_CLEAN_WAKE), tr(STR_FONT_SIZE), tr(STR_SCREEN_BUTTONS_LAYOUT) };
+            static const char *const button_layouts[SCREEN_BUTTONS_LAYOUT_COUNT] = { "AUTO", "WIDTHS", "2x3", "2x4", "2x5" };
             static const char *const layouts[HOME_LAYOUT_COUNT] = { "THEME", "LIST", "GRID", "CAROUSEL" };
             const char *font_val = (g_font_size == RF_FONT_LARGE) ? tr(STR_FONT_LARGE)
                                  : (g_font_size == RF_FONT_XLARGE ? tr(STR_FONT_XLARGE) : tr(STR_FONT_NORMAL));
-            char values[9][32];
+            char values[10][32];
             snprintf(values[0], sizeof(values[0]), "[ LVL %d ]", g_brightness_val);
             snprintf(values[1], sizeof(values[1]), "[ %ds ]", g_timeout_seconds);
             snprintf(values[2], sizeof(values[2]), "[ %s ]", g_btn_backlight_mode == 0 ? "OFF" : (g_btn_backlight_mode == 1 ? "ON" : "NIGHT"));
@@ -450,7 +453,8 @@ void render_settings_screen(void) {
             snprintf(values[6], sizeof(values[6]), "[ %s ]", g_physical_nav_enabled ? "LIST" : layouts[g_home_layout]);
             snprintf(values[7], sizeof(values[7]), "[ %s ]", g_clean_wake ? "ON" : "OFF");
             snprintf(values[8], sizeof(values[8]), "[ %s ]", font_val);
-            uint16_t cols[9] = {
+            snprintf(values[9], sizeof(values[9]), "[ %s ]", button_layouts[g_screen_buttons_layout]);
+            uint16_t cols[] = {
                 RGB_TEAL,
                 RGB_TEAL,
                 g_btn_backlight_mode == 0 ? RGB_RED : (g_btn_backlight_mode == 1 ? RGB_GREEN : RGB_YELLOW),
@@ -459,9 +463,10 @@ void render_settings_screen(void) {
                 RGB_TEAL,
                 RGB_TEAL,
                 g_clean_wake ? RGB_GREEN : RGB_TEAL,
+                RGB_TEAL,
                 RGB_TEAL
             };
-            const char *icons[9] = {
+            const char *icons[] = {
                 "/opt/luadraws/appscommon/asset/hue/brightness.png",
                 "/opt/luadraws/appscommon/asset/commands/145.png",
                 "/opt/luadraws/appscommon/asset/juniperHomeAutomation/lamp_on.png",
@@ -470,9 +475,10 @@ void render_settings_screen(void) {
                 "/opt/luadraws/appscommon/asset/hue/color.png",
                 "/opt/luadraws/appscommon/asset/footer/menu.png",
                 "/opt/luadraws/appscommon/asset/battery/level100.png",
-                "/opt/luadraws/appscommon/asset/footer/settings.png"
+                "/opt/luadraws/appscommon/asset/footer/settings.png",
+                "/opt/luadraws/appscommon/asset/footer/menu.png"
             };
-            render_settings_items(tr(STR_CAT_DISPLAY), 9, labels, values, cols, icons, g_selected_sub_item);
+            render_settings_items(tr(STR_CAT_DISPLAY), get_settings_sub_count(), labels, values, cols, icons, g_selected_sub_item);
             break;
         }
         case SETTINGS_VIEW_TOUCH: {

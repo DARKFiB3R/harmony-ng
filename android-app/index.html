@@ -3618,11 +3618,21 @@
               <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
                 <div>
                   <h3 id="remoteScreenSectionTitle" style="font-size: 15px; margin: 0;"><span data-i18n="screen_btns_title_activity">On-Screen "DEVICES" Touch Buttons</span></h3>
-                  <div id="remoteScreenSectionHelp" class="help" style="margin-top: 2px;"><span data-i18n="touchscreen_devices_btn_desc">Buttons shown on the remote&#39;s touchscreen when pressing "DEVICES" during this activity (up to 240 buttons, 6 per page).</span></div>
+                  <div id="remoteScreenSectionHelp" class="help" style="margin-top: 2px;"><span data-i18n="touchscreen_devices_btn_desc">Buttons shown on the remote&#39;s touchscreen when pressing "DEVICES" during this activity (up to 240 buttons).</span></div>
                 </div>
                 <button id="btnRemoteAddScreenBtn" type="button" class="btn btn-xs btn-primary"
                   data-i18n="add_screen_button">+ Add Screen Button</button>
               </div>
+              <label id="remoteScreenButtonLayoutRow" for="remoteScreenButtonLayout" style="display:block;margin-top:8px;">
+                <span data-i18n="activity_button_layout">Activity button layout</span>
+                <select id="remoteScreenButtonLayout" class="form-control">
+                  <option value="auto" data-i18n="activity_button_layout_auto">Use theme default</option>
+                  <option value="configured" data-i18n="activity_button_layout_configured">Configured widths</option>
+                  <option value="grid-3" data-i18n="activity_button_layout_grid_3">Grid 2 × 3</option>
+                  <option value="grid-4" data-i18n="activity_button_layout_grid_4">Grid 2 × 4</option>
+                  <option value="grid-5" data-i18n="activity_button_layout_grid_5">Grid 2 × 5</option>
+                </select>
+              </label>
               <div id="remoteScreenButtonsList"
                 style="display: flex; flex-direction: column; gap: 8px; margin-top: 10px;">
                 <!-- Dynamically populated per activity -->

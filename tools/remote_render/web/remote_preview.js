@@ -2,6 +2,7 @@
 // and draws screens into a 240x320 canvas. The Hub's web UIs import it from their assets
 // with loadHubRenderer(), writeRemoteConfig() and render().
 const ROOT = '/r';
+const commandLayoutFlags = new Map([['grid-3', 0x10], ['grid-4', 0x20], ['grid-5', 0x40], ['configured', 0x80]]);
 export const STOCK_ASSET_DIR = '/opt/luadraws/appscommon/asset';
 
 // The query this module was imported with (a build's version), passed on to the module and
@@ -76,7 +77,8 @@ export function writeRemoteConfig(module, { activities = [], devices = [], remot
     // The devices the activity uses, as indexes into the device list, as the Hub pushes them
     const devs = (a.deviceIds || []).map((id) => deviceIds.indexOf(String(id))).filter((i) => i >= 0).slice(0, 32);
     const ma = mapActs[String(a.id)] || {};
-    const uiFlags = (ma.numpadDisabled ? 1 : 0) | (ma.favoritesEnabled ? 2 : 0) | (ma.favoritesIconOnly ? 4 : 0);
+    const uiFlags = (ma.numpadDisabled ? 1 : 0) | (ma.favoritesEnabled ? 2 : 0) | (ma.favoritesIconOnly ? 4 : 0)
+      | (commandLayoutFlags.get(ma.screenButtonLayout) ?? 0);
     return {
       id: remoteActivityId(a.id),
       name: name.slice(0, 39),
