@@ -1,4 +1,10 @@
 export default {
+    "activity_button_layout": "Layout der Aktivitätstasten",
+    "activity_button_layout_auto": "Designstandard verwenden",
+    "activity_button_layout_grid_5": "Raster 2 × 5",
+    "activity_button_layout_configured": "Konfigurierte Breiten",
+    "activity_button_layout_grid_3": "Raster 2 × 3",
+    "activity_button_layout_grid_4": "Raster 2 × 4",
     "act_editor_sub": "Aktivitätseinstellungen und Befehlssequenzen konfigurieren",
     "auth_check_account": "Konto",
     "auth_check_intro": "Die Anmeldung ist eingeschaltet. Prüfen Sie die Konten und Zugriffstoken auf dem Hub und löschen Sie alle, die Sie nicht kennen.",

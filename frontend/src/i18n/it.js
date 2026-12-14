@@ -1,4 +1,10 @@
 export default {
+    "activity_button_layout": "Disposizione dei tasti attività",
+    "activity_button_layout_auto": "Usa il valore predefinito del tema",
+    "activity_button_layout_grid_5": "Griglia 2 × 5",
+    "activity_button_layout_configured": "Larghezze configurate",
+    "activity_button_layout_grid_3": "Griglia 2 × 3",
+    "activity_button_layout_grid_4": "Griglia 2 × 4",
     "act_editor_sub": "Configura impostazioni attività e sequenze di comandi",
     "auth_check_account": "Account",
     "auth_check_intro": "L'autenticazione è attiva. Controlla gli account e i token di accesso presenti sull'Hub ed elimina quelli che non riconosci.",

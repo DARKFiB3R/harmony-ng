@@ -252,7 +252,7 @@ bool list_geometry(list_geom_t *g) {
     if (g_current_view == VIEW_DEVICES) {
         int total_h = 0;
         screen_btns_item_y(g_selected_device_cmd, NULL, NULL, &total_h);
-        int pitch = ui_screen_btn_row_h() + 6;
+        int pitch = ui_screen_btn_row_h() + SCREEN_BTN_GAP;
         int vh = activity_screen_bottom() - UI_CONTENT_Y;
         *g = (list_geom_t){ 1, UI_CONTENT_Y, LIST_PAGE_SIZE, get_active_dev_cmd_count(), g_selected_device_cmd,
                             vh, pitch, total_h };
