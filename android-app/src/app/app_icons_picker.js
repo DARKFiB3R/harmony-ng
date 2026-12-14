@@ -45,7 +45,6 @@ import {
   isDarkMonochromeIcon,
   getStockIconUrl,
   getActivityIconSvg,
-  activityIconPreview,
   getRawActivityIconSvg,
   getScreenBtnIconSvg,
   getRawScreenBtnIconSvg,
@@ -140,7 +139,6 @@ export class HarmonyAppIconPicker extends HarmonyAppCore {
   populateIconSelects() {
     if (!this.iconCatalog || this.iconCatalog.length === 0) return;
     const selects = [
-      { id: 'actEditIcon', badgeId: 'actIconPreviewBadge' },
       { id: 'editDevIcon', badgeId: 'devIconPreviewBadge' },
       { id: 'newDeviceIcon', badgeId: 'newDevIconPreviewBadge' }
     ];
@@ -209,7 +207,7 @@ export class HarmonyAppIconPicker extends HarmonyAppCore {
     const badge = document.getElementById(badgeId);
     if (!badge || !sel) return;
     const val = sel.value;
-    const url = getStockIconUrl((sel.id === 'actEditIcon' && activityIconPreview(val)) || val);
+    const url = getStockIconUrl(val);
     if (url) {
       const shouldInvert = isDarkMonochromeIcon(val);
       badge.innerHTML = `<img src="${url}" data-icon-key="${val}" class="stock-icon-img ${shouldInvert ? 'invert-white' : ''}" loading="lazy" decoding="async" style="width: 22px; height: 22px;" onload="if(window.__harmonyAutoInvert)window.__harmonyAutoInvert(this)" onerror="this.style.display='none'" />`;

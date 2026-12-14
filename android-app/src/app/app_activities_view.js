@@ -370,7 +370,6 @@ export class HarmonyAppActivitiesView extends HarmonyAppActivitiesState {
           <div style="display: flex; gap: 6px; margin-top: 6px;">
             <button type="button" class="btn btn-xs ${isPowerOff ? 'btn-danger' : (isRunning ? 'btn-ghost' : 'btn-primary')} btn-act-run" data-id="${a.id}" style="flex: 1;">${isRunning ? (isPowerOff ? t('powered_off') : t('active_lc')) : (isPowerOff ? t('turn_off_btn') : t('run_btn'))}</button>
             <button type="button" class="btn btn-xs btn-secondary btn-act-edit" data-id="${a.id}" style="flex: 1;">${t('edit_and_steps')}</button>
-            <button type="button" class="btn btn-xs btn-secondary btn-act-icon" data-id="${a.id}" title="${t('change_icon')}" style="padding: 0 8px;">🎨</button>
           </div>
         </div>
       `;
@@ -392,25 +391,6 @@ export class HarmonyAppActivitiesView extends HarmonyAppActivitiesState {
         const id = b.getAttribute('data-id');
         const act = acts.find(x => String(x.id) === String(id));
         this.openActivityEditor(act);
-      });
-    });
-
-    grid.querySelectorAll('.btn-act-icon').forEach(b => {
-      b.addEventListener('click', () => {
-        const id = b.getAttribute('data-id');
-        const act = acts.find(x => String(x.id) === String(id));
-        if (!act) return;
-        this.openIconPicker(async (selectedIcon) => {
-          act.icon = selectedIcon;
-          try {
-            await this.client.saveActivity({ ...act, icon: selectedIcon });
-            showToast(tf('updated_icon_for', { name: act.name }, 'Updated icon for "{name}"'), 'success');
-            await this.refreshData();
-            await this.loadActivitiesView();
-          } catch (e) {
-            showToast(t("fail_update_act") + e.message, 'error');
-          }
-        }, null, null, { type: 'activity', id: act.id });
       });
     });
 

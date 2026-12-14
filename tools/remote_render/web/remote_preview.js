@@ -13,6 +13,22 @@ export async function loadRenderer() {
   return createRemoteRenderer({ locateFile: file => new URL(file, import.meta.url).href + VERSION });
 }
 
+export async function loadThemeEditorRenderer(hubBaseUrl) {
+  const module = await loadRenderer();
+  const sources = [
+    hubBaseUrl + '/api/icons/archive',
+    new URL('theme-editor-stock.tar.gz' + VERSION, import.meta.url).href,
+  ];
+  for (const source of sources) {
+    try {
+      if (writeTar(module, await fetchTar(source), STOCK_ASSET_DIR, 1)) break;
+    } catch (error) {
+      console.debug('Handset preview stock archive unavailable:', error);
+    }
+  }
+  return module;
+}
+
 let hubRenderer = null;
 
 // The renderer with the Hub's stock assets loaded (once per page)
@@ -60,7 +76,7 @@ export function writeRemoteConfig(module, { activities = [], devices = [], remot
     // The devices the activity uses, as indexes into the device list, as the Hub pushes them
     const devs = (a.deviceIds || []).map((id) => deviceIds.indexOf(String(id))).filter((i) => i >= 0).slice(0, 32);
     const ma = mapActs[String(a.id)] || {};
-    const uiFlags = (ma.numpadDisabled ? 1 : 0) | (ma.favoritesEnabled ? 2 : 0) | (ma.favoritesIconOnly ? 4 : 0) | (ma.channelsFirst ? 8 : 0);
+    const uiFlags = (ma.numpadDisabled ? 1 : 0) | (ma.favoritesEnabled ? 2 : 0) | (ma.favoritesIconOnly ? 4 : 0);
     return {
       id: remoteActivityId(a.id),
       name: name.slice(0, 39),
@@ -189,11 +205,59 @@ export function writeTar(module, buffer, prefix = '', strip = 0) {
   return count;
 }
 
-export function writeFile(module, path, data) {
+function writePreviewFile(module, path, data) {
   const full = `${ROOT}${path}`;
   module.FS.mkdirTree(full.substring(0, full.lastIndexOf('/')));
   module.FS.writeFile(full, data);
+}
+
+export function writeFile(module, path, data) {
+  writePreviewFile(module, path, data);
   if (/\.png$/i.test(path)) module.ccall('er_assets_changed', null, [], []);
+}
+
+export function clearCustomIcons(module, theme) {
+  const dir = theme ? `${ROOT}/data/themes/${theme}/custom` : `${ROOT}/data/assets/custom`;
+  if (!module.FS.analyzePath(dir).exists) return;
+  for (const name of module.FS.readdir(dir)) {
+    if (name !== '.' && name !== '..') module.FS.unlink(`${dir}/${name}`);
+  }
+  module.ccall('er_assets_changed', null, [], []);
+}
+
+export function writeThemeArtwork(module, name, files) {
+  for (const [path, bytes] of files) {
+    if (/\.png$/i.test(path)) writePreviewFile(module, `/data/themes/${name}/${path}`, bytes);
+  }
+  module.ccall('er_assets_changed', null, [], []);
+}
+
+function directoryFiles(module, root, include) {
+  const files = new Map();
+  function collect(directory, prefix) {
+    for (const entry of module.FS.readdir(directory)) {
+      if (entry === '.' || entry === '..') continue;
+      const path = `${directory}/${entry}`;
+      const relative = prefix + entry;
+      if (module.FS.isDir(module.FS.stat(path).mode)) collect(path, `${relative}/`);
+      else if (include(relative)) files.set(relative, module.FS.readFile(path));
+    }
+  }
+  collect(root, '');
+  return files;
+}
+
+// Return the bytes of a theme already loaded into the preview filesystem.
+export function themeFiles(module, name) {
+  return directoryFiles(module, `${ROOT}/data/themes/${name}`, () => true);
+}
+
+// The editor bakes stock PNG overrides into the exported theme. Wallpapers are disabled
+// by the presets, so they do not need a second copy on the remote.
+export function stockIconFiles(module) {
+  const root = `${ROOT}${STOCK_ASSET_DIR}`;
+  if (!module.FS.analyzePath(root).exists) return new Map();
+  return directoryFiles(module, root, path => !path.startsWith('background/') && /\.png$/i.test(path));
 }
 
 export function readConfig(module) {
@@ -223,10 +287,14 @@ export function loadTheme(module, name) {
   if (!name || name === 'classic') return Promise.resolve(true);
   if (!themes.has(name)) {
     themes.set(name, fetchTar(new URL(`themes/${name}.tar${VERSION}`, import.meta.url).href)
-      .then((tar) => { writeTar(module, tar, `/data/themes/${name}`); return true; })
-      .catch((e) => { console.warn(`Remote preview: no theme ${name}`, e); return false; }));
+      .catch((e) => { console.warn(`Remote preview: no theme ${name}`, e); return null; }));
   }
-  return themes.get(name);
+  return themes.get(name).then(tar => {
+    if (!tar) return false;
+    const directory = `${ROOT}/data/themes/${name}`;
+    if (!module.FS.analyzePath(directory).exists) writeTar(module, tar, `/data/themes/${name}`);
+    return true;
+  });
 }
 
 // The themes built into assets/themes ([{ id, name }]), Classic first

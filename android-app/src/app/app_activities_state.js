@@ -406,6 +406,10 @@ export class HarmonyAppActivitiesState extends HarmonyAppEventsActions {
     else if (tabId === 'bluetooth') return this.loadBtView();
     else if (tabId === 'bt-keyboard') return this.loadBtKeyboardView();
     else if (tabId === 'rf-remote') { this.loadRemoteView(); this.refreshRfStatus(); }
+    else if (tabId === 'themes') return import('../theme-editor.js').then(({ openThemeEditor }) => {
+      if (this.currentTab === 'themes') return openThemeEditor(document.getElementById('themeEditor'), this.client,
+        (current, onSelect) => this.openIconPicker(onSelect, current));
+    });
     else if (tabId === 'remotes') this.loadRemotesView();
     else if (tabId === 'mqtt') this.loadMqttView();
     else if (tabId === 'network') this.loadNetworkView();

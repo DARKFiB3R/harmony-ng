@@ -6,3 +6,7 @@ public/assets/icons/*
 public/assets/remote_render.js
 public/assets/remote_render.wasm
 public/assets/remote_preview.js
+
+# Staged from the Harmony-NG release bundles
+public/assets/themes/
+public/assets/theme-editor-stock.tar.gz

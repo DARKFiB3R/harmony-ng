@@ -1,0 +1,95 @@
+.handset-theme-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 340px);
+  align-items: start;
+  gap: 16px;
+}
+
+.handset-theme-controls, .handset-theme-preview {
+  display: grid;
+  gap: 14px;
+}
+
+.handset-theme-layout label {
+  display: grid;
+  gap: 5px;
+}
+
+.handset-theme-layout [hidden] {
+  display: none;
+}
+
+.handset-theme-colours, .handset-theme-sizes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.handset-theme-sizes, .handset-theme-activity-icons {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.handset-theme-activity-icons {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+
+.handset-theme-activity-icons label {
+  width: 100%;
+}
+
+.handset-logo-selection {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.handset-logo-selection img {
+  object-fit: contain;
+}
+
+.handset-theme-colours input {
+  width: 100%;
+  height: 34px;
+  border: 1px solid var(--border);
+  background: var(--bg-card, transparent);
+  border-radius: 6px;
+}
+
+.handset-theme-preview canvas {
+  justify-self: center;
+  width: min(100%, 240px);
+  height: auto;
+  border-radius: 6px;
+  background: #101217;
+}
+
+.handset-theme-preview canvas.handset-theme-pixelated {
+  image-rendering: pixelated;
+}
+
+.handset-theme-preview .handset-theme-pixels {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.handset-theme-clickable {
+  cursor: pointer;
+}
+
+.handset-theme-layout p {
+  margin: 0;
+}
+
+@media (max-width: 690px) {
+  .handset-theme-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

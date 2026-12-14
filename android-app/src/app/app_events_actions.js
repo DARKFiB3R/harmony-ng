@@ -633,11 +633,9 @@ export class HarmonyAppEventsActions extends HarmonyAppEventsNav {
     document.getElementById('btnRefreshDisk')?.addEventListener('click', () => this.refreshDiskSpace());
 
     // Icon Browse Buttons & Live Preview Updates
-    document.getElementById('btnBrowseActIcons')?.addEventListener('click', () => this.openIconPicker('actEditIcon', 'actIconPreviewBadge'));
     document.getElementById('btnBrowseDevIcons')?.addEventListener('click', () => this.openIconPicker('editDevIcon', 'devIconPreviewBadge'));
     document.getElementById('btnBrowseNewDevIcons')?.addEventListener('click', () => this.openIconPicker('newDeviceIcon', 'newDevIconPreviewBadge'));
 
-    document.getElementById('actEditIcon')?.addEventListener('change', (e) => this.updateBadgeForSelect(e.target, 'actIconPreviewBadge'));
     document.getElementById('editDevIcon')?.addEventListener('change', (e) => this.updateBadgeForSelect(e.target, 'devIconPreviewBadge'));
     document.getElementById('newDeviceIcon')?.addEventListener('change', (e) => this.updateBadgeForSelect(e.target, 'newDevIconPreviewBadge'));
 
@@ -674,7 +672,7 @@ export class HarmonyAppEventsActions extends HarmonyAppEventsNav {
       });
     });
 
-    // Custom Icon Upload & Canvas Resize (40x40 PNG client-side to prevent Hub RAM OOM)
+    // Fit the transparent PNG within the Hub’s 16 KiB upload limit.
     let rawIconImage = null;
 
     const checkCustomIconNameStatus = () => {
@@ -686,7 +684,7 @@ export class HarmonyAppEventsActions extends HarmonyAppEventsNav {
         statusEl.innerHTML = '';
         return { exists: false, cleanName: '' };
       }
-      const cleanName = raw.toLowerCase().replace(/[^a-z0-9_-]/g, '_');
+      const cleanName = raw.toLowerCase().replace(/[^a-z0-9_-]/g, '_').slice(0, 52);
       const key1 = cleanName;
       const key2 = `${cleanName}.png`;
       const key3 = `custom_${cleanName}`;
@@ -770,7 +768,8 @@ export class HarmonyAppEventsActions extends HarmonyAppEventsNav {
       }
 
       const dataUrl = canvas.toDataURL('image/png');
-      const approxBytes = Math.round((dataUrl.length * 3) / 4);
+      const encoded = dataUrl.split(',')[1];
+      const approxBytes = encoded.length * 3 / 4 - (encoded.match(/=+$/)?.[0].length || 0);
       return { w, h, approxBytes };
     };
 
@@ -782,12 +781,7 @@ export class HarmonyAppEventsActions extends HarmonyAppEventsNav {
 
       const invert = Boolean(invertCheck && invertCheck.checked);
       let res = renderCanvasAtSize(canvas, rawIconImage, 64, invert);
-      if (res.approxBytes > 12288) {
-        res = renderCanvasAtSize(canvas, rawIconImage, 48, invert);
-      }
-      if (res.approxBytes > 14336) {
-        res = renderCanvasAtSize(canvas, rawIconImage, 40, invert);
-      }
+      if (res.approxBytes > 16384) res = renderCanvasAtSize(canvas, rawIconImage, 48, invert);
 
       if (previewSz) {
         const mode = invert ? t('icon_mode_white_silhouette') : t('icon_mode_original_colors');
@@ -846,7 +840,10 @@ export class HarmonyAppEventsActions extends HarmonyAppEventsNav {
         URL.revokeObjectURL(img.src);
         processImageToCanvas(img, label);
       };
-      img.onerror = () => showToast(t("fail_decode_img"), 'error');
+      img.onerror = () => {
+        URL.revokeObjectURL(img.src);
+        showToast(t("fail_decode_img"), 'error');
+      };
       img.src = URL.createObjectURL(blob);
     };
 
@@ -922,17 +919,14 @@ export class HarmonyAppEventsActions extends HarmonyAppEventsNav {
       try {
         let type = 'custom';
         let id = iconName;
-        if (this.currentIconPickerTarget === 'actEditIcon') {
-          type = 'activity';
-          id = document.getElementById('actEditId')?.value || iconName;
-        } else if (this.currentIconPickerTarget === 'editDevIcon') {
+        if (this.currentIconPickerTarget === 'editDevIcon') {
           type = 'device';
           id = this.selectedIrDeviceId || this.currentIrDeviceId || iconName;
         }
 
         const uploadRes = await this.client.uploadCustomIcon(type, id, dataUrl, iconName);
         const iconFn = uploadRes.filename || `custom_${iconName}.png`;
-        showToast(tf('custom_icon_saved_queued', { name: iconName }), 'success');
+        showToast(tf('theme_editor_uploaded', { name: iconName }), 'success');
 
         if (typeof this.iconPickerCallback === 'function') {
           await this.iconPickerCallback(iconFn);
@@ -965,7 +959,7 @@ export class HarmonyAppEventsActions extends HarmonyAppEventsNav {
         showToast(t("fail_upload_icon") + err.message, 'error');
       } finally {
         btnSaveIcon.disabled = false;
-        btnSaveIcon.textContent = t('upload_push_remote');
+        btnSaveIcon.textContent = t('theme_editor_upload_hub');
       }
     });
 

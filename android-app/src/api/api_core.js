@@ -15,7 +15,7 @@ export class HarmonyClientCore {
     const isBrowser = (typeof window !== 'undefined' && window.location && window.location.host);
     if (isBrowser && (!window.Capacitor || !window.Capacitor.isNativePlatform())) {
       this.baseUrl = '';
-      this.wsUrl = `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/`;
+      this.wsUrl = import.meta.env.DEV && __LOCAL_THEME_PREVIEW__ ? '' : `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/`;
     } else {
       const host = this.hub.host;
       if (host) {
