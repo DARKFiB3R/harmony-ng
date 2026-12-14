@@ -1,4 +1,10 @@
 export default {
+    "activity_button_layout": "Activity button layout",
+    "activity_button_layout_auto": "Use theme default",
+    "activity_button_layout_grid_5": "Grid 2 × 5",
+    "activity_button_layout_configured": "Configured widths",
+    "activity_button_layout_grid_3": "Grid 2 × 3",
+    "activity_button_layout_grid_4": "Grid 2 × 4",
     "act_editor_sub": "Configure activity settings and command sequences",
     "auth_check_account": "Account",
     "auth_check_intro": "Authentication is on. Check the accounts and access tokens that exist on the Hub and delete any you do not recognise.",

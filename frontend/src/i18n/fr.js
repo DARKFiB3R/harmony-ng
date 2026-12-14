@@ -1,4 +1,10 @@
 export default {
+    "activity_button_layout": "Disposition des boutons d’activité",
+    "activity_button_layout_auto": "Utiliser le réglage du thème",
+    "activity_button_layout_grid_5": "Grille 2 × 5",
+    "activity_button_layout_configured": "Largeurs configurées",
+    "activity_button_layout_grid_3": "Grille 2 × 3",
+    "activity_button_layout_grid_4": "Grille 2 × 4",
     "act_editor_sub": "Configurer les paramètres et les séquences de commandes",
     "auth_check_account": "Compte",
     "auth_check_intro": "L'authentification est activée. Vérifiez les comptes et les jetons d'accès présents sur le Hub et supprimez ceux que vous ne reconnaissez pas.",
