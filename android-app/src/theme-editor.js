@@ -1,4 +1,5 @@
 import { t, tf } from './i18n.js';
+import { escapeHtml } from './html_escape.js';
 import { activityIconPreview, getStockIconUrl } from './app/app_icons_ui.js';
 import { packTheme } from './theme-package.js';
 import { monoColour, presetArtwork, presetPalette } from './theme-presets.js';
@@ -130,27 +131,19 @@ export async function openThemeEditor(root, client, pickIcon) {
           <label>${t('theme_editor_name')}<input class="form-control" name="themeName" maxlength="23" required pattern="[A-Za-z0-9][A-Za-z0-9 _\\x2D]{0,22}"></label>
           <fieldset class="handset-theme-sizes"><legend>${t('theme_editor_text_size')}</legend>
             ${Object.entries(textScreens).map(([scope, label]) => `
-              <label><span id="handset-size-${scope}">${t(label)}</span>
+              <label><span id="handset-size-${scope}">${escapeHtml(t(label))}</span>
                 <select aria-labelledby="handset-size-${scope}" class="form-control" name="size-${scope}" data-text-scope="${scope}">
                   <option value="standard">${t('theme_editor_standard')}</option>
                   <option value="large">${t('theme_editor_large')}</option>
                 </select>
               </label>`).join('')}
           </fieldset>
-          <label><span id="handset-theme-layout">${t('home_layout_lbl')}</span><select aria-labelledby="handset-theme-layout" class="form-control" name="layout">
-            <option value="auto">${tf(handsetLayout ? 'theme_editor_layout_handset' : 'theme_editor_layout_default',
-              { layout: t(homeLayouts.get(matchedLayout)) })}</option>
-            ${Array.from(homeLayouts, ([value, label]) => `<option value="${value}">${t(label)}</option>`).join('')}
-          </select></label>
+          <label><span id="handset-theme-layout">${t('home_layout_lbl')}</span><select aria-labelledby="handset-theme-layout" class="form-control" name="layout"></select></label>
           <label><span>${t('activity_button_layout')}</span>
-            <select class="form-control" name="activityButtonRows" aria-describedby="handset-theme-button-layout-help">
-              ${Array.from(activityButtonRows, ([rows, key]) => `<option value="${rows}">${t(key)}</option>`).join('')}
-            </select>
+            <select class="form-control" name="activityButtonRows" aria-describedby="handset-theme-button-layout-help"></select>
             <span class="help" id="handset-theme-button-layout-help">${t('theme_editor_activity_button_layout_help')}</span>
           </label>
-          <label><span id="handset-theme-palette">${t('theme_editor_palette')}</span><select aria-labelledby="handset-theme-palette" class="form-control" name="palette">
-            ${Array.from(presets, ([value, label]) => `<option value="${value}">${label}</option>`).join('')}
-          </select></label>
+          <label><span id="handset-theme-palette">${t('theme_editor_palette')}</span><select aria-labelledby="handset-theme-palette" class="form-control" name="palette"></select></label>
           <div class="handset-theme-colours">
             ${colourKeys.map(key => `<label>${t(`theme_editor_colour_${key}`)}<input type="color" name="${key}"></label>`).join('')}
           </div>
@@ -192,6 +185,12 @@ export async function openThemeEditor(root, client, pickIcon) {
 
     const form = root.querySelector('form');
     const field = name => form.elements.namedItem(name);
+    const autoLayout = tf(handsetLayout ? 'theme_editor_layout_handset' : 'theme_editor_layout_default',
+      { layout: t(homeLayouts.get(matchedLayout)) });
+    field('layout').append(new Option(autoLayout, 'auto'),
+      ...Array.from(homeLayouts, ([value, key]) => new Option(t(key), value)));
+    field('activityButtonRows').append(...Array.from(activityButtonRows, ([rows, key]) => new Option(t(key), rows)));
+    field('palette').append(...Array.from(presets, ([value, label]) => new Option(label, value)));
     const screen = root.querySelector('[name="screen"]');
     const activity = root.querySelector('[name="activity"]');
     const device = root.querySelector('[name="device"]');
