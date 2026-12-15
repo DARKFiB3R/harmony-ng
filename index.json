@@ -1,0 +1,18 @@
+{
+  "builds": [
+    {
+      "kind": "pr",
+      "channel": "pr:1",
+      "pr": 1,
+      "branch": null,
+      "folder": "pr/1",
+      "title": "Activity button grids",
+      "version": "4.0.0.1",
+      "sha": "214d61fda2eb2d95236ee77684f8fdc959e4791a",
+      "run": 49388143892,
+      "built_at": "2026-12-15T04:50:48Z",
+      "platform": "v4",
+      "size": 7744767
+    }
+  ]
+}
