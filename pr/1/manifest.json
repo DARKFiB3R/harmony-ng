@@ -21,16 +21,6 @@
       "size": 245737,
       "md5": "418cfb2a765146e9c4dd2d4bd6b06963",
       "sha256": "97309aa5560192b1379dd4ad04e049ad7916bc88955852f26f420049d92d8d5c"
-    },
-    "kernel6/harmony-hub-flash.uImage": {
-      "size": 1666077,
-      "md5": "209c1826e17c92b42362fb6677fb9bce",
-      "sha256": "1d620041d2e3ffbf0517ba785b8f5545b0d5b0855d43c3d19656f27d819fdfdf"
-    },
-    "kernel6/harmony-hub-rootfs.sqfs": {
-      "size": 3760128,
-      "md5": "5c58ccbaedaa519c7469ab5bf841e7c9",
-      "sha256": "15f83fa493bc0f0e20b22b9d52f0a99d979b613ca026b3e5fe900fa69b54e304"
     }
   }
 }
