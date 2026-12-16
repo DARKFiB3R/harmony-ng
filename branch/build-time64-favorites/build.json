@@ -1,0 +1,11 @@
+{
+  "channel": "branch:build-time64-favorites",
+  "kind": "branch",
+  "pr": null,
+  "branch": "build/time64-favorites",
+  "sha": "6424e5209ad3c4ffb30faf2382a24dfcbc3fc5b8",
+  "run": 49692625551,
+  "built_at": "2026-12-16T01:35:04Z",
+  "version": "4.0.0.31",
+  "platform": "v4-time64"
+}

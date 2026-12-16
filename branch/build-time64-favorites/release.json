@@ -1,0 +1,6 @@
+{
+  "version": "4.0.0.31",
+  "ota_installable": true,
+  "channel": "branch",
+  "release_url": "https://github.com/DARKFiB3R/harmony-ng/tree/build/time64-favorites"
+}

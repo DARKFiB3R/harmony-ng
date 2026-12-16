@@ -1,6 +1,20 @@
 {
   "builds": [
     {
+      "kind": "branch",
+      "channel": "branch:build-time64-favorites",
+      "pr": null,
+      "branch": "build/time64-favorites",
+      "folder": "branch/build-time64-favorites",
+      "title": "Time64 Favorites candidate",
+      "version": "4.0.0.31",
+      "sha": "6424e5209ad3c4ffb30faf2382a24dfcbc3fc5b8",
+      "run": 49692625551,
+      "built_at": "2026-12-16T01:35:04Z",
+      "platform": "v4-time64",
+      "size": 8852463
+    },
+    {
       "kind": "pr",
       "channel": "pr:1",
       "pr": 1,
