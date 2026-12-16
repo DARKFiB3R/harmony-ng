@@ -473,7 +473,7 @@ void render_settings_screen(void) {
                 tr(STR_NIGHT_START), tr(STR_NIGHT_END), tr(STR_DISPLAY_THEME), tr(STR_HOME_LAYOUT),
                 tr(STR_CLEAN_WAKE), tr(STR_FONT_SIZE), tr(STR_SCREEN_BUTTONS_LAYOUT) };
             static const char *const button_layouts[SCREEN_BUTTONS_LAYOUT_COUNT] = { "AUTO", "WIDTHS", "2x3", "2x4", "2x5" };
-            static const char *const layouts[HOME_LAYOUT_COUNT] = { tr(STR_DETAIL_THEME), tr(STR_DETAIL_LIST), tr(STR_DETAIL_GRID), tr(STR_DETAIL_CAROUSEL) };
+            const char *const layouts[HOME_LAYOUT_COUNT] = { tr(STR_DETAIL_THEME), tr(STR_DETAIL_LIST), tr(STR_DETAIL_GRID), tr(STR_DETAIL_CAROUSEL) };
             const char *font_val = (g_font_size == RF_FONT_LARGE) ? tr(STR_FONT_LARGE)
                                  : (g_font_size == RF_FONT_XLARGE ? tr(STR_FONT_XLARGE) : tr(STR_FONT_NORMAL));
             char values[10][32];
