@@ -144,7 +144,7 @@ void fb_fill_rect(int x, int y, int w, int h, uint16_t color) {
     int y1 = bottom < g_clip_y1 ? (int)bottom : g_clip_y1;
     if (x0 >= x1 || y0 >= y1) return;
     for (int row = y0; row < y1; row++) {
-        uint16_t *p = &g_backbuffer[row * FB_WIDTH + x0];
+        uint16_t *p = &s_draw_pixels[row * FB_WIDTH + x0];
         for (int col = x0; col < x1; col++) *p++ = color;
     }
 }

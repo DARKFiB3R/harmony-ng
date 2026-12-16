@@ -40,13 +40,8 @@ void activity_open_page(ui_view_t page) {
 bool activity_step_page(int direction) {
     ui_view_t pages[3];
     int count = activity_page_order(pages);
-    if (g_current_view == VIEW_ACTIVITIES && direction == 1 &&
-        g_active_activity_id[0] && strcmp(g_active_activity_id, "-1") != 0) {
-        if (g_confirm_pending_idx >= 0) show_notice(NULL, 0);
-        g_confirm_pending_idx = -1;
-        g_confirm_pending_deadline_ms = 0;
+    if (g_current_view == VIEW_ACTIVITIES && direction == 1 && ui_open_running_activity()) {
         home_scroll_cancel();
-        activity_open_page(pages[0]);
         return true;
     }
     for (int i = 0; i < count; i++) {

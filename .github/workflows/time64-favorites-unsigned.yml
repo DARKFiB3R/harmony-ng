@@ -125,7 +125,7 @@ jobs:
         env:
           DEV_VERSION: 4.0.0.31
           HARMONY_BUILD_KIND: branch
-          HARMONY_BUILD_REF: build/time64-favorites
+          HARMONY_BUILD_REF: build-time64-favorites
         run: |
           DEV_OUT="$RUNNER_TEMP/dev-ota-out" KWORK="$RUNNER_TEMP/kwork" RSTAGE="$RUNNER_TEMP/rootfs" sh build/ci_build_all.sh
       - name: Check time64 OTA inputs

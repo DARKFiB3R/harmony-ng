@@ -427,6 +427,9 @@ void handle_screen_touch_tap(int x, int y) {
                     open_device_browser();
                 }
                 changed = true;
+            } else if (g_current_view == VIEW_DEVICES && !remote_activity_running()) {
+                open_device_browser();
+                changed = true;
             } else if ((g_current_view == VIEW_DEVICE_BROWSER && g_browse_dev < 0) ||
                        g_current_view == VIEW_NOT_PAIRED) {
                 g_current_view = VIEW_SETTINGS;
