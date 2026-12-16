@@ -94,22 +94,7 @@ export class HarmonyAppActivitiesEditor extends HarmonyAppActivitiesView {
     const orderInput = document.getElementById('actEditOrder');
     const delBtn = document.getElementById('actDeleteBtn');
 
-    let iconVal = act ? (act.icon || 'watchtv.png') : 'watchtv.png';
-    if (!iconVal.endsWith('.png')) iconVal += '.png';
-    if (iconInput) {
-      iconInput.querySelectorAll('option[data-legacy]').forEach(o => o.remove());
-      iconInput.value = iconVal;
-      if (!iconInput.value) {
-        // Older configs stored stock image names; keep them until a keyword is picked
-        const opt = document.createElement('option');
-        opt.dataset.legacy = '1';
-        opt.value = iconVal;
-        opt.textContent = this.formatIconDisplayName(iconVal);
-        iconInput.appendChild(opt);
-        iconInput.value = iconVal;
-      }
-      this.updateBadgeForSelect(iconInput, 'actIconPreviewBadge');
-    }
+    if (iconInput) iconInput.value = act ? (act.icon || act.Icon || 'Default') : 'watchtv.png';
 
     if (act) {
       if (titleEl) titleEl.textContent = tf('edit_activity_name', { name: act.name });

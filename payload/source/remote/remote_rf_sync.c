@@ -244,12 +244,13 @@ static void handle_hub_frame_body(const rf_frame_t *f) {
 
             printf("[*] Hub Activity Sync (live change): id=%s name=%s\n", act_id, act_name);
             bool is_recent_same_switch = (strcmp(g_last_switch_target_id, act_id) == 0 && (now_ms - g_last_switch_completed_ms < 20000));
+            bool follow_completed = false;
             if (!g_is_switching_activity && !is_recent_same_switch) {
                 if (s_hub_sends_start) {
                     /* This Hub announces its switches: one that was not shown is over now */
                     strncpy(g_last_switch_target_id, act_id, sizeof(g_last_switch_target_id) - 1);
                     g_last_switch_completed_ms = now_ms;
-                    remote_follow_hub_activity(act_id);
+                    follow_completed = true;
                 } else if (remote_view_follows_hub()) {
                     trigger_activity_switch_external(act_id, act_name);
                 } else {
@@ -262,6 +263,7 @@ static void handle_hub_frame_body(const rf_frame_t *f) {
             }
             strncpy(g_active_activity_id, act_id, sizeof(g_active_activity_id) - 1);
             strncpy(g_active_activity_name, act_name, sizeof(g_active_activity_name) - 1);
+            if (follow_completed) remote_follow_hub_activity(act_id);
             g_selected_device_cmd = 0;
             if (g_screen_on) reset_idle_timer();
             g_screen_dirty = true;

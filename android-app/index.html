@@ -317,6 +317,10 @@
             Remote
             & Screen map</small></div>
       </button>
+      <button type="button" class="drawer-item" data-view-target="themes">
+        <span class="drawer-icon" aria-hidden="true">&#127912;</span>
+        <div><strong data-i18n="theme_editor_title">Handset Themes</strong><small data-i18n="theme_editor_nav">LCD appearance</small></div>
+      </button>
       <button type="button" class="drawer-item" data-view-target="remotes">
         <span class="drawer-icon">RC</span>
         <div><strong data-i18n="bt_remote">BT Remote</strong><small data-i18n="nav_bt_remote_sub">Homatics B25 button
@@ -478,6 +482,12 @@
                 data-i18n="card_footer_configure">Configure →</span>
             </div>
           </div>
+
+          <button type="button" class="btn card settings-nav-card" data-view-target="themes"
+            style="display: grid; align-content: start; gap: 6px; text-align: start; color: var(--accent);">
+            <strong data-i18n="theme_editor_title">Handset Themes</strong>
+            <span class="muted mini" data-i18n="theme_editor_nav">LCD themes, fonts and activity icons</span>
+          </button>
 
           <!-- 4. Physical Bluetooth Remote Shortcut -->
           <div class="card settings-nav-card" data-view-target="remotes"
@@ -737,48 +747,7 @@
                   <label for="actEditOrder" data-i18n="display_order">Display Order</label>
                   <input type="number" id="actEditOrder" class="form-control" min="0" max="99" value="1">
                 </div>
-                <div style="grid-column: 1 / -1; margin-top: 6px;">
-                  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-                    <label for="actEditIcon" data-i18n="activity_icon" style="margin-bottom: 0;">Activity Screen Icon
-                      (Remote / App)</label>
-                    <button type="button" id="btnBrowseActIcons" class="btn btn-xs btn-outline"
-                      style="font-size: 11px; padding: 2px 8px;" data-i18n="browse_all_icons_btn">🖼 Browse All Icons</button>
-                  </div>
-                  <div style="display: flex; gap: 8px; align-items: center;">
-                    <span id="actIconPreviewBadge" class="stock-icon-wrap"
-                      style="flex-shrink:0; width: 34px; height: 34px; border-radius: 6px; background: var(--bg-card); border: 1px solid var(--border); display: flex; align-items: center; justify-content: center;"></span>
-                    <select id="actEditIcon" class="form-control" style="flex-grow: 1;">
-                      <option value="watchtv.png" data-i18n="watch_tv">Watch TV</option>
-                      <option value="movie.png" data-i18n="watch_movie_stream">Watch Movie / Stream</option>
-                      <option value="music.png" data-i18n="listen_music">Listen to Music</option>
-                      <option value="game.png" data-i18n="play_game">Play Game</option>
-                      <option translate="no" value="ps.png">PlayStation</option>
-                      <option translate="no" value="xbox.png">Xbox</option>
-                      <option translate="no" value="switch.png">Nintendo Switch</option>
-                      <option translate="no" value="shield.png">NVIDIA Shield</option>
-                      <option translate="no" value="apple.png">Apple TV</option>
-                      <option translate="no" value="roku.png">Roku</option>
-                      <option translate="no" value="firetv.png">Fire TV</option>
-                      <option value="pc.png" data-i18n="dev_type_pc_computer">PC / Computer</option>
-                      <option value="smarttv.png" data-i18n="smart_tv">Smart TV</option>
-                      <option translate="no" value="sonos.png">Sonos</option>
-                      <option value="receiver.png" data-i18n="dev_type_av_receiver">AV Receiver / Amplifier</option>
-                      <option value="light.png" data-i18n="smart_lights">Smart Lights</option>
-                      <option value="power.png" data-i18n="power_off">Power Off</option>
-                      <option value="projector.png" data-i18n="dev_type_projector">Projector</option>
-                      <option value="bluray.png" data-i18n="icon_bluray_dvd">Blu-ray / DVD</option>
-                      <option value="satellite.png" data-i18n="icon_satellite">Satellite</option>
-                      <option value="soundbar.png" data-i18n="icon_soundbar">Soundbar</option>
-                      <option value="hifi.png" data-i18n="icon_hifi_vinyl">Hi-Fi / Vinyl</option>
-                      <option translate="no" value="netflix.png">Netflix</option>
-                      <option value="night.png" data-i18n="icon_night">Night</option>
-                      <option value="fireplace.png" data-i18n="icon_fireplace">Fireplace</option>
-                      <option value="sunrise.png" data-i18n="icon_morning">Morning</option>
-                      <option value="fan.png" data-i18n="dev_type_fan">Fan</option>
-                      <option value="generic.png" data-i18n="custom_other">Custom / Other</option>
-                    </select>
-                  </div>
-                </div>
+                <input type="hidden" id="actEditIcon">
               </div>
 
               <div style="margin-top: 14px; border-top: 1px solid var(--border); padding-top: 10px;">
@@ -2932,6 +2901,18 @@
       </div>
     </section>
 
+    <section id="view-themes" class="view-panel">
+      <button type="button" class="btn btn-sm btn-ghost btn-back-settings"
+        style="display: inline-flex; align-items: center; gap: 6px; margin-bottom: 12px;">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <path d="M19 12H5M12 19l-7-7 7-7" />
+        </svg>
+        <span data-i18n="back_to_settings">Back to Settings</span>
+      </button>
+      <div class="section-head"><h2 data-i18n="theme_editor_title">Handset Themes</h2></div>
+      <div id="themeEditor"></div>
+    </section>
+
     <!-- 8b. Harmony RF Remote View -->
     <section id="view-rf-remote" class="view-panel">
       <button type="button" class="btn btn-sm btn-ghost btn-back-settings"
@@ -3484,12 +3465,20 @@
                   <span data-i18n="enabled_lbl">Enabled</span>
                 </label>
               </div>
+              <div style="margin-bottom:8px;">
+                <label for="remoteActPageOrder" data-i18n="activity_page_order">Opening screen</label>
+                <select id="remoteActPageOrder" class="form-control">
+                  <option value="commands" data-i18n="activity_commands_first">Activity buttons first</option>
+                  <option value="channels" data-i18n="activity_channels_first">Favourites or number pad first</option>
+                </select>
+                <p class="help" data-i18n="activity_channels_first_help">Opens Favourites when configured, then the number pad, then activity buttons.</p>
+              </div>
               <div id="remoteActNumpadCtrlRow" style="margin-bottom:8px;">
                 <label for="remoteActNumpadDevice" style="font-size:11px;display:block;margin-bottom:3px;" data-i18n="numpad_controls_device_lbl">Controls Device:</label>
                 <select id="remoteActNumpadDevice" class="form-control" style="font-size:12px;padding:4px 6px;"></select>
               </div>
               <div class="remote-numpad-hint" id="remoteNumpadDisabledHint" style="display:none;color:var(--warning);" data-i18n="numpad_disabled_hint">Number pad is disabled for this activity or remote.</div>
-              <div class="remote-numpad-hint" data-i18n="numpad_hint">On the remote, swipe left on the activity screen to open it.</div>
+              <div id="remoteActNumpadSwipeHint" class="remote-numpad-hint" data-i18n="numpad_hint">On the remote, swipe left on the activity screen to open it.</div>
               <div class="remote-numpad-grid" translate="no">
                 <button type="button" class="remote-hotspot rect" data-btn="Number1" title="1">1</button>
                 <button type="button" class="remote-hotspot rect" data-btn="Number2" title="2">2</button>
@@ -3877,11 +3866,21 @@
               <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
                 <div>
                   <h3 id="remoteScreenSectionTitle" style="font-size: 15px; margin: 0;"><span data-i18n="screen_btns_title_activity">On-Screen "DEVICES" Touch Buttons</span></h3>
-                  <div id="remoteScreenSectionHelp" class="help" style="margin-top: 2px;"><span data-i18n="touchscreen_devices_btn_desc">Buttons shown on the remote&#39;s touchscreen when pressing "DEVICES" during this activity (up to 240 buttons, 6 per page).</span></div>
+                  <div id="remoteScreenSectionHelp" class="help" style="margin-top: 2px;"><span data-i18n="touchscreen_devices_btn_desc">Buttons shown on the remote&#39;s touchscreen when pressing "DEVICES" during this activity (up to 240 buttons).</span></div>
                 </div>
                 <button id="btnRemoteAddScreenBtn" type="button" class="btn btn-xs btn-primary"
                   data-i18n="add_screen_button">+ Add Screen Button</button>
               </div>
+              <label id="remoteScreenButtonLayoutRow" for="remoteScreenButtonLayout" style="display:block;margin-top:8px;">
+                <span data-i18n="activity_button_layout">Activity button layout</span>
+                <select id="remoteScreenButtonLayout" class="form-control">
+                  <option value="auto" data-i18n="activity_button_layout_auto">Use theme default</option>
+                  <option value="configured" data-i18n="activity_button_layout_configured">Configured widths</option>
+                  <option value="grid-3" data-i18n="activity_button_layout_grid_3">Grid 2 × 3</option>
+                  <option value="grid-4" data-i18n="activity_button_layout_grid_4">Grid 2 × 4</option>
+                  <option value="grid-5" data-i18n="activity_button_layout_grid_5">Grid 2 × 5</option>
+                </select>
+              </label>
               <div id="remoteScreenButtonsList"
                 style="display: flex; flex-direction: column; gap: 8px; margin-top: 10px;">
                 <!-- Dynamically populated per activity -->
@@ -5441,7 +5440,7 @@ harmony_send_command:
           <div
             style="font-size: 11px; font-weight: 600; margin-bottom: 5px; display: flex; align-items: center; justify-content: space-between;">
             <span data-i18n="custom_img_web">Custom Image or Web Address</span>
-            <span class="muted" style="font-size: 10px;" data-i18n="img_resized_badge">Resized in browser to 40x40 px PNG (~1 KB)</span>
+            <span class="muted" style="font-size: 10px;" data-i18n="img_resized_badge">Transparent PNG, up to 16 KiB</span>
           </div>
           <div style="display: flex; gap: 6px; align-items: center;">
             <input type="text" id="customIconUrlInput" class="form-control form-control-sm"
@@ -5476,7 +5475,7 @@ harmony_send_command:
                 <div class="muted" style="font-size: 10px;" id="customIconPreviewSize" data-i18n="ready">Ready</div>
               </div>
               <button type="button" id="btnSaveCustomIcon" class="btn btn-xs btn-primary" style="white-space: nowrap;"
-                data-i18n="upload_push_remote">Upload &amp; Push to Remote</button>
+                data-i18n="theme_editor_upload_hub">Upload to Hub</button>
             </div>
             <label
               style="display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 11px; margin: 0; padding-left: 2px;">

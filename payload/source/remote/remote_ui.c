@@ -199,6 +199,8 @@ void render_header(void) {
 }
 
 int ui_screen_btn_row_h(void) {
+    int rows = activity_screen_grid_rows();
+    if (rows) return (activity_screen_bottom() - UI_CONTENT_Y - (rows - 1) * SCREEN_BTN_GAP) / rows;
     int h = g_font_main.height + 25;
     return h < 40 ? 40 : h;
 }
@@ -219,34 +221,21 @@ int ui_list_page_size(void) {
 }
 
 int ui_top_nav_pages(ui_view_t *out, int max, int *cur_idx) {
-    ui_view_t list[8];
+    ui_view_t list[4];
     int n = 0;
-    if (!is_remote_paired()) {
-        list[n++] = VIEW_NOT_PAIRED;
-        list[n++] = VIEW_SETTINGS;
-    } else {
-        bool has_acts = has_configured_activities();
-        bool running = remote_activity_running();
-        if (has_acts) list[n++] = VIEW_ACTIVITIES;
-        if (running) {
-            list[n++] = VIEW_DEVICES;
-            if (activity_numpad_enabled()) list[n++] = VIEW_NUMPAD;
-            if (activity_favorites_enabled()) list[n++] = VIEW_FAVORITES;
-        }
-        list[n++] = VIEW_DEVICE_BROWSER;
-        list[n++] = VIEW_SETTINGS;
+    if (is_remote_paired()) {
+        list[n++] = VIEW_ACTIVITIES;
+        if (g_active_activity_id[0] && strcmp(g_active_activity_id, "-1") != 0)
+            n += activity_page_order(list + n);
     }
+    int current = -1;
+    for (int i = 0; i < n; i++) {
+        if (list[i] == g_current_view) current = i;
+    }
+    if (cur_idx) *cur_idx = current;
+    if (current < 0) return 0;
     if (out) {
         for (int i = 0; i < n && i < max; i++) out[i] = list[i];
-    }
-    if (cur_idx) {
-        ui_view_t target = g_current_view;
-        if (target == VIEW_PAIRING) target = VIEW_SETTINGS;
-        else if (target == VIEW_GESTURES) target = VIEW_DEVICES;
-        *cur_idx = 0;
-        for (int i = 0; i < n; i++) {
-            if (list[i] == target) { *cur_idx = i; break; }
-        }
     }
     return n;
 }
@@ -411,6 +400,7 @@ void render_sync_overlay(void) {
 
 /* Draws the current state into g_backbuffer. Shared by the remote and the host renderer. */
 void render_frame(void) {
+    theme_select_fonts(g_current_view, g_browse_dev >= 0);
     fb_clip_reset();
     if (g_has_wallpaper) {
         memcpy(g_backbuffer, g_bg_wallpaper, sizeof(g_backbuffer));
@@ -505,8 +495,8 @@ void render_screen(void) {
     render_frame();
     uint64_t t1 = get_monotonic_us();
     bool flipped = false;
-    if (transition != TRANSITION_NONE) transition_play(transition);
-    else flipped = fb_present(g_backbuffer, ui_scroll_active());
+    if (transition != TRANSITION_NONE || transition_active()) flipped = transition_present(transition);
+    else flipped = fb_present(g_backbuffer);
     uint64_t t2 = get_monotonic_us();
     if (frame_timing_enabled()) {
         frame_timing_t t = { screen_name(), g_theme.name, home_layout_name(),

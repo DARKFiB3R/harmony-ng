@@ -169,18 +169,15 @@ int main(void) {
     int cur = -1;
     g_current_view = VIEW_ACTIVITIES;
     int npages = ui_top_nav_pages(pages, 8, &cur);
-    CHECK(npages == 5 && cur == 0 && pages[0] == VIEW_ACTIVITIES && pages[1] == VIEW_DEVICES &&
-          pages[2] == VIEW_NUMPAD && pages[3] == VIEW_DEVICE_BROWSER && pages[4] == VIEW_SETTINGS,
-          "all 5 primary views have navigation dots when running activity has numpad on and favorites off");
+    CHECK(npages == 3 && cur == 0 && pages[0] == VIEW_ACTIVITIES && pages[1] == VIEW_DEVICES &&
+          pages[2] == VIEW_NUMPAD, "Activities, commands and number pad have dots");
     g_current_view = VIEW_SETTINGS;
-    ui_top_nav_pages(pages, 8, &cur);
-    CHECK(cur == 4, "VIEW_SETTINGS selects the last navigation dot");
+    CHECK(ui_top_nav_pages(pages, 8, &cur) == 0 && cur == -1, "Settings has no activity page dots");
     snprintf(g_active_activity_id, sizeof(g_active_activity_id), "-1");
     g_current_view = VIEW_ACTIVITIES;
     npages = ui_top_nav_pages(pages, 8, &cur);
-    CHECK(npages == 3 && cur == 0 && pages[0] == VIEW_ACTIVITIES &&
-          pages[1] == VIEW_DEVICE_BROWSER && pages[2] == VIEW_SETTINGS,
-          "when powered off with activities configured, activities, devices and settings have navigation dots");
+    CHECK(npages == 1 && cur == 0 && pages[0] == VIEW_ACTIVITIES,
+          "Activities is the only swipe page when powered off");
     snprintf(g_active_activity_id, sizeof(g_active_activity_id), "%s", "1001");
 
     /* 3. Float-left resizable screen buttons + hit-testing */
@@ -249,7 +246,7 @@ int main(void) {
     CHECK(activity_favorites_enabled() && activity_favorites_icon_only(),
           "favorites enabled & icon-only flags active when favorites present");
     npages = ui_top_nav_pages(pages, 8, NULL);
-    CHECK(npages == 6 && pages[3] == VIEW_FAVORITES, "VIEW_FAVORITES inserted into top-bar page dots");
+    CHECK(npages == 4 && pages[3] == VIEW_FAVORITES, "Favorites adds a fourth page dot");
     CHECK(favorites_open() && g_current_view == VIEW_FAVORITES, "favorites_open enters VIEW_FAVORITES");
     drain_rf(NULL, 0, bp, 8);
     int saved_dc = g_rf_device_count;

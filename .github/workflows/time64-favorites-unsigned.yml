@@ -1,0 +1,145 @@
+name: Unsigned Time64 Favorites Build
+
+on:
+  push:
+    branches: [build/time64-favorites]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Hub and 950 firmware
+    if: github.ref == 'refs/heads/build/time64-favorites'
+    runs-on: ubuntu-24.04
+    cache-mode: read
+    env:
+      KVER: '6.18.65'
+    steps:
+      - name: Check out the build commit
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: Set up Node.js (no cache)
+        uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+      - name: Set up Emscripten
+        uses: mymindstorm/setup-emsdk@v15
+        with:
+          version: 6.0.13
+      - name: Install kernel build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-mips-linux-gnu flex bison bc xz-utils u-boot-tools squashfs-tools pkg-config
+      # Two toolchain generations: 2017.05 (uClibc-ng 1.0.24, platform v4: main and every build
+      # of it) and 2026.08-1 (uClibc-ng 1.0.59, 64-bit time_t, platform v4-time64: #367 and its
+      # branches; that build also needs 2017.05 for the static rescue hub_util). The build's own
+      # compile_all.sh picks one. Each is restored from a cache that ci.yml saves on main when
+      # there is one, and downloaded (checked by SHA-256) otherwise. Restores add to one folder.
+      - name: Restore the Bootlin MIPS toolchain (2017.05)
+        uses: actions/cache/restore@v5
+        with:
+          path: build/toolchains
+          key: bootlin-mips32-uclibc-2017.05-a75aeb0f82ea
+      - name: Restore the Bootlin MIPS toolchain (2026.08-1)
+        uses: actions/cache/restore@v5
+        with:
+          path: build/toolchains
+          key: bootlin-mips32-uclibc-2026.08-1-bc4529aec622
+      - name: Restore the Bootlin ARM toolchain (2017.05)
+        uses: actions/cache/restore@v5
+        with:
+          path: build/toolchains
+          key: bootlin-armv5-uclibc-2017.05-9afe6d92b2fd
+      - name: Restore the Bootlin ARM toolchain (2026.08-1)
+        uses: actions/cache/restore@v5
+        with:
+          path: build/toolchains
+          key: bootlin-armv5-uclibc-2026.08-1-2e78440c4b37
+      - name: Install the Bootlin toolchains a cache did not hold
+        run: |
+          mkdir -p build/toolchains
+          # fetch URL SHA256 FOLDER [optional|skip]: download, check, unpack (skipped when FOLDER is
+          # there). A v4 tree (main before #367) builds with 2017.05 only: both are needed, a
+          # failure stops the job. A v4-time64 tree (#367, its compile_all.sh names 2026.08-1)
+          # builds with 2026.08-1, and with MIPS 2017.05 for the rescue hub_util only: MIPS
+          # 2017.05 is needed, ARM 2017.05 is not downloaded, and a failed 2026.08-1 install is a
+          # warning that leaves no folder (that build's compile_all.sh then stops with "No ARM
+          # uClibc toolchain for TOOLCHAIN_VER=..." or "No MIPS uClibc toolchain ...").
+          fetch() {
+            [ -d "build/toolchains/$3" ] && return 0
+            [ "$4" = skip ] && return 0
+            if curl -fsSL --retry 3 -o "$RUNNER_TEMP/tc.tar" "$1" \
+                && echo "$2  $RUNNER_TEMP/tc.tar" | sha256sum -c - \
+                && tar -xf "$RUNNER_TEMP/tc.tar" -C build/toolchains/ \
+                && [ -d "build/toolchains/$3" ]; then
+              rm -f "$RUNNER_TEMP/tc.tar"
+              return 0
+            fi
+            rm -f "$RUNNER_TEMP/tc.tar"
+            if [ "$4" = optional ]; then
+              rm -rf "build/toolchains/$3"
+              echo "::warning::$1 could not be installed: a build that needs it stops in compile_all.sh"
+              return 0
+            fi
+            echo "::error::$1 could not be installed (download, SHA-256 or unpack to $3)"
+            exit 1
+          }
+          B=https://toolchains.bootlin.com/downloads/releases/toolchains
+          # which toolchains the commit's tree uses (this job runs the commit's code anyway): a
+          # build downloads none it does not use
+          if grep -q '2026\.08-1' build/compile_all.sh 2>/dev/null; then
+            new=optional; arm_old=skip
+          else
+            new=skip; arm_old=
+          fi
+          fetch "$B/mips32/tarballs/mips32--uclibc--stable-2017.05-toolchains-1-1.tar.bz2" \
+            a75aeb0f82eaeaf1989a7dfdf80219486b5ed1470c29c6f253fbcf824922c29f mips32--uclibc--stable
+          fetch "$B/mips32/tarballs/mips32--uclibc--stable-2026.08-1.tar.xz" \
+            bc4529aec62251d2dc59215944354b571dd8a66c4cfb17a552663f50a6d9e290 mips32--uclibc--stable-2026.08-1 "$new"
+          fetch "$B/armv5-eabi/tarballs/armv5-eabi--uclibc--stable-2017.05-toolchains-1-1.tar.bz2" \
+            9afe6d92b2fdb5eee75c90f776374d19aa1203d5679651b289a4030dc9982036 armv5-eabi--uclibc--stable "$arm_old"
+          fetch "$B/armv5-eabi/tarballs/armv5-eabi--uclibc--stable-2026.08-1.tar.xz" \
+            2e78440c4b37a9c84d6165f12fd2525e72bf88c32445e1c3400d1e01384c92ce armv5-eabi--uclibc--stable-2026.08-1 "$new"
+          ls build/toolchains
+      - name: Kernel source
+        id: ksrc
+        uses: actions/cache/restore@v5
+        with:
+          path: ~/kbuild6/linux-${{ env.KVER }}.tar.xz
+          key: linux-${{ env.KVER }}
+      - name: Download the kernel source (build/build_kernel6.sh checks its SHA-256)
+        if: steps.ksrc.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/kbuild6
+          curl -fsSL -o ~/kbuild6/linux-$KVER.tar.xz "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-$KVER.tar.xz"
+      - name: Build (build/ci_build_all.sh of the commit)
+        env:
+          DEV_VERSION: 4.0.0.31
+          HARMONY_BUILD_KIND: branch
+          HARMONY_BUILD_REF: build/time64-favorites
+        run: |
+          DEV_OUT="$RUNNER_TEMP/dev-ota-out" KWORK="$RUNNER_TEMP/kwork" RSTAGE="$RUNNER_TEMP/rootfs" sh build/ci_build_all.sh
+      - name: Check time64 OTA inputs
+        run: |
+          out="$RUNNER_TEMP/dev-ota-out"
+          test "$(cat "$out/platform")" = v4-time64
+          test -s "$out/hub_ota.tar.gz"
+          test -s "$out/kernel6/harmony-hub-flash.uImage"
+          test -s "$out/kernel6/harmony-hub-rootfs.sqfs"
+          gzip -t "$out/bin/arm/remote_ui.ota.gz" "$out/bin/arm/remote_ui-shared.ota.gz"
+      - name: Upload unsigned OTA files
+        uses: actions/upload-artifact@v7
+        with:
+          name: dev-ota-build
+          path: ${{ runner.temp }}/dev-ota-out/
+          if-no-files-found: error
+          retention-days: 7

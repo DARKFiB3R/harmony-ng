@@ -127,6 +127,7 @@ int g_timeout_seconds = 10;
 int g_brightness_val = 2; /* 1..5 */
 bool g_confirm_activity = true;
 int g_home_layout = HOME_LAYOUT_THEME;
+int g_screen_buttons_layout = SCREEN_BUTTONS_AUTO;
 int g_activity_order = ACTIVITY_ORDER_YOURS;
 int g_font_size = RF_FONT_NORMAL;
 bool g_numpad_enabled = true;
@@ -177,7 +178,7 @@ int g_touch_cur_x = 0;
 int g_touch_cur_y = 0;
 int g_touch_down_x = 0;
 int g_touch_down_y = 0;
-bool g_touch_is_down = false;
+atomic_bool g_touch_is_down = false;
 bool g_touch_need_down_latch = false;
 uint64_t g_touch_down_ms = 0;
 
@@ -345,6 +346,26 @@ bool activity_favorites_enabled(void) {
 bool activity_favorites_icon_only(void) {
     const rf_activity_t *a = active_rf_act();
     return a && (a->ui_flags & RF_ACT_FLAG_FAVORITES_ICON_ONLY) != 0;
+}
+
+bool activity_channels_first(void) {
+    const rf_activity_t *a = active_rf_act();
+    return a && (a->ui_flags & RF_ACT_FLAG_CHANNELS_FIRST) != 0;
+}
+
+int activity_screen_grid_rows(void) {
+    const rf_activity_t *a = active_rf_act();
+    if (g_screen_buttons_layout == SCREEN_BUTTONS_CONFIGURED) return 0;
+    if (g_screen_buttons_layout >= SCREEN_BUTTONS_GRID_3 && g_screen_buttons_layout <= SCREEN_BUTTONS_GRID_5) {
+        return g_screen_buttons_layout - SCREEN_BUTTONS_GRID_3 + 3;
+    }
+    if (a) {
+        if (a->ui_flags & RF_ACT_FLAG_SCREEN_CONFIGURED) return 0;
+        if (a->ui_flags & RF_ACT_FLAG_SCREEN_GRID_5) return 5;
+        if (a->ui_flags & RF_ACT_FLAG_SCREEN_GRID_4) return 4;
+        if (a->ui_flags & RF_ACT_FLAG_SCREEN_GRID_3) return 3;
+    }
+    return g_theme.activity_button_rows;
 }
 
 int get_active_btn_count(uint8_t ctype) {

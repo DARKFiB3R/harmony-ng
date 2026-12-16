@@ -588,7 +588,7 @@ void *power_manager(void *arg) {
             flightlog_mark("HEARTBEAT");
         }
         /* Check power source switch (battery <-> usb <-> cradle) */
-        FILE *fpsrc = fopen("/sys/bus/i2c/devices/1-0048/tps6507x-juniper/powersource", "r");
+        FILE *fpsrc = g_touch_is_down ? NULL : fopen("/sys/bus/i2c/devices/1-0048/tps6507x-juniper/powersource", "r");
         if (fpsrc) {
             char psrc[16] = {0};
             if (fscanf(fpsrc, "%15s", psrc) == 1) {
@@ -660,6 +660,13 @@ void *power_manager(void *arg) {
                                 g_battery_info.powersource, g_battery_info.charging, cstat);
             }
         } else {
+            if (!g_touch_is_down) {
+                int percent = g_battery_info.percent;
+                int charging = g_battery_info.charging;
+                read_remote_battery();
+                if (percent != g_battery_info.percent || charging != g_battery_info.charging)
+                    g_screen_dirty = true;
+            }
             usleep(200000);
             last_standby_heartbeat_ms = 0;
         }

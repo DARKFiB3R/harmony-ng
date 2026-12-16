@@ -1,4 +1,10 @@
 export default {
+    "activity_button_layout": "Indeling van activiteitsknoppen",
+    "activity_button_layout_auto": "Themastandaard gebruiken",
+    "activity_button_layout_grid_5": "Raster 2 × 5",
+    "activity_button_layout_configured": "Ingestelde breedtes",
+    "activity_button_layout_grid_3": "Raster 2 × 3",
+    "activity_button_layout_grid_4": "Raster 2 × 4",
     "act_editor_sub": "Activiteitsinstellingen en opdrachtreeksen configureren",
     "auth_check_account": "Account",
     "auth_check_intro": "Aanmelden staat aan. Controleer de accounts en toegangstokens op de Hub en verwijder alles wat je niet herkent.",

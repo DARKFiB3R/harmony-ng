@@ -7,7 +7,7 @@
 /* The development builds (docs/DEV_BUILDS.md): branch ota-dev, one folder per build (nightly,
  * pr/<N>, branch/<name>). Used only on a development channel (ota_channel.h), and then always:
  * no update_repo setting or request source replaces it. */
-#define HARMONY_OTA_DEV_URL "https://raw.githubusercontent.com/iranl/harmony-ng/ota-dev"
+#define HARMONY_OTA_DEV_URL "https://raw.githubusercontent.com/DARKFiB3R/harmony-ng/ota-dev"
 #include <ctype.h>
 #include <string.h>   /* (and features.h: on uClibc-ng, bits/uClibc_config.h) */
 

@@ -1,8 +1,7 @@
 /* Going back one screen, by the Back key or a left-to-right swipe. Screens have no
  * Back rows: a confirmation goes back to its page, a Settings page to the categories, the
- * categories and the activity screen to home, the number pad and the gesture screen to the
- * activity screen, and the
- * device browser up a level. */
+ * categories to home, activity pages to the previous page or home, the gesture screen to
+ * commands, and the device browser up a level. */
 #include "remote_ui.h"
 #include "remote_rf.h"
 #include "remote_transition.h"
@@ -15,13 +14,13 @@ static bool go_back(void) {
             device_browser_back();
             return true;
         case VIEW_DEVICES:
-            g_current_view = VIEW_ACTIVITIES;
-            home_select_running();
-            return true;
         case VIEW_FAVORITES:
-            if (!numpad_open()) g_current_view = VIEW_DEVICES;
-            return true;
         case VIEW_NUMPAD:
+            if (!activity_step_page(-1)) {
+                g_current_view = VIEW_ACTIVITIES;
+                home_select_running();
+            }
+            return true;
         case VIEW_GESTURES:
             g_current_view = VIEW_DEVICES;
             return true;

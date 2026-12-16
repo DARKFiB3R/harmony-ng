@@ -39,6 +39,7 @@ git checkout -- android-app/package.json android-app/package-lock.json android-a
 # 2. Web UI with the remote screen renderer (WebAssembly), then the new app (/app/), as
 # release.yml builds them
 tools/remote_render/build.sh --wasm android-app/public/assets
+python3 tools/remote_render/build_theme.py --tar android-app/public/assets/themes
 (cd android-app && npm ci && npm run build)
 mkdir -p payload/www
 cp -rf android-app/dist/* payload/www/

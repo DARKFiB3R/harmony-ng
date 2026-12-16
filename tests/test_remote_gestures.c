@@ -158,7 +158,7 @@ int main(void) {
     g_current_view = VIEW_ACTIVITIES;
     CHECK(!gestures_pull_handle_at(HANDLE_X, HANDLE_Y), "home has no handle");
 
-    /* A tap on the handle pulls the screen up; a swipe up from it too; a sideways swipe does not */
+    /* A tap or upward swipe opens gestures. A horizontal swipe still navigates pages. */
     g_current_view = VIEW_DEVICES;
     touch(HANDLE_X, HANDLE_Y, HANDLE_X, HANDLE_Y);
     CHECK(g_current_view == VIEW_GESTURES && drain(kf, 16) == 0, "a tap on the handle opens the gesture screen");
@@ -167,7 +167,7 @@ int main(void) {
     CHECK(g_current_view == VIEW_GESTURES && drain(kf, 16) == 0, "a swipe up from the handle opens it");
     g_current_view = VIEW_DEVICES;
     touch(HANDLE_X - 40, HANDLE_Y, HANDLE_X + 60, HANDLE_Y - 5);
-    CHECK(g_current_view == VIEW_DEVICES, "a sideways swipe from the handle does not");
+    CHECK(g_current_view == VIEW_ACTIVITIES && drain(kf, 16) == 0, "a right swipe from the handle goes back to Activities");
 
     /* A swipe goes down when the finger passed the threshold, before it lifts, and up when it
      * lifts; nothing more while it keeps moving */

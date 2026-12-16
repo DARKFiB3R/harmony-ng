@@ -162,6 +162,11 @@
 #define RF_ACT_FLAG_NUMPAD_DISABLED    0x01
 #define RF_ACT_FLAG_FAVORITES_ENABLED  0x02
 #define RF_ACT_FLAG_FAVORITES_ICON_ONLY 0x04
+#define RF_ACT_FLAG_CHANNELS_FIRST      0x08
+#define RF_ACT_FLAG_SCREEN_GRID_3       0x10
+#define RF_ACT_FLAG_SCREEN_GRID_4       0x20
+#define RF_ACT_FLAG_SCREEN_GRID_5       0x40
+#define RF_ACT_FLAG_SCREEN_CONFIGURED   0x80
 
 /* Remote global font size (SETTINGS_PUSH payload[24] bits 0..1) and global numpad enable (bit 2 inverted) */
 #define RF_FONT_NORMAL             0

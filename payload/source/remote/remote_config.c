@@ -1155,6 +1155,9 @@ void load_settings_conf(void) {
             else if (strcmp(key, "order") == 0) {
                 g_activity_order = strcmp(sval, "used") == 0 ? ACTIVITY_ORDER_MOST_USED : ACTIVITY_ORDER_YOURS;
             }
+            else if (strcmp(key, "screen_buttons_layout") == 0) {
+                if (val >= SCREEN_BUTTONS_AUTO && val < SCREEN_BUTTONS_LAYOUT_COUNT) g_screen_buttons_layout = val;
+            }
             else if (strcmp(key, "font_size") == 0) {
                 if (strcmp(sval, "large") == 0 || val == RF_FONT_LARGE) g_font_size = RF_FONT_LARGE;
                 else if (strcmp(sval, "xlarge") == 0 || val == RF_FONT_XLARGE) g_font_size = RF_FONT_XLARGE;
@@ -1228,6 +1231,7 @@ void save_settings_conf(void) {
         "layout=%s\n"
         "order=%s\n"
         "font_size=%d\n"
+        "screen_buttons_layout=%d\n"
         "numpad_enabled=%d\n"
         "key_ack_enabled=%d\n"
         "tz=%s\n",
@@ -1262,6 +1266,7 @@ void save_settings_conf(void) {
                                  : g_home_layout == HOME_LAYOUT_CAROUSEL ? "carousel" : "theme",
         g_activity_order == ACTIVITY_ORDER_MOST_USED ? "used" : "yours",
         g_font_size,
+        g_screen_buttons_layout,
         g_numpad_enabled ? 1 : 0,
         g_key_ack_enabled ? 1 : 0,
         g_timezone_str);

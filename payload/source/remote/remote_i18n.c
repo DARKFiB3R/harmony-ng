@@ -176,6 +176,8 @@ static const char * const g_remote_strings[STR_COUNT][REMOTE_LANG_COUNT] = {
     { "Clean Wake", "Sauberes Aufwachen", "Reveil sans neige", "Schoon ontwaken", "Encendido limpio", "Risveglio pulito", "הדלקה חלקה" },
     /* STR_FONT_SIZE */
     { "Font Size", "Schriftgroesse", "Taille police", "Lettergrootte", "Tamano fuente", "Dim. carattere", "גודל גופן" },
+    /* STR_SCREEN_BUTTONS_LAYOUT */
+    { "Activity Buttons", "Aktivitaetstasten", "Boutons activite", "Activiteitsknoppen", "Botones actividad", "Tasti attivita" },
     /* STR_FONT_NORMAL */
     { "NORMAL", "NORMAL", "NORMAL", "NORMAAL", "NORMAL", "NORMALE", "רגיל" },
     /* STR_FONT_LARGE */

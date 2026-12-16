@@ -137,11 +137,10 @@ int main(void) {
     touch(120, 10, 120, 10); /* the status bar: no key */
     CHECK(drain(kf, 16) == 0, "a tap outside the keys sends nothing");
 
-    /* A swipe on the pad is no key either; right to left advances to devices, left to right returns to commands */
+    /* A swipe on the pad sends no key. At the end of the activity pages it stays on the pad. */
     touch(200, 150, 60, 150);
-    CHECK(drain(kf, 16) == 0 && g_current_view == VIEW_DEVICE_BROWSER,
-          "a right-to-left swipe on the pad advances to the device browser with no RF key sent");
-    CHECK(numpad_open() && g_current_view == VIEW_NUMPAD, "numpad_open() re-opens the pad");
+    CHECK(drain(kf, 16) == 0 && g_current_view == VIEW_NUMPAD,
+          "a right-to-left swipe on the last activity page stays on the pad and sends no RF key");
     touch(60, 150, 200, 150);
     CHECK(g_current_view == VIEW_DEVICES && drain(kf, 16) == 0, "a left-to-right swipe goes back to the commands");
 
@@ -162,8 +161,7 @@ int main(void) {
     remote_follow_hub_activity("-1");
     CHECK(g_current_view == VIEW_ACTIVITIES, "a stopped activity goes home");
 
-    /* A right-to-left swipe advances along the primary pages (home -> commands -> pad ->
-     * device browser -> settings) while an activity runs, and skips commands when powered off */
+    /* Activity swipes stop at the last activity page. When powered off, home can open the device browser. */
     int saved_acts = g_activity_count;
     g_activity_count = 1;
     snprintf(g_activities[0].id, sizeof(g_activities[0].id), "%s", "40001");
@@ -182,8 +180,8 @@ int main(void) {
     touch(200, 150, 60, 150);
     CHECK(g_current_view == VIEW_NUMPAD, "a second right-to-left swipe advances to the pad");
     touch(200, 150, 60, 150);
-    CHECK(g_current_view == VIEW_DEVICE_BROWSER && g_browse_dev == -1,
-          "a right-to-left swipe on the pad advances to the device browser");
+    CHECK(g_current_view == VIEW_NUMPAD, "a right-to-left swipe after the last activity page stays on the pad");
+    open_device_browser();
     touch(200, 150, 60, 150);
     CHECK(g_current_view == VIEW_SETTINGS && g_settings_subview == SETTINGS_VIEW_CATEGORIES,
           "a right-to-left swipe on the root device browser advances to settings");
@@ -403,19 +401,18 @@ int main(void) {
     g_confirm_key_count = 0;
     init_act_triggers();
 
-    /* The page dots in the status bar: shown on all primary pages (commands, number pad,
-     * optional favorites, devices, settings), hidden when Help or Sleep covers the page */
+    /* The page dots in the status bar track the horizontal Activities sequence. */
     int cur = -1;
     snprintf(g_active_activity_id, sizeof(g_active_activity_id), "%s", "40001");
     g_current_view = VIEW_DEVICES;
     int pages = activity_pages(&cur);
-    CHECK(pages >= 4 && cur == 0, "the activity's commands: first page dot when no activities listed");
+    CHECK(pages >= 3 && cur == 1, "the activity's commands follow Activities");
     numpad_open();
-    CHECK(activity_pages(&cur) == pages && cur == 1, "the number pad: second page dot");
+    CHECK(activity_pages(&cur) == pages && cur == 2, "the number pad follows the activity's commands");
     g_current_view = VIEW_DEVICE_BROWSER;
-    CHECK(activity_pages(&cur) == pages && cur == 2, "the device browser has its own page dot");
+    CHECK(activity_pages(&cur) == 0, "the device browser has no activity page dots");
     g_current_view = VIEW_SETTINGS;
-    CHECK(activity_pages(&cur) == pages && cur == 3, "the settings screen has its own page dot");
+    CHECK(activity_pages(&cur) == 0, "settings has no activity page dots");
     g_current_view = VIEW_DEVICES;
     ui_help_start();
     CHECK(activity_pages(NULL) == 0, "Help over the activity's commands: no dots");
@@ -425,7 +422,7 @@ int main(void) {
     ui_sleep_close();
     snprintf(g_active_activity_id, sizeof(g_active_activity_id), "-1");
     g_current_view = VIEW_DEVICE_BROWSER;
-    CHECK(activity_pages(&cur) == 2 && cur == 0, "with no activity running and no activities, devices and settings keep dots");
+    CHECK(activity_pages(&cur) == 0, "no activity page dots on the device browser when powered off");
     snprintf(g_active_activity_id, sizeof(g_active_activity_id), "%s", "40001");
 
     header_layout_t hl;
@@ -445,9 +442,10 @@ int main(void) {
     render_header();
     int pitch = (pages > 4) ? 9 : PAGE_DOT_PITCH;
     int dot_y = 9 + 8; /* the middle of the dots: HDR_Y + 8 */
-    int x2 = dx + pitch + PAGE_DOT_SIZE / 2, x1 = dx + PAGE_DOT_SIZE / 2;
-    CHECK(g_backbuffer[dot_y * FB_WIDTH + x2] == RGB_TEAL && g_backbuffer[dot_y * FB_WIDTH + x1] != RGB_TEAL,
-          "on the number pad the second dot is filled, the first is not");
+    int x1 = dx + PAGE_DOT_SIZE / 2, x2 = x1 + pitch, x3 = x2 + pitch;
+    CHECK(g_backbuffer[dot_y * FB_WIDTH + x3] == RGB_TEAL &&
+          g_backbuffer[dot_y * FB_WIDTH + x1] != RGB_TEAL && g_backbuffer[dot_y * FB_WIDTH + x2] != RGB_TEAL,
+          "on the number pad only the third dot is filled");
 
     printf("%s: %d failure(s)\n", s_failures ? "FAIL" : "PASS", s_failures);
     return s_failures ? 1 : 0;

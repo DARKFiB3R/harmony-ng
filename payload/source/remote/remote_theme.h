@@ -57,12 +57,20 @@ typedef struct {
     const font_aa_t *font_title_large;
     const font_aa_t *font_title_xlarge;
     theme_layout_t layout;
+    int activity_button_rows;  /* 0 uses the configured widths, 3–5 selects a two-column grid */
+    bool rounded_grid;         /* rounded activity tiles with two-line labels */
+    bool textured_grid;        /* tiles painted with <dir>/grid/tile.png */
+    bool grid_art_outline;
+    bool grid_uppercase;
+    char grid_wide_icons[16][32]; /* activity IDs that use the wide logo box */
+    struct { char id[32], label[48]; } grid_labels[16];
     char wallpaper[96];        /* remote path of the wallpaper; empty: Classic's; "none": pal.bg */
     uint8_t line_art[3];       /* RGB the dark pixels of stock line art are drawn in: near-white on
                                   dark themes, dark on light ones (theme.json "line_art") */
 } theme_t;
 
 extern theme_t g_theme;
+const char *theme_grid_label(const char *activity_id, const char *fallback);
 
 /* Loads THEME_DIR/<name>/theme.json over Classic; Classic for "classic", an empty name, or a
    theme that can't be read. Reload the config and wallpaper afterwards, since icon paths and
@@ -71,6 +79,9 @@ void theme_load(const char *name);
 
 /* Scales the loaded theme fonts for Normal (0), Large (1), Extra-Large (2) display. */
 void theme_apply_font_size(int font_size);
+
+/* Selects precomputed fonts for an editor theme with per-screen sizes. */
+void theme_select_fonts(unsigned view, bool inside_device);
 
 /* The name of the theme after the current one: Classic, then the themes in THEME_DIR in
    name order */
@@ -82,8 +93,7 @@ bool theme_available(const char *name);
    version beside it as <keyword>.png. False when the theme has none (Classic draws it). */
 bool theme_keyword_icon(const char *keyword, char *out, size_t len);
 
-/* The theme's replacement for a stock asset (<dir>/stock/<path under the stock asset
-   directory>), or path itself when the theme doesn't replace it */
+/* The theme replacement under stock/ or custom/, or the original path if absent. */
 const char *theme_stock_path(const char *path, char *buf, size_t len);
 
 #ifdef __cplusplus

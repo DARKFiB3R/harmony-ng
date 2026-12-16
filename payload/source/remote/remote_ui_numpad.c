@@ -1,6 +1,5 @@
-/* Number pad: the page right of the running activity's commands (a right-to-left swipe opens it,
- * a left-to-right swipe returns, as the stock remote's activity pages do; Back returns only with
- * touch off, with touch on it goes to the Hub, Physical Nav included). Its keys are
+/* Number pad: one of the running activity's swipe pages. Back returns only with touch off;
+ * with touch on it goes to the Hub, Physical Nav included. Its keys are
  * the hard keys of the remotes with a number pad: the Hub maps them with the activity's key map,
  * so a number key needs no on-screen button and the web UI edits them as keys. */
 #include "remote_ui.h"

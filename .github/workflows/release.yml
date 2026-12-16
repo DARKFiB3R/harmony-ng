@@ -133,7 +133,9 @@ jobs:
         with:
           version: 6.0.13
       - name: Build remote screen renderer (WebAssembly)
-        run: tools/remote_render/build.sh --wasm android-app/public/assets
+        run: |
+          tools/remote_render/build.sh --wasm android-app/public/assets
+          python tools/remote_render/build_theme.py --tar android-app/public/assets/themes
       - name: Build Web Bundle
         working-directory: android-app
         run: |

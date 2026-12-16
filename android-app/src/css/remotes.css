@@ -476,6 +476,14 @@
   gap: 3px;
   width: 100%;
 }
+.remote-screen-preview.remote-screen-preview-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  height: 100%;
+}
+.remote-screen-preview-grid .remote-screen-tile {
+  min-width: 0;
+}
 .remote-screen-preview.font-large .remote-screen-tile {
   font-size: 9.5px;
 }

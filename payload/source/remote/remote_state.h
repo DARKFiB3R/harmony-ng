@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <stdint.h>
 #include <stdbool.h>
+#include <stdatomic.h>
 #include <string.h>
 #include <ctype.h>
 #include <fcntl.h>
@@ -335,6 +336,11 @@ extern int g_timeout_seconds;
 extern int g_brightness_val;
 extern bool g_confirm_activity;
 extern int g_home_layout;            /* HOME_LAYOUT_*: the theme's, or the user's choice */
+enum {
+    SCREEN_BUTTONS_AUTO, SCREEN_BUTTONS_CONFIGURED, SCREEN_BUTTONS_GRID_3,
+    SCREEN_BUTTONS_GRID_4, SCREEN_BUTTONS_GRID_5, SCREEN_BUTTONS_LAYOUT_COUNT
+};
+extern int g_screen_buttons_layout;
 extern int g_activity_order;         /* ACTIVITY_ORDER_*: the web UI's order, or most used first */
 extern int g_font_size;              /* RF_FONT_NORMAL / _LARGE / _XLARGE */
 extern bool g_numpad_enabled;        /* global RF remote number pad enable */
@@ -393,7 +399,7 @@ extern int g_touch_cur_x;
 extern int g_touch_cur_y;
 extern int g_touch_down_x;
 extern int g_touch_down_y;
-extern bool g_touch_is_down;
+extern atomic_bool g_touch_is_down;
 extern bool g_touch_need_down_latch;
 extern uint64_t g_touch_down_ms;
 
@@ -455,6 +461,8 @@ bool rf_activity_key_requires_confirm(uint16_t rf_code);
 bool activity_numpad_enabled(void);
 bool activity_favorites_enabled(void);
 bool activity_favorites_icon_only(void);
+bool activity_channels_first(void);
+int activity_screen_grid_rows(void);
 int get_active_btn_count(uint8_t ctype);
 int get_active_btn_item(uint8_t ctype, int filtered_idx, char *out_label, size_t label_len, uint8_t *out_btn_index, uint8_t *out_atype, char *out_icon, size_t icon_len, uint16_t *out_icon_id, uint8_t *out_width, uint8_t *out_icon_only, uint8_t *out_confirm);
 int get_active_dev_cmd_count(void);

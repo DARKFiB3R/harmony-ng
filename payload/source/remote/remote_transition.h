@@ -9,7 +9,7 @@ extern "C" {
 #endif
 
 /* Screen transitions: a snapshot of the screen before a change and one of the
- * screen after it are composited for 150-200 ms. Going deeper slides the new screen in from
+ * screen after it are composited across successive frames. Going deeper slides the new screen in from
  * the right, going back slides it in from the left, other changes crossfade. The status bar
  * stays still. */
 
@@ -34,10 +34,13 @@ void transition_reset(void);
 void transition_compose(transition_t t, const uint16_t *from, const uint16_t *to, uint16_t *out, int progress);
 
 /* render_screen() calls transition_prepare() before drawing a frame, while g_backbuffer still
- * holds the frame on screen. When it returns a transition, transition_play() shows it once
- * the new frame is drawn, ending on the new frame. */
+ * holds the frame on screen. transition_present() uses the new frame as its destination;
+ * the main loop advances the animation one frame at a time. */
 transition_t transition_prepare(screen_place_t place);
-void transition_play(transition_t t);
+bool transition_present(transition_t t);
+bool transition_active(void);
+void transition_tick(void);
+void transition_finish(void);
 
 #ifdef __cplusplus
 }

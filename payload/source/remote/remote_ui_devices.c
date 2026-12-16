@@ -27,8 +27,19 @@ typedef struct {
 static int compute_screen_btn_rects(screen_btn_rect_t *rects, int max, int *out_total_h) {
     int total = get_active_btn_count(RF_CTYPE_SCREEN_BTN);
     int row_h = ui_screen_btn_row_h();
-    const int gap = 6;
+    const int gap = SCREEN_BTN_GAP;
     const int avail_w = FB_WIDTH - 20; /* 8 px left, 12 px right (clears scrollbar) */
+    if (activity_screen_grid_rows()) {
+        int width = (avail_w - gap) / 2;
+        for (int i = 0; rects && i < max && i < total; i++) {
+            rects[i] = (screen_btn_rect_t){ 8 + (i % 2) * (width + gap),
+                                           UI_CONTENT_Y + (i / 2) * (row_h + gap),
+                                           width, row_h, RF_BTN_WIDTH_HALF };
+        }
+        if (out_total_h) *out_total_h = total ? ((total + 1) / 2) * (row_h + gap) - gap : 0;
+        return total;
+    }
+
     int cur_x = 8, cur_y = UI_CONTENT_Y;
     bool row_has = false;
     int written = 0;
@@ -242,6 +253,7 @@ void render_devices_screen(void) {
 
     list_geom_t g;
     list_geometry(&g);
+    bool fixed_grid = activity_screen_grid_rows() > 0;
     int scroll = list_scroll_offset();
     int clip_bot = g.y + g.view_h;
     uint64_t now = get_monotonic_ms();
@@ -263,11 +275,10 @@ void render_devices_screen(void) {
 
         char label[RF_BUTTON_LABEL_SIZE] = {0};
         char icon_key[24] = {0};
-        uint8_t bidx = 0, atype = 1, w_enum = 0, icon_only = 0, confirm = 0;
+        uint8_t w_enum = rects[idx].width_enum, icon_only = 0;
         uint16_t icon_id = 0;
-        get_active_btn_item(RF_CTYPE_SCREEN_BTN, idx, label, sizeof(label), &bidx, &atype,
-                            icon_key, sizeof(icon_key), &icon_id, &w_enum, &icon_only, &confirm);
-        (void)bidx; (void)atype; (void)confirm;
+        get_active_btn_item(RF_CTYPE_SCREEN_BTN, idx, label, sizeof(label), NULL, NULL,
+                            icon_key, sizeof(icon_key), &icon_id, NULL, &icon_only, NULL);
 
         fb_fill_rect(x, y, w, h, bg);
         fb_draw_rect(x, y, w, h, border);
@@ -308,7 +319,7 @@ void render_devices_screen(void) {
                 icon_drawn = blit_png_file(rtl ? x+w-30 : x+8, y + (h - 22) / 2, 22, 22, btn_icon_path);
             }
             int tx = icon_drawn ? (x + 36) : (x + 10);
-            int max_tw = (x + w - 8) - tx;
+            int max_tw = fixed_grid && !icon_drawn ? w - 8 : (x + w - 8) - tx;
             if (rtl) max_tw -= 2; /* match the mirrored 10px text inset */
             if (w_enum == RF_BTN_WIDTH_FULL && is_sel) max_tw -= 14;
             char fit[RF_BUTTON_LABEL_SIZE];

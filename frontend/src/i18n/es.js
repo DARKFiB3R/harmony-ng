@@ -1,4 +1,10 @@
 export default {
+    "activity_button_layout": "Diseño de los botones de actividad",
+    "activity_button_layout_auto": "Usar el diseño predeterminado del tema",
+    "activity_button_layout_grid_5": "Cuadrícula 2 × 5",
+    "activity_button_layout_configured": "Anchos configurados",
+    "activity_button_layout_grid_3": "Cuadrícula 2 × 3",
+    "activity_button_layout_grid_4": "Cuadrícula 2 × 4",
     "act_editor_sub": "Configurar opciones de actividad y secuencias de comandos",
     "auth_check_account": "Cuenta",
     "auth_check_intro": "La autenticación está activada. Revise las cuentas y los tokens de acceso del Hub y elimine los que no reconozca.",

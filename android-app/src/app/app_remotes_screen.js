@@ -1075,6 +1075,10 @@ export class HarmonyAppRemotesScreen extends HarmonyAppRemotesB25 {
     if (numpad) numpad.style.display = numpadShown ? '' : 'none';
     const globalNumpadEnabled = !(this.remoteConfig?.numpadEnabled === false || this.remoteConfig?.numpad_enabled === 0);
     const actNumpadDisabled = Boolean(actMap.numpadDisabled);
+    const pageOrder = document.getElementById('remoteActPageOrder');
+    if (pageOrder) pageOrder.value = actMap.channelsFirst ? 'channels' : 'commands';
+    const npSwipeHint = document.getElementById('remoteActNumpadSwipeHint');
+    if (npSwipeHint) npSwipeHint.style.display = actMap.channelsFirst ? 'none' : '';
     const npChk = document.getElementById('remoteActNumpadEnabled');
     if (npChk) {
       npChk.checked = globalNumpadEnabled && !actNumpadDisabled;
@@ -1355,6 +1359,10 @@ export class HarmonyAppRemotesScreen extends HarmonyAppRemotesB25 {
     let curDev = null;
     let curDevId = null;
     let isDevCustom = false;
+    let buttonLayout = 'auto';
+    let gridRows = 0;
+    const actId = this.remoteSelectedActivityId || document.getElementById('remoteActivitySelect')?.value || '-1';
+    const showLayout = !isDevScope && actId !== '-1';
 
     if (isDevScope) {
       const devSel = document.getElementById('remoteDeviceSelect');
@@ -1373,10 +1381,18 @@ export class HarmonyAppRemotesScreen extends HarmonyAppRemotesB25 {
         }));
       }
     } else {
-      const actId = this.remoteSelectedActivityId || document.getElementById('remoteActivitySelect')?.value || '-1';
       const actObj = this.remoteMapData.activities?.[actId];
       sbtns = Array.isArray(actObj?.screen_buttons) ? actObj.screen_buttons : [];
+      if (showLayout) {
+        const savedLayout = actObj?.screenButtonLayout;
+        if (['configured', 'grid-3', 'grid-4', 'grid-5'].includes(savedLayout)) buttonLayout = savedLayout;
+        gridRows = buttonLayout.startsWith('grid-') ? Number(buttonLayout.slice(-1)) : 0;
+      }
     }
+    const layoutRow = document.getElementById('remoteScreenButtonLayoutRow');
+    const layoutSelect = document.getElementById('remoteScreenButtonLayout');
+    if (layoutRow) layoutRow.style.display = showLayout ? '' : 'none';
+    if (layoutSelect) layoutSelect.value = buttonLayout;
 
     const ensureWritableScreenButtons = () => {
       if (!isDevScope) return sbtns;
@@ -1397,6 +1413,9 @@ export class HarmonyAppRemotesScreen extends HarmonyAppRemotesB25 {
       const fontCls = this.remoteConfig?.fontSize === 'xlarge' ? 'font-xlarge'
         : (this.remoteConfig?.fontSize === 'large' ? 'font-large' : '');
       preview.className = `remote-screen-preview${fontCls ? ' ' + fontCls : ''}`;
+      const grid = gridRows && sbtns.length;
+      preview.classList.toggle('remote-screen-preview-grid', Boolean(grid));
+      preview.style.gridTemplateRows = grid ? `repeat(${gridRows}, minmax(0, 1fr))` : '';
       if (sbtns.length === 0) {
         preview.innerHTML = `
           <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;min-height:90px;color:#64748b;font-size:8px;text-align:center;padding:12px 4px;gap:4px;">
@@ -1406,9 +1425,9 @@ export class HarmonyAppRemotesScreen extends HarmonyAppRemotesB25 {
           </div>
         `;
       } else {
-        preview.innerHTML = sbtns.slice(0, 12).map((b, idx) => {
+        preview.innerHTML = sbtns.slice(0, gridRows ? gridRows * 2 : 12).map((b, idx) => {
           const text = b.label || 'Btn ' + (idx + 1);  // i18n-ok: the default label the Hub stores
-          const w = String(b.width || '100');
+          const w = gridRows ? '100' : String(b.width || '100');
           const wCls = w === '50' ? 'w-50' : (w === '33' ? 'w-33' : 'w-100');
           const hideLbl = Boolean(b.iconOnly && b.icon);
           const cfmCls = b.confirm ? ' is-confirm' : '';
@@ -1436,6 +1455,7 @@ export class HarmonyAppRemotesScreen extends HarmonyAppRemotesB25 {
       list: sbtns,
       listType: 'screen',
       isDevScope,
+      fixedGrid: gridRows > 0,
       curDev,
       devs,
       prefixHtml: resetHtml,
@@ -1460,7 +1480,7 @@ export class HarmonyAppRemotesScreen extends HarmonyAppRemotesB25 {
   }
 
   /* Renders & wires either screen_buttons or favorites editor lists without duplicating row logic */
-  _renderBtnEditorList({ containerEl, list, listType, isDevScope, curDev, devs, prefixHtml = '', ensureWritableList = null, onChange, onLabelInput, emptyMsg, placeholder }) {
+  _renderBtnEditorList({ containerEl, list, listType, isDevScope, fixedGrid = false, curDev, devs, prefixHtml = '', ensureWritableList = null, onChange, onLabelInput, emptyMsg, placeholder }) {
     if (!containerEl) return;
     if (list.length === 0) {
       containerEl.innerHTML = `${prefixHtml}<div class="subtle" style="font-size: 13px; padding: 8px 0;">${escapeHtml(emptyMsg)}</div>`;
@@ -1468,7 +1488,7 @@ export class HarmonyAppRemotesScreen extends HarmonyAppRemotesB25 {
     }
 
     const getWritable = ensureWritableList || (() => list);
-    const showWidth = listType === 'screen' && !isDevScope;
+    const showWidth = listType === 'screen' && !isDevScope && !fixedGrid;
     const showExtra = !this.remoteIsScreenless;
     containerEl.innerHTML = prefixHtml + list.map((btn, idx) => {
       const isSleep = !isDevScope && btn.action === 'sleep_timer';

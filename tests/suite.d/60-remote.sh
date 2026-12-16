@@ -46,6 +46,11 @@ CONFIG_LIMITS_DIR="$(mktemp -d /tmp/hng_config_limits.XXXXXX)"
 HARMONY_MOCK_DIR="$CONFIG_LIMITS_DIR" LD_PRELOAD="$BUILD_DIR/libmock_hardware.so" "$BUILD_DIR/test_remote_config_limits"
 rm -rf "$CONFIG_LIMITS_DIR"
 
+# Per-activity opening page order and fallbacks
+build_test -Wall -O2 -I"$REPO_ROOT/payload/source" -I"$REPO_ROOT/payload/source/remote" -o "$BUILD_DIR/test_remote_activity_pages" \
+    "$SCRIPT_DIR/test_remote_activity_pages.c" "${REMOTE_TEST_SRCS[@]}" -lpthread -lm
+"$BUILD_DIR/test_remote_activity_pages"
+
 # Theme font length check with the remote's 32-bit long (remote_theme.c compiled into the test)
 THEME_FONT_SRCS=()
 for f in "${REMOTE_TEST_SRCS[@]}"; do

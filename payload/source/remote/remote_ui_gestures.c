@@ -21,6 +21,7 @@
 #include "remote_fb.h"
 #include "remote_input.h"
 #include "remote_theme.h"
+#include "remote_ui_scroll.h"
 #include "rf_proto.h"
 
 #include <stdio.h>
@@ -215,6 +216,7 @@ bool gestures_touch_up(int x, int y) {
     }
     if (s_touch.pull) {
         /* the view may have changed under the finger (the Hub switched the activity) */
+        if (g_current_view == VIEW_DEVICES && page_swipe_direction(dx, dy)) return false;
         if ((tap || (dy <= -t / 2 && abs(dy) >= abs(dx))) && g_current_view == VIEW_DEVICES && gestures_open())
             g_screen_dirty = true;
         return true;

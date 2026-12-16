@@ -192,6 +192,10 @@ void execute_settings_action(int idx) {
                 pthread_mutex_unlock(&g_render_mutex);
                 save_settings_conf();
                 break;
+            case 9:
+                g_screen_buttons_layout = (g_screen_buttons_layout + 1) % SCREEN_BUTTONS_LAYOUT_COUNT;
+                save_settings_conf();
+                break;
             default: break;
         }
         return;

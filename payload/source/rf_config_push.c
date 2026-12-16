@@ -625,7 +625,7 @@ static void *config_push_once(void *arg) {
             }
             free(entries);
 
-            /* 4b. Per-activity UI flags (numpadDisabled, favoritesEnabled, favoritesIconOnly) &
+            /* 4b. Per-activity UI flags &
              * per-key confirm rules */
             if (act_ui_opts || btn_layout) {
                 pthread_mutex_lock(&g_map_lock);
@@ -648,6 +648,15 @@ static void *config_push_once(void *arg) {
                         if (jnd && cJSON_IsTrue(jnd)) aflags |= RF_ACT_FLAG_NUMPAD_DISABLED;
                         if (jfe && cJSON_IsTrue(jfe)) aflags |= RF_ACT_FLAG_FAVORITES_ENABLED;
                         if (jfi && cJSON_IsTrue(jfi)) aflags |= RF_ACT_FLAG_FAVORITES_ICON_ONLY;
+                        cJSON *jcf = cJSON_GetObjectItemCaseSensitive(aobj, "channelsFirst");
+                        if (cJSON_IsTrue(jcf)) aflags |= RF_ACT_FLAG_CHANNELS_FIRST;
+                        cJSON *jl = cJSON_GetObjectItemCaseSensitive(aobj, "screenButtonLayout");
+                        if (cJSON_IsString(jl)) {
+                            if (strcmp(jl->valuestring, "grid-3") == 0) aflags |= RF_ACT_FLAG_SCREEN_GRID_3;
+                            else if (strcmp(jl->valuestring, "grid-4") == 0) aflags |= RF_ACT_FLAG_SCREEN_GRID_4;
+                            else if (strcmp(jl->valuestring, "grid-5") == 0) aflags |= RF_ACT_FLAG_SCREEN_GRID_5;
+                            else if (strcmp(jl->valuestring, "configured") == 0) aflags |= RF_ACT_FLAG_SCREEN_CONFIGURED;
+                        }
                         if (aflags) {
                             uint8_t ap[25] = {0};
                             strncpy((char *)&ap[0], ctxs[ci], 11);

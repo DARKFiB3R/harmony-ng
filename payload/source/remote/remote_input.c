@@ -331,6 +331,22 @@ void remote_haptic_tap(void) {
     close(fd);
 }
 
+bool handle_activity_page_swipe(int x, int y) {
+    if (!g_screen_on || !g_touch_enabled || g_menu_open || ui_help_active() || ui_sleep_active() ||
+        g_link_panel_open || g_key_hint_pending || ui_charging_page_active() ||
+        g_is_switching_activity || g_is_syncing_config || g_is_ota_updating || ui_scroll_dragging()) return false;
+    if (g_current_view != VIEW_ACTIVITIES && g_current_view != VIEW_DEVICES &&
+        g_current_view != VIEW_NUMPAD && g_current_view != VIEW_FAVORITES) return false;
+    if (g_current_view == VIEW_ACTIVITIES && home_layout_is_carousel() &&
+        g_touch_down_y >= UI_CONTENT_Y && activity_list_count() > 1) return false;
+    int swipe = page_swipe_direction(x - g_touch_down_x, y - g_touch_down_y);
+    if (!(swipe > 0 && ui_go_back()) && !(swipe < 0 && activity_step_page(1))) return false;
+    home_scroll_cancel();
+    list_scroll_cancel();
+    g_screen_dirty = true;
+    return true;
+}
+
 void handle_screen_touch_tap(int x, int y) {
     reset_idle_timer();
     if (!g_screen_on) {
@@ -372,6 +388,11 @@ void handle_screen_touch_tap(int x, int y) {
         return;
     }
 
+    if (handle_activity_page_swipe(x, y)) {
+        render_screen();
+        return;
+    }
+
     if (is_tap && y < UI_CONTENT_Y) {
         header_layout_t l;
         pthread_mutex_lock(&g_render_mutex); /* measures text with the theme fonts, which a theme change frees */
@@ -393,10 +414,11 @@ void handle_screen_touch_tap(int x, int y) {
         return;
     }
 
-    /* Left to right goes back; right to left advances along the primary pages
-     * (activities -> commands -> number pad -> favorites -> device browser -> settings) */
+    /* The main loop advances activity pages during a swipe. This also handles
+     * a gesture that crosses the threshold only when it lifts. */
     if (!is_tap && abs(dx) >= h_thresh && abs(dx) >= (abs(dy) * 3 / 2) && y < FB_HEIGHT) {
-        if (dx > 0 && ui_go_back()) render_screen();
+        if (handle_activity_page_swipe(x, y)) render_screen();
+        else if (dx > 0 && ui_go_back()) render_screen();
         else if (dx < 0) {
             bool changed = false;
             if (g_current_view == VIEW_ACTIVITIES) {
@@ -404,15 +426,6 @@ void handle_screen_touch_tap(int x, int y) {
                     ui_clear_activity_confirm();
                     open_device_browser();
                 }
-                changed = true;
-            } else if (g_current_view == VIEW_DEVICES) {
-                if (!numpad_open() && !favorites_open()) open_device_browser();
-                changed = true;
-            } else if (g_current_view == VIEW_NUMPAD) {
-                if (!favorites_open()) open_device_browser();
-                changed = true;
-            } else if (g_current_view == VIEW_FAVORITES) {
-                open_device_browser();
                 changed = true;
             } else if ((g_current_view == VIEW_DEVICE_BROWSER && g_browse_dev < 0) ||
                        g_current_view == VIEW_NOT_PAIRED) {
@@ -763,16 +776,16 @@ void handle_navigation_key(int code, int value) {
             if (g_current_view == VIEW_DEVICE_BROWSER) {
                 if (g_browse_dev >= 0) {
                     device_browser_back();
-                } else if (!favorites_open() && !numpad_open()) {
-                    if (remote_activity_running()) {
-                        g_current_view = VIEW_DEVICES;
-                    } else if (has_configured_activities()) {
-                        g_current_view = VIEW_ACTIVITIES;
-                    } else {
-                        g_current_view = VIEW_SETTINGS;
-                        g_settings_subview = SETTINGS_VIEW_CATEGORIES;
-                        g_selected_sub_item = 0;
-                    }
+                } else if (remote_activity_running()) {
+                    ui_view_t pages[3];
+                    int count = activity_page_order(pages);
+                    activity_open_page(pages[count - 1]);
+                } else if (has_configured_activities()) {
+                    g_current_view = VIEW_ACTIVITIES;
+                } else {
+                    g_current_view = VIEW_SETTINGS;
+                    g_settings_subview = SETTINGS_VIEW_CATEGORIES;
+                    g_selected_sub_item = 0;
                 }
             } else if (g_current_view == VIEW_PAIRING) {
                 g_current_view = VIEW_SETTINGS;
@@ -796,13 +809,11 @@ void handle_navigation_key(int code, int value) {
                 } else {
                     open_device_browser();
                 }
-            } else if (g_current_view == VIEW_FAVORITES) {
-                if (!numpad_open()) g_current_view = VIEW_DEVICES;
-            } else if (g_current_view == VIEW_NUMPAD || g_current_view == VIEW_GESTURES) {
-                /* the gesture screen is pulled up from the activity's commands: back down to them */
+            } else if (g_current_view == VIEW_GESTURES) {
                 g_current_view = VIEW_DEVICES;
-            } else if (g_current_view == VIEW_DEVICES) {
-                g_current_view = VIEW_ACTIVITIES;
+            } else if (g_current_view == VIEW_DEVICES || g_current_view == VIEW_NUMPAD ||
+                       g_current_view == VIEW_FAVORITES) {
+                if (!activity_step_page(-1)) g_current_view = VIEW_ACTIVITIES;
             } else if (g_current_view == VIEW_ACTIVITIES) {
                 g_current_view = VIEW_SETTINGS;
                 g_settings_subview = SETTINGS_VIEW_CATEGORIES;
@@ -840,12 +851,10 @@ void handle_navigation_key(int code, int value) {
                 g_selected_sub_item = 0;
             } else if (g_current_view == VIEW_ACTIVITIES) {
                 if (!ui_open_running_activity()) open_device_browser();
-            } else if (g_current_view == VIEW_DEVICES || g_current_view == VIEW_GESTURES) {
-                if (!numpad_open() && !favorites_open()) open_device_browser();
-            } else if (g_current_view == VIEW_NUMPAD) {
-                if (!favorites_open()) open_device_browser();
-            } else if (g_current_view == VIEW_FAVORITES) {
-                open_device_browser();
+            } else if (g_current_view == VIEW_DEVICES || g_current_view == VIEW_GESTURES ||
+                       g_current_view == VIEW_NUMPAD || g_current_view == VIEW_FAVORITES) {
+                if (g_current_view == VIEW_GESTURES) g_current_view = VIEW_DEVICES;
+                if (!activity_step_page(1)) open_device_browser();
             } else if (g_current_view == VIEW_DEVICE_BROWSER) {
                 g_current_view = VIEW_SETTINGS;
                 g_settings_subview = SETTINGS_VIEW_CATEGORIES;
