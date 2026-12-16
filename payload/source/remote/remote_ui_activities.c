@@ -345,26 +345,6 @@ static void render_grid_tile_content(int idx, int x, int y, int w, int h, bool c
     int down = outline ? 3 : 0;
     int text_top = y + h - 2 * g_font_main.height - 7;
     int icon_room = text_top - y - (textured ? 7 : 8);
-    int max_icon_size = textured ? 44 : 40;
-    int icon_size = icon_room > max_icon_size ? max_icon_size : icon_room;
-    if (icon_size >= 16) {
-        int ix = x + (w - icon_size) / 2;
-        int iy = y + down + (textured ? 4 : 5) + (icon_room - icon_size) / 2;
-        bool drawn = false;
-        if (textured) {
-            for (size_t i = 0; i < sizeof(g_theme.grid_wide_icons) / sizeof(g_theme.grid_wide_icons[0]); ++i) {
-                if (!g_theme.grid_wide_icons[i][0]) break;
-                if (strcmp(act->id, g_theme.grid_wide_icons[i]) != 0) continue;
-                int logo_width = 58;
-                drawn = blit_png_logo(x + (w - logo_width) / 2, y + down + 4, logo_width, icon_room, act->icon_path, true, outline);
-                break;
-            }
-        }
-        if (!drawn && outline) drawn = blit_png_logo(ix, iy, icon_size, icon_size, act->icon_path, false, true);
-        if (!drawn && !blit_activity_icon(idx, ix, iy, icon_size)) {
-            fb_draw_rect(ix + 4, iy + 4, icon_size - 8, icon_size - 8, g_theme.pal.icon_outline);
-        }
-    }
 
     char label[sizeof(g_activities[0].name)];
     char full_label[sizeof(label)];
@@ -390,6 +370,35 @@ static void render_grid_tile_content(int idx, int x, int y, int w, int h, bool c
     }
     text_top += down;
     if (!second_line) text_top += g_font_main.height / 2;
+
+    int icon_top = y + down + (textured ? 4 : 5);
+    if (textured && g_theme.grid_icon_offset_y) {
+        icon_top += g_theme.grid_icon_offset_y;
+        int available = text_top - icon_top - 2;
+        if (available < icon_room) icon_room = available;
+    }
+    int max_icon_size = textured ? 44 : 40;
+    int icon_size = icon_room > max_icon_size ? max_icon_size : icon_room;
+    if (icon_size >= 16) {
+        int ix = x + (w - icon_size) / 2;
+        int iy = icon_top + (icon_room - icon_size) / 2;
+        bool drawn = false;
+        if (textured) {
+            for (size_t i = 0; i < sizeof(g_theme.grid_wide_icons) / sizeof(g_theme.grid_wide_icons[0]); ++i) {
+                if (!g_theme.grid_wide_icons[i][0]) break;
+                if (strcmp(act->id, g_theme.grid_wide_icons[i]) != 0) continue;
+                int logo_width = 58;
+                drawn = blit_png_logo(x + (w - logo_width) / 2, icon_top,
+                                      logo_width, icon_room, act->icon_path, true, outline);
+                break;
+            }
+        }
+        if (!drawn && outline) drawn = blit_png_logo(ix, iy, icon_size, icon_size, act->icon_path, false, true);
+        if (!drawn && !blit_activity_icon(idx, ix, iy, icon_size)) {
+            fb_draw_rect(ix + 4, iy + 4, icon_size - 8, icon_size - 8, g_theme.pal.icon_outline);
+        }
+    }
+
     draw_centered_text_opt(x, w, text_top, label, RGB_WHITE, textured, outline);
     if (second_line) {
         draw_centered_text_opt(x, w, text_top + g_font_main.height, second_line, confirm ? RGB_YELLOW : RGB_WHITE, textured, outline);
@@ -408,19 +417,21 @@ static void draw_tile_outline(int x, int y, int w, int h, int stroke, uint16_t c
     for (int i = 0; i < stroke; i++) fb_draw_rect(x + i, y + i, w - 2 * i, h - 2 * i, colour);
 }
 
-/* All states share the same native-size grass art. The glow uses nested rounded strokes so
-   the interior is untouched and no blur is needed during drawing. */
 static void render_textured_grid_activity(int idx, int x, int y, int w, int h, bool active, bool selected, bool confirm) {
     char tile_path[96];
     snprintf(tile_path, sizeof(tile_path), "%s/grid/tile.png", g_theme.dir);
-    if (!blit_png_file(x, y, w, h, tile_path)) {
-        fb_fill_rect(x, y, w, h, RGB_CARD);
+    if (!blit_png_file(x, y, w, h, tile_path)) fb_fill_rect(x, y, w, h, RGB_CARD);
+
+    bool drew_overlay = false;
+    if (g_theme.grid_active_overlay && active && !confirm) {
+        snprintf(tile_path, sizeof(tile_path), "%s/grid/tile_active_overlay.png", g_theme.dir);
+        drew_overlay = blit_png_file(x, y, w, h, tile_path);
     }
-    if (active || confirm) {
+    if (confirm || (active && !drew_overlay)) {
         const uint16_t amber_halo = 0x9aa3;
         draw_rounded_tile(x, y, w, h, 9, 4, 0, amber_halo, false);
         draw_rounded_tile(x + 1, y + 1, w - 2, h - 2, 8, 2, 0, confirm ? RGB_YELLOW : RGB_GREEN, false);
-    } else if (selected) {
+    } else if (selected && !active) {
         /* D-pad focus on an idle tile: drawn outside the art's own border, so it doesn't cover it. */
         draw_tile_outline(x - 2, y - 2, w + 4, h + 4, 2, RGB_TEAL);
     }

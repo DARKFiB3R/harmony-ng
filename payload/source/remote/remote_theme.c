@@ -249,6 +249,8 @@ void theme_load(const char *name) {
     g_theme.activity_button_rows = 0;
     g_theme.rounded_grid = false;
     g_theme.textured_grid = false;
+    g_theme.grid_active_overlay = false;
+    g_theme.grid_icon_offset_y = 0;
     g_theme.wallpaper[0] = '\0';
     g_theme.line_art[0] = 245; g_theme.line_art[1] = 245; g_theme.line_art[2] = 250;
     g_theme.font_main_base = main_font;
@@ -307,7 +309,17 @@ void theme_load(const char *name) {
     const cJSON *grid_style = cJSON_GetObjectItem(root, "grid_style");
     g_theme.rounded_grid = cJSON_IsString(grid_style) && strcmp(grid_style->valuestring, "rounded") == 0;
     g_theme.textured_grid = cJSON_IsString(grid_style) && strcmp(grid_style->valuestring, "textured") == 0;
+    if (g_theme.textured_grid) {
+        char path[96];
+        snprintf(path, sizeof(path), "%s/grid/tile_active_overlay.png", g_theme.dir);
+        g_theme.grid_active_overlay = readable(path);
+    }
     g_theme.grid_art_outline = g_theme.textured_grid && cJSON_IsTrue(cJSON_GetObjectItem(root, "grid_art_outline"));
+    const cJSON *icon_offset = cJSON_GetObjectItem(root, "grid_icon_offset_y");
+    if (g_theme.textured_grid && cJSON_IsNumber(icon_offset) &&
+        icon_offset->valueint >= 0 && icon_offset->valueint <= 12) {
+        g_theme.grid_icon_offset_y = icon_offset->valueint;
+    }
     g_theme.grid_uppercase = g_theme.textured_grid && cJSON_IsTrue(cJSON_GetObjectItem(root, "grid_uppercase"));
     memset(g_theme.grid_labels, 0, sizeof(g_theme.grid_labels));
     const cJSON *labels = cJSON_GetObjectItem(root, "grid_labels");
@@ -395,6 +407,16 @@ bool theme_keyword_icon(const char *keyword, char *out, size_t len) {
     snprintf(path, sizeof(path), "%s/icons/%s_small.png", g_theme.dir, keyword);
     if (!readable(path)) return false;
     snprintf(out, len, "%s", path);
+    return true;
+}
+
+bool theme_item_icon(const char *directory, const char *id, char *out, size_t len) {
+    if (!g_theme.dir[0] || !id || !id[0] ||
+        id[strspn(id, "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_-")]) return false;
+    char path[160];
+    int n = snprintf(path, sizeof(path), "%s/%s/%s.png", g_theme.dir, directory, id);
+    if (n < 0 || (size_t)n >= sizeof(path) || (size_t)n >= len || !readable(path)) return false;
+    memcpy(out, path, (size_t)n + 1);
     return true;
 }
 

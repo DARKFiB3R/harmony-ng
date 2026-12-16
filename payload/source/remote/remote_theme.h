@@ -60,6 +60,8 @@ typedef struct {
     int activity_button_rows;  /* 0 uses the configured widths, 3–5 selects a two-column grid */
     bool rounded_grid;         /* rounded activity tiles with two-line labels */
     bool textured_grid;        /* tiles painted with <dir>/grid/tile.png */
+    bool grid_active_overlay;  /* active tile has a transparent overlay */
+    int grid_icon_offset_y;    /* downward inset for artwork in textured tiles */
     bool grid_art_outline;
     bool grid_uppercase;
     char grid_wide_icons[16][32]; /* activity IDs that use the wide logo box */
@@ -92,6 +94,9 @@ bool theme_available(const char *name);
 /* The theme's icon for an activity keyword: <dir>/icons/<keyword>_small.png, with a large
    version beside it as <keyword>.png. False when the theme has none (Classic draws it). */
 bool theme_keyword_icon(const char *keyword, char *out, size_t len);
+
+/* Optional theme artwork keyed by the Hub's activity or device ID. */
+bool theme_item_icon(const char *directory, const char *id, char *out, size_t len);
 
 /* The theme replacement under stock/ or custom/, or the original path if absent. */
 const char *theme_stock_path(const char *path, char *buf, size_t len);
