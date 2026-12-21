@@ -88,8 +88,7 @@ if [ -x "$HUB_UTIL" ] && _och=$("$HUB_UTIL" ota-channel 2>/dev/null) && echo "$_
   if [ "$(echo "$_och" | sed -n 's/^dev=//p')" = 1 ]; then
     DEV_URL=$(echo "$_och" | sed -n 's/^url=//p')
     case "$DEV_URL" in
-      https://raw.githubusercontent.com/Harmony-NG/harmony-ng/ota-dev/*|https://raw.githubusercontent.com/iranl/harmony-ng/ota-dev/*)
-        DEV_URL="https://raw.githubusercontent.com/Harmony-NG/harmony-ng/${DEV_URL#https://raw.githubusercontent.com/*/harmony-ng/}"
+      https://raw.githubusercontent.com/DARKFiB3R/harmony-ng/ota-dev/*)
         DEV_CHANNEL=1
         UPDATE_CHANNEL=$(echo "$_och" | sed -n 's/^channel=//p')
         [ "$(echo "$_och" | sed -n 's/^switch=//p')" = 1 ] && DEV_SWITCH=1 ;;
@@ -105,7 +104,7 @@ else
 fi
 [ "$UPDATE_CHANNEL" = beta ] && DEFAULT_OTA="$OTA_BETA"
 # The development builds' branch (one folder per build)
-OTA_DEV="https://raw.githubusercontent.com/Harmony-NG/harmony-ng/ota-dev"
+OTA_DEV="https://raw.githubusercontent.com/DARKFiB3R/harmony-ng/ota-dev"
 # A usable update source: http(s):// and URL characters only (it ends up in wget arguments).
 repo_ok() {
   case "$1" in
