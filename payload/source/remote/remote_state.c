@@ -131,6 +131,7 @@ int g_night_end_hour = 7;      /* 7 AM */
 int g_timeout_seconds = 10;
 int g_brightness_val = 2; /* 1..5 */
 bool g_confirm_activity = true;
+bool g_show_active_label = true;
 int g_home_layout = HOME_LAYOUT_THEME;
 int g_activity_order = ACTIVITY_ORDER_YOURS;
 int g_font_size = RF_FONT_NORMAL;

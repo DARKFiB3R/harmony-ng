@@ -528,6 +528,8 @@ static const char * const g_remote_strings[STR_COUNT][REMOTE_LANG_COUNT] = {
     { "Activity", "Aktivitaet", "Activite", "Activiteit", "Actividad", "Attivita", "פעילות" },
     /* STR_SWIPE_ALL */
     { "All pages", "Alle Seiten", "Toutes", "Alle pagina's", "Todas", "Tutte", "כל הדפים" },
+    /* STR_ACTIVE_LABEL: the "Active" word under the running activity */
+    { "Active label", "Aktiv-Hinweis", "Mention Actif", "Label Actief", "Etiqueta Activo", "Etichetta Attivo", "תווית פעיל" },
 };
 
 /* Match the effective language: an English fallback must use English geometry too. */

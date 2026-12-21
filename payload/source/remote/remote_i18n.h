@@ -314,6 +314,7 @@ typedef enum {
     STR_SWIPE_PAGES,
     STR_SWIPE_ACTIVITY,
     STR_SWIPE_ALL,
+    STR_ACTIVE_LABEL,
     STR_COUNT
 } remote_str_id_t;
 

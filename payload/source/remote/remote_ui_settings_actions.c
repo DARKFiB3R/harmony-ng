@@ -151,6 +151,10 @@ void execute_settings_action(int idx) {
                 g_row_size = (g_row_size + 1) % ROW_SIZE_COUNT;
                 save_settings_conf();
                 break;
+            case 6:
+                g_show_active_label = !g_show_active_label;
+                save_settings_conf();
+                break;
             default: break;
         }
         return;

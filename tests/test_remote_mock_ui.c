@@ -866,7 +866,7 @@ int main(void) {
         assert(g_font_size == old_size);
         /* Row Height is row 5 of Activities: each tap makes list rows and screen buttons taller, then back */
         g_settings_subview = SETTINGS_VIEW_ACTIVITIES;
-        assert(get_settings_sub_count() == 6);
+        assert(get_settings_sub_count() == 7); /* Active label is row 6 */
         {
             int list_h = ui_list_row_h(), btn_h = ui_screen_btn_row_h();
             assert(g_row_size == ROW_SIZE_NORMAL);
@@ -1941,6 +1941,30 @@ int main(void) {
     handle_navigation_key(148, 1);
     assert(!g_unpair_confirm_active && g_selected_pair_opt == 0 && g_pairing_state == 2);
     puts("[+] Unpair defaults to Cancel on touch and hardware OK");
+
+    /* Active label: row 6 of CONFIG, on by default, saved and loaded; off, the running activity
+       has no "Active" text in the list or grid, and its name gets the room */
+    {
+        g_settings_subview = SETTINGS_VIEW_ACTIVITIES;
+        g_show_active_label = false;
+        save_settings_conf();
+        g_show_active_label = false;
+        assert(get_settings_sub_count() == 7);
+        execute_settings_action(6);
+        assert(g_show_active_label);
+        g_show_active_label = false;
+        load_settings_conf();
+        assert(g_show_active_label);
+        execute_settings_action(6);
+        g_show_active_label = true;
+        load_settings_conf();
+        assert(!g_show_active_label);
+        assert(active_label("Active") == NULL);
+        g_show_active_label = true;
+        assert(!strcmp(active_label("Active"), "Active"));
+        save_settings_conf();
+        printf("[+] Active label setting toggles and persists\n");
+    }
 
     /* Swipe pages: row 6 of TOUCH, Activity by default, saved and loaded */
     {

@@ -489,10 +489,16 @@ static void render_grid_tile(int idx, int x, int y, int w, int h, const font_aa_
                                       confirm)) return;
     const char *name = g_activities[idx].name;
     const char *status = confirm ? tr(ui_key_focus() ? STR_CONFIRM_PRESS_OK : STR_PRESS_AGAIN_TO_CONFIRM)
-                                : active ? tr(STR_ACTIVE) : NULL;
+                                : active ? active_label(tr(STR_ACTIVE)) : NULL;
     uint16_t tint = confirm ? RGB_YELLOW : RGB_GREEN;
     if (confirm) ui_confirm_key(x, y, w, h);
     else ui_cell(x, y, w, h, focused, pressed);
+    if (active && !confirm && !status && !focused && !pressed) {
+        /* No "Active" label (Config > Active label off): the running tile is lit green instead */
+        if (g_theme.glass_controls) ui_highlight(x, y, w, h, RGB_GREEN, false);
+        else fb_light(x + w / 2, y + h / 2, w / 2 + 20, h / 2 + 1, RGB_GREEN, 8);
+        fb_fill_rect(remote_lang_is_rtl() ? x + w - 2 : x, y + 2, 2, h - 4, RGB_GREEN);
+    }
     int room = w - 10;
     int size = GRID_MARK;
     int iy = y + GRID_MARK_Y;
@@ -525,11 +531,12 @@ static void render_activity_page(int page_start, int y_off) {
             bool confirm = g_confirm_pending_idx == idx;
             const char *name = g_activities[idx].name;
             const char *status = confirm ? tr(ui_key_focus() ? STR_CONFIRM_PRESS_OK : STR_PRESS_AGAIN_TO_CONFIRM)
-                                        : active ? tr(STR_ACTIVE) : NULL;
+                                        : active ? active_label(tr(STR_ACTIVE)) : NULL;
             uint16_t tint = confirm ? RGB_YELLOW : RGB_GREEN;
             bool more = i + 1 < page_size && idx + 1 < total;
             if (g_has_wallpaper) fb_fill_rect(0, y, FB_WIDTH, h, RGB_CARD);
-            if (status || focused || pressed) {
+            /* The running row stays lit without its "Active" label (Config > Active label off) */
+            if (status || focused || pressed || (active && !confirm)) {
                 uint16_t ink = confirm ? RGB_YELLOW : pressed || focused ? RGB_TEAL : RGB_GREEN;
                 if (g_theme.glass_controls) ui_highlight(0, y, FB_WIDTH, h, ink, pressed);
                 else fb_light(20, y + h/2, 292, 43, ink, pressed ? 15 : 8);
@@ -590,7 +597,7 @@ static void render_carousel_page(int idx, int x_off) {
     bool active = strcmp(g_activities[idx].id, g_active_activity_id) == 0;
     bool confirm = g_confirm_pending_idx == idx;
     draw_activity_card(act, x_off, home_page_bottom(),
-                       confirm ? tr(ui_key_focus() ? STR_CONFIRM_PRESS_OK : STR_PRESS_AGAIN_TO_CONFIRM) : active ? tr(STR_ACTIVE) : NULL,
+                       confirm ? tr(ui_key_focus() ? STR_CONFIRM_PRESS_OK : STR_PRESS_AGAIN_TO_CONFIRM) : active ? active_label(tr(STR_ACTIVE)) : NULL,
                        confirm ? RGB_YELLOW : RGB_GREEN);
 }
 

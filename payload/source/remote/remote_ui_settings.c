@@ -46,7 +46,7 @@ const char *settings_theme_choice(int idx) {
 int get_settings_sub_count(void) {
     switch (g_settings_subview) {
         case SETTINGS_VIEW_CATEGORIES: return 6;
-        case SETTINGS_VIEW_ACTIVITIES: return 6;
+        case SETTINGS_VIEW_ACTIVITIES: return 7;
         case SETTINGS_VIEW_DISPLAY:    return SETTINGS_DISPLAY_COUNT;
         case SETTINGS_VIEW_THEME_SCHEDULE: return SETTINGS_THEME_COUNT;
         case SETTINGS_VIEW_THEME_PICKER: return s_preview_count;
@@ -75,7 +75,8 @@ int get_settings_sub_count(void) {
 
 static int settings_group(settings_subview_t page, int i) {
     /* Seven rows fill the page only without group gaps (Touch with Swipe pages) */
-    if (page == SETTINGS_VIEW_DISPLAY || page == SETTINGS_VIEW_THEME_SCHEDULE || page == SETTINGS_VIEW_TOUCH) return 0;
+    if (page == SETTINGS_VIEW_DISPLAY || page == SETTINGS_VIEW_THEME_SCHEDULE || page == SETTINGS_VIEW_TOUCH ||
+        page == SETTINGS_VIEW_ACTIVITIES) return 0;
     if (page == SETTINGS_VIEW_SYSTEM) return i >= SETTINGS_SYSTEM_REBOOT;
     return i / 3;
 }
@@ -472,36 +473,40 @@ static void render_settings_view(settings_subview_t page, int selected) {
             render_settings_categories();
             break;
         case SETTINGS_VIEW_ACTIVITIES: {
-            const char *labels[6] = { tr(STR_CONFIRM_SWITCH), tr(STR_LANGUAGE), tr(STR_SYNC_CONFIG_HUB), tr(STR_ACTIVITY_ORDER), tr(STR_NUMPAD_ENABLE), tr(STR_ROW_SIZE) };
+            const char *labels[7] = { tr(STR_CONFIRM_SWITCH), tr(STR_LANGUAGE), tr(STR_SYNC_CONFIG_HUB), tr(STR_ACTIVITY_ORDER), tr(STR_NUMPAD_ENABLE), tr(STR_ROW_SIZE),
+                                      tr(STR_ACTIVE_LABEL) };
             const char *row_val = (g_row_size == ROW_SIZE_LARGE) ? tr(STR_FONT_LARGE)
                                 : (g_row_size == ROW_SIZE_XLARGE ? tr(STR_FONT_XLARGE) : tr(STR_FONT_NORMAL));
-            char values[6][32];
+            char values[7][32];
             snprintf(values[0], sizeof(values[0]), "%s", g_confirm_activity ? tr(STR_CONFIRM_PROMPT) : tr(STR_CONFIRM_INSTANT));
             snprintf(values[1], sizeof(values[0]), "%s", remote_lang_name(g_language));
             snprintf(values[2], sizeof(values[0]), "v%d %s", g_config_version, g_update_config_available ? "NEW" : "OK");
             snprintf(values[3], sizeof(values[0]), "%s", g_activity_order == ACTIVITY_ORDER_MOST_USED ? tr(STR_DETAIL_MOST_USED) : tr(STR_DETAIL_YOURS));
             snprintf(values[4], sizeof(values[0]), "%s", g_numpad_enabled ? tr(STR_DETAIL_ON) : tr(STR_DETAIL_OFF));
             snprintf(values[5], sizeof(values[0]), "%s", row_val);
-            uint16_t cols[6] = {
+            snprintf(values[6], sizeof(values[0]), "%s", g_show_active_label ? tr(STR_DETAIL_ON) : tr(STR_DETAIL_OFF));
+            uint16_t cols[7] = {
                 g_confirm_activity ? RGB_GREEN : RGB_TEXT_MUTED,
                 RGB_TEAL,
                 g_update_config_available ? RGB_YELLOW : RGB_TEAL,
                 RGB_TEAL,
                 g_numpad_enabled ? RGB_GREEN : RGB_RED,
-                RGB_TEAL
+                RGB_TEAL,
+                g_show_active_label ? RGB_GREEN : RGB_RED
             };
-            static const setting_icon_t icons[6] = {
+            static const setting_icon_t icons[7] = {
                 { NULL, "settings/checkmark" },
                 { "settings/language", "footer/settings" },
                 { "settings/sync", "footer/devices" },
                 { "settings/order", "footer/menu" },
                 { "settings/keypad", "footer/menu" },
                 { NULL, "footer/menu" },
+                { NULL, "settings/checkmark" },
             };
-            const setting_control_t controls[6] = {
-                [4] = toggle(g_numpad_enabled)
+            const setting_control_t controls[7] = {
+                [4] = toggle(g_numpad_enabled), [6] = toggle(g_show_active_label)
             };
-            render_settings_items(page, selected, tr(STR_CAT_CONFIG), 6, labels, values, cols, icons, controls);
+            render_settings_items(page, selected, tr(STR_CAT_CONFIG), 7, labels, values, cols, icons, controls);
             break;
         }
         case SETTINGS_VIEW_THEME_PICKER:
