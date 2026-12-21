@@ -497,6 +497,10 @@ int main(void) {
         b->action_type = 0x01;
     }
     CHECK(activity_start_page() == RF_ACT_START_FAVORITES, "the favourites start page is read");
+    /* The handset Hub's button grid bits (5..7) don't change the start page */
+    g_rf_activities[1].ui_flags |= RF_ACT_FLAG_SCREEN_GRID_3 | RF_ACT_FLAG_SCREEN_CONFIGURED;
+    CHECK(activity_start_page() == RF_ACT_START_FAVORITES, "the handset grid bits are ignored");
+    g_rf_activities[1].ui_flags &= (uint8_t)~(RF_ACT_FLAG_SCREEN_GRID_3 | RF_ACT_FLAG_SCREEN_CONFIGURED);
     remote_show_switch_target();
     CHECK(g_current_view == VIEW_FAVORITES && favorites_is_for("40002"), "a switch to it ends on its favourites");
     touch(60, 150, 200, 150);

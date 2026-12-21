@@ -171,6 +171,15 @@
 #define RF_ACT_START_COMMANDS          0x00
 #define RF_ACT_START_NUMPAD            0x08
 #define RF_ACT_START_FAVORITES         0x10
+/* Handset build: bits 5..7 are reserved for the on-screen button grid (screenButtonLayout) that the
+ * living-room Hub's older handset build still sends: grid 4 0x20, grid 5 0x40, the buttons as
+ * configured 0x80, grid 3 both bits 5 and 6 (it was 0x10, which the start page now uses). This
+ * remote has no button grid and ignores them; keep them free so that Hub stays compatible. */
+#define RF_ACT_SCREEN_GRID_MASK        0x60
+#define RF_ACT_FLAG_SCREEN_GRID_3       0x60
+#define RF_ACT_FLAG_SCREEN_GRID_4       0x20
+#define RF_ACT_FLAG_SCREEN_GRID_5       0x40
+#define RF_ACT_FLAG_SCREEN_CONFIGURED   0x80
 
 /* Remote global font size (SETTINGS_PUSH payload[24] bits 0..1) and global numpad enable (bit 2 inverted) */
 #define RF_FONT_NORMAL             0
