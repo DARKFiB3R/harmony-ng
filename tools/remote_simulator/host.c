@@ -152,6 +152,7 @@ void execute_settings_action(int i) {
         (g_settings_subview == SETTINGS_VIEW_DISPLAY &&
          (i == SETTINGS_DISPLAY_THEME || i == SETTINGS_DISPLAY_FONT || i == SETTINGS_DISPLAY_LAYOUT)) ||
         g_settings_subview == SETTINGS_VIEW_THEME_SCHEDULE ||
+        g_settings_subview == SETTINGS_VIEW_THEME_TIMES ||
         g_settings_subview == SETTINGS_VIEW_THEME_PICKER) {
         sim_apply_setting(i);
     } else show_notice("Simulator: unavailable",1200);

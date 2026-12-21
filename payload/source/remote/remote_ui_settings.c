@@ -4,6 +4,7 @@
 #include "remote_config.h"
 #include "remote_rf.h"
 #include "harmony_version.h"
+#include "remote_ui_scroll.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -14,30 +15,44 @@
 /* Only the palette and labels are kept here. Moving focus never loads
  * theme assets, changes the schedule or writes a preference. */
 static theme_preview_t *s_previews;
-static int s_preview_count, s_picker_row;
+static int s_preview_count;
+static theme_pick_t s_pick;
 
 static const char *picker_current(void) {
-    return s_picker_row == SETTINGS_DAY ? g_theme_day :
-           s_picker_row == SETTINGS_NIGHT ? g_theme_night : g_theme_manual;
+    return s_pick == THEME_PICK_DAY ? g_theme_day :
+           s_pick == THEME_PICK_NIGHT ? g_theme_night : g_theme_manual;
 }
 
-void settings_open_theme_picker(int row) {
+/* Colour themes and Graphic themes each list their own kind; Day and Night theme list both */
+void settings_open_theme_picker(theme_pick_t pick) {
     theme_preview_t *previews;
-    int count = theme_list_previews(&previews);
+    int count = theme_list_previews(&previews), kept = 0;
     if (!count) return;
+    for (int i = 0; i < count; i++) {
+        bool keep = pick == THEME_PICK_GRAPHIC ? previews[i].graphic :
+                    pick == THEME_PICK_COLOUR ? !previews[i].graphic : true;
+        if (keep) previews[kept++] = previews[i];
+    }
+    if (!kept) { free(previews); return; }
     pthread_mutex_lock(&g_render_mutex);
     free(s_previews);
     s_previews = previews;
-    s_preview_count = count;
-    s_picker_row = row;
+    s_preview_count = kept;
+    s_pick = pick;
     g_selected_sub_item = 0;
-    for (int i = 0; i < count; ++i)
+    for (int i = 0; i < kept; ++i)
         if (!strcmp(previews[i].name, picker_current())) g_selected_sub_item = i;
     g_settings_subview = SETTINGS_VIEW_THEME_PICKER;
+    list_scroll_reopen();
     pthread_mutex_unlock(&g_render_mutex);
 }
 
-int settings_theme_picker_row(void) { return s_picker_row; }
+theme_pick_t settings_theme_pick(void) { return s_pick; }
+
+int settings_theme_picker_row(void) {
+    return s_pick == THEME_PICK_GRAPHIC ? SETTINGS_GRAPHIC : s_pick == THEME_PICK_DAY ? SETTINGS_DAY :
+           s_pick == THEME_PICK_NIGHT ? SETTINGS_NIGHT : SETTINGS_COLOUR;
+}
 
 const char *settings_theme_choice(int idx) {
     return idx >= 0 && idx < s_preview_count ? s_previews[idx].name : NULL;
@@ -49,6 +64,7 @@ int get_settings_sub_count(void) {
         case SETTINGS_VIEW_ACTIVITIES: return 7;
         case SETTINGS_VIEW_DISPLAY:    return SETTINGS_DISPLAY_COUNT;
         case SETTINGS_VIEW_THEME_SCHEDULE: return SETTINGS_THEME_COUNT;
+        case SETTINGS_VIEW_THEME_TIMES: return SETTINGS_TIMES_COUNT;
         case SETTINGS_VIEW_THEME_PICKER: return s_preview_count;
         case SETTINGS_VIEW_TOUCH:      return 7;
         case SETTINGS_VIEW_POWER:      return SETTINGS_POWER_COUNT;
@@ -82,6 +98,8 @@ static int settings_group(settings_subview_t page, int i) {
 }
 
 static int settings_list_height(settings_subview_t page, int count) {
+    /* The four-row Themes page keeps the rows of a six-row page instead of stretching them */
+    if (page == SETTINGS_VIEW_THEME_SCHEDULE && count < 6) count = 6;
     int gaps = count - 1 + settings_group(page, count - 1) * SETTINGS_GROUP_GAP;
     return (FB_HEIGHT - 5 - (SETTINGS_LIST_Y + 4) - gaps) / count;
 }
@@ -94,26 +112,59 @@ static int settings_action_y(int i) {
     return SETTINGS_BOTTOM_Y - (1 - i) * (SETTINGS_ACTION_H + SETTINGS_ACTION_GAP);
 }
 
-/* Three pairs and a full-width Classic swatch with the bundled packages.
- * Additional installed themes paginate in the same two-column grid. */
+/* The theme pickers scroll as one list (remote_ui_scroll.c): rects are in list coordinates,
+ * drawn list_scroll_offset() higher, between SETTINGS_LIST_Y and PICKER_BOTTOM.
+ * Colour themes, Day and Night: PR #742's swatches in pairs, a last odd one full width.
+ * Graphic themes: one full-width row per theme with its tile art. */
 typedef struct { int x, y, w, h; } picker_rect_t;
 
+#define PICKER_BOTTOM   (FB_HEIGHT - 2)
+#define SWATCH_PITCH    62
+#define SWATCH_H        54
+#define GRAPHIC_PITCH   63
+#define GRAPHIC_H       60
+
+static bool picker_graphic(void) { return s_pick == THEME_PICK_GRAPHIC; }
+/* A graphic theme's name: between its 70 px tile and the tick, on one or two lines */
+#define GRAPHIC_NAME_W  (FB_WIDTH - 16 - 3 - 70 - 10 - 30)
+
 static picker_rect_t picker_rect(int i) {
-    int slot = i % SETTINGS_PICKER_PAGE;
+    if (picker_graphic())
+        return (picker_rect_t){ 8, SETTINGS_LIST_Y + 3 + i * GRAPHIC_PITCH, FB_WIDTH - 16, GRAPHIC_H };
     int pair = FB_WIDTH / 2;
-    bool single = i == s_preview_count - 1 && !(slot & 1);
-    bool right = ((slot & 1) != 0) != remote_lang_is_rtl();
-    return (picker_rect_t){ right && !single ? pair + 4 : 8, SETTINGS_LIST_Y + 6 + (slot / 2) * 62,
-                            single ? FB_WIDTH - 16 : pair - 12, 54 };
+    bool single = i == s_preview_count - 1 && !(i & 1);
+    bool right = ((i & 1) != 0) != remote_lang_is_rtl();
+    return (picker_rect_t){ right && !single ? pair + 4 : 8, SETTINGS_LIST_Y + 6 + (i / 2) * SWATCH_PITCH,
+                            single ? FB_WIDTH - 16 : pair - 12, SWATCH_H };
+}
+
+bool settings_picker_geometry(list_geom_t *g) {
+    if (g_current_view != VIEW_SETTINGS || g_settings_subview != SETTINGS_VIEW_THEME_PICKER || s_preview_count <= 0)
+        return false;
+    picker_rect_t last = picker_rect(s_preview_count - 1);
+    int pitch = picker_graphic() ? GRAPHIC_PITCH : SWATCH_PITCH;
+    *g = (list_geom_t){ 300 + (int)s_pick, SETTINGS_LIST_Y, 4, s_preview_count, g_selected_sub_item,
+                        PICKER_BOTTOM - SETTINGS_LIST_Y, pitch, last.y + last.h + 3 - SETTINGS_LIST_Y };
+    return true;
+}
+
+/* The selected card in list coordinates, with room for its focus ring */
+void settings_picker_item_y(int sel, int *top, int *bot) {
+    picker_rect_t r = picker_rect(sel);
+    int t = r.y - SETTINGS_LIST_Y - 3, b = r.y - SETTINGS_LIST_Y + r.h + 3;
+    if (top) *top = t < 0 ? 0 : t;
+    if (bot) *bot = b;
 }
 
 int settings_item_at(int x, int y) {
     int n = get_settings_sub_count();
     if (!n) return -1;
     if (g_settings_subview == SETTINGS_VIEW_THEME_PICKER) {
-        int first = g_selected_sub_item / SETTINGS_PICKER_PAGE * SETTINGS_PICKER_PAGE;
-        for (int i = first; i < n && i < first + SETTINGS_PICKER_PAGE; i++) {
+        if (y < SETTINGS_LIST_Y || y >= PICKER_BOTTOM) return -1;
+        int off = list_scroll_offset();
+        for (int i = 0; i < n; i++) {
             picker_rect_t r = picker_rect(i);
+            r.y -= off;
             if (x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) return i;
         }
         return -1;
@@ -226,46 +277,97 @@ static void setting_heading(const char *text) {
     ui_back_heading(text, FB_WIDTH);
 }
 
+static void draw_current_tick(int cx, int cy, uint16_t ink) {
+    for (int k = 0; k <= 8; k++) {
+        if (k <= 4) fb_fill_rect(cx - 6 + k, cy + k, 2, 2, ink);
+        fb_fill_rect(cx - 2 + k, cy + 4 - k, 2, 2, ink);
+    }
+}
+
+/* PR #742's swatch: the theme's status bar, accent, text and background. Every swatch's name is
+   drawn in one face, the largest that fits all of them, so the names don't change size. */
+static void draw_swatch(picker_rect_t r, const theme_preview_t *preview, const font_aa_t *face,
+                        bool current, bool down, bool focused) {
+    const theme_palette_t *p = &preview->pal;
+    fb_fill_rect(r.x, r.y, r.w, r.h, down ? p->card_sel : p->bg);
+    fb_fill_rect(r.x, r.y, r.w, 17, p->status_bg);
+    fb_fill_rect(r.x, r.y + 17, r.w, 1, p->divider);
+    int x = remote_lang_is_rtl() ? r.x + r.w - 42 : r.x + 8;
+    fb_round(x, r.y + 7, 17, 4, 1, p->accent, p->accent);
+    fb_fill_rect(x + 21, r.y + 7, 4, 4, p->text);
+    fb_fill_rect(x + 29, r.y + 7, 4, 4, p->text_muted);
+    ui_label(r.x + 4, r.y + 18, r.w - 8, r.h - 18, preview->label, face, p->text, true);
+    if (current) draw_current_tick(remote_lang_is_rtl() ? r.x + 13 : r.x + r.w - 14, r.y + 7, p->accent);
+    fb_draw_rect(r.x, r.y, r.w, r.h, current ? p->accent : RGB_DIVIDER);
+    if (down || focused) {
+        fb_draw_rect(r.x - 2, r.y - 2, r.w + 4, r.h + 4, RGB_TEAL);
+        fb_draw_rect(r.x - 3, r.y - 3, r.w + 6, r.h + 6, RGB_TEAL);
+    }
+}
+
+/* Graphic themes: one row per theme, previewed by its own tile art and Watch TV icon */
+static void draw_graphic_row(picker_rect_t r, const theme_preview_t *preview, const font_aa_t *face,
+                             bool current, bool down, bool focused) {
+    bool rtl = remote_lang_is_rtl();
+    fb_fill_rect(r.x, r.y, r.w, r.h, down || current ? RGB_CARD_SEL : RGB_CARD);
+    const int tw = 70, th = 54;
+    int tx = rtl ? r.x + r.w - 3 - tw : r.x + 3, ty = r.y + (r.h - th) / 2;
+    char path[128];
+    snprintf(path, sizeof(path), THEME_DIR "/%s/grid/tile.png", preview->name);
+    if (!blit_png_file(tx, ty, tw, th, path)) fb_fill_rect(tx, ty, tw, th, preview->pal.card);
+    snprintf(path, sizeof(path), THEME_DIR "/%s/icons/watchtv_small.png", preview->name);
+    blit_png_logo(tx + (tw - 26) / 2, ty + 6, 26, 26, path, true, false);
+    const char *sample = "WATCH TV";
+    const font_aa_t *small = g_theme.font_main_base;
+    fb_draw_text_aa(tx + (tw - fb_text_width_aa(sample, small)) / 2, ty + th - small->height - 4, sample,
+                    RGB_WHITE, small);
+    ui_label(rtl ? r.x + 30 : tx + tw + 10, r.y + 2, GRAPHIC_NAME_W, r.h - 4, preview->label, face, RGB_WHITE, false);
+    if (current) {   /* a filled accent disc with a dark tick */
+        int cx = rtl ? r.x + 14 : r.x + r.w - 16, cy = r.y + r.h / 2;
+        for (int dy = -7; dy <= 7; dy++)
+            for (int dx = -7; dx <= 7; dx++)
+                if (dx * dx + dy * dy <= 50) fb_fill_rect(cx + dx, cy + dy, 1, 1, RGB_TEAL);
+        for (int k = 0; k <= 6; k++) {
+            if (k <= 3) fb_fill_rect(cx - 4 + k, cy - 1 + k, 2, 2, RGB_BG);
+            fb_fill_rect(cx - 1 + k, cy + 2 - k, 2, 2, RGB_BG);
+        }
+    }
+    fb_draw_rect(r.x, r.y, r.w, r.h, current ? RGB_TEAL : RGB_DIVIDER);
+    if (current) fb_draw_rect(r.x + 1, r.y + 1, r.w - 2, r.h - 2, RGB_TEAL);
+    if (down || focused) {
+        fb_draw_rect(r.x - 2, r.y - 2, r.w + 4, r.h + 4, RGB_TEAL);
+        fb_draw_rect(r.x - 3, r.y - 3, r.w + 6, r.h + 6, RGB_TEAL);
+    }
+}
+
 static void render_theme_picker(void) {
-    remote_str_id_t heading = s_picker_row == SETTINGS_DAY ? STR_THEME_DAY :
-                              s_picker_row == SETTINGS_NIGHT ? STR_THEME_NIGHT : STR_THEME_MANUAL;
+    remote_str_id_t heading = s_pick == THEME_PICK_DAY ? STR_THEME_DAY : s_pick == THEME_PICK_NIGHT ? STR_THEME_NIGHT :
+                              s_pick == THEME_PICK_GRAPHIC ? STR_GRAPHIC_THEMES : STR_COLOUR_THEMES;
     setting_heading(tr(heading));
-    int first = g_selected_sub_item / SETTINGS_PICKER_PAGE * SETTINGS_PICKER_PAGE;
-    for (int i = first; i < s_preview_count && i < first + SETTINGS_PICKER_PAGE; i++) {
+    /* One face for every name in the picker, the largest that fits all of them (in a half-width
+       swatch, or beside a graphic theme's tile), so the names never change size */
+    const font_aa_t *face = &g_font_title;
+    int name_w = picker_graphic() ? GRAPHIC_NAME_W : FB_WIDTH / 2 - 12 - 8;
+    int name_h = picker_graphic() ? GRAPHIC_H - 4 : SWATCH_H - 18;
+    for (int i = 0; i < s_preview_count; i++) {
+        const font_aa_t *f = ui_label_face(name_w, name_h, s_previews[i].label, &g_font_title);
+        if (f && f->height < face->height) face = f;
+    }
+    list_geom_t g;
+    int off = list_scroll_offset();
+    fb_clip_rows(SETTINGS_LIST_Y - 3, PICKER_BOTTOM);   /* 3 px above keeps the top focus ring */
+    for (int i = 0; i < s_preview_count; i++) {
         picker_rect_t r = picker_rect(i);
-        const theme_preview_t *preview = &s_previews[i];
-        const theme_palette_t *p = &preview->pal;
-        bool current = !strcmp(preview->name, picker_current());
+        r.y -= off;
+        if (r.y + r.h + 3 <= SETTINGS_LIST_Y || r.y - 3 >= PICKER_BOTTOM) continue;
+        bool current = !strcmp(s_previews[i].name, picker_current());
         bool down = ui_pressed(r.x, r.y, r.w, r.h);
         bool focused = ui_local_focus() && i == g_selected_sub_item;
-        uint16_t bg = down ? p->card_sel : p->bg;
-        fb_fill_rect(r.x, r.y, r.w, r.h, bg);
-        fb_fill_rect(r.x, r.y, r.w, 17, p->status_bg);
-        fb_fill_rect(r.x, r.y + 17, r.w, 1, p->divider);
-        /* Sample the status bar, accent, focus and text on the real palette. */
-        int x = remote_lang_is_rtl() ? r.x + r.w - 42 : r.x + 8;
-        fb_round(x, r.y + 7, 17, 4, 1, p->accent, p->accent);
-        fb_fill_rect(x + 21, r.y + 7, 4, 4, p->text);
-        fb_fill_rect(x + 29, r.y + 7, 4, 4, p->text_muted);
-        ui_label(r.x + 4, r.y + 18, r.w - 8, r.h - 18, preview->label, &g_font_title, p->text, true);
-        if (current) {
-            int cx = remote_lang_is_rtl() ? r.x + 13 : r.x + r.w - 14;
-            for (int k = 0; k <= 8; k++) {
-                if (k <= 4) fb_fill_rect(cx - 6 + k, r.y + 7 + k, 2, 2, p->accent);
-                fb_fill_rect(cx - 2 + k, r.y + 11 - k, 2, 2, p->accent);
-            }
-        }
-        fb_draw_rect(r.x, r.y, r.w, r.h, current ? p->accent : RGB_DIVIDER);
-        if (down || focused) {
-            fb_draw_rect(r.x - 2, r.y - 2, r.w + 4, r.h + 4, RGB_TEAL);
-            fb_draw_rect(r.x - 3, r.y - 3, r.w + 6, r.h + 6, RGB_TEAL);
-        }
+        if (picker_graphic()) draw_graphic_row(r, &s_previews[i], face, current, down, focused);
+        else draw_swatch(r, &s_previews[i], face, current, down, focused);
     }
-    if (s_preview_count > SETTINGS_PICKER_PAGE) {
-        int pages = (s_preview_count + SETTINGS_PICKER_PAGE - 1) / SETTINGS_PICKER_PAGE;
-        int page = first / SETTINGS_PICKER_PAGE;
-        fb_fill_rect(FB_WIDTH - 4, SETTINGS_LIST_Y + 6 + 208 * page / (pages - 1), 2, 32, RGB_TEAL);
-    }
+    fb_clip_reset();
+    if (settings_picker_geometry(&g)) render_scroll_thumb(&g, off);
 }
 
 /* These are readouts of the same full-width tap targets. Only a genuine
@@ -512,30 +614,44 @@ static void render_settings_view(settings_subview_t page, int selected) {
         case SETTINGS_VIEW_THEME_PICKER:
             render_theme_picker();
             break;
-        case SETTINGS_VIEW_THEME_SCHEDULE: {
-            const char *labels[] = { tr(STR_THEME_MANUAL), tr(STR_THEME_AUTO),
-                tr(STR_THEME_DAY), tr(STR_THEME_NIGHT), tr(STR_NIGHT_START), tr(STR_NIGHT_END),
-                tr(STR_ICON_PRIORITY) };
+        case SETTINGS_VIEW_THEME_SCHEDULE: {   /* Display > Themes */
+            const char *labels[SETTINGS_THEME_COUNT] = { tr(STR_COLOUR_THEMES), tr(STR_GRAPHIC_THEMES),
+                tr(STR_THEME_SCHEDULE), tr(STR_ICON_PRIORITY) };
             char values[SETTINGS_THEME_COUNT][32] = {{0}};
-            schedule_label(values[SETTINGS_COLOUR], g_theme_manual);
-            snprintf(values[1], sizeof(values[1]), "%s", tr(g_theme_auto ? STR_THEME_ON : STR_THEME_OFF));
-            schedule_label(values[2], g_theme_day);
-            schedule_label(values[3], g_theme_night);
-            format_hour(g_night_start_hour, values[4], sizeof(values[4]));
-            format_hour(g_night_end_hour, values[5], sizeof(values[5]));
+            /* The row of the current theme's kind shows its name */
+            fb_fit_text_aa(values[g_theme.textured_grid ? SETTINGS_GRAPHIC : SETTINGS_COLOUR], 32, g_theme.label,
+                           g_theme.glass_controls ? g_theme.font_main_base : &g_font_main, 85);
+            snprintf(values[SETTINGS_SCHEDULE], sizeof(values[0]), "%s", tr(g_theme_auto ? STR_THEME_ON : STR_THEME_OFF));
             schedule_label(values[SETTINGS_ICON_PRIORITY],
                            tr(g_prefer_theme_icons ? STR_ICON_THEME : STR_ICON_SYNCED));
             static const setting_icon_t icons[SETTINGS_THEME_COUNT] = {
-                { "settings/theme", "hue/color" }, { "settings/sync", "footer/settings" },
-                { NULL, "hue/brightness" }, { NULL, "clock_small" },
-                { "settings/lights", "juniperHomeAutomation/lamp_on" }, { "settings/sunrise", "clock_small" },
-                { NULL, "footer/menu" }
+                { "settings/theme", "hue/color" }, { "settings/theme", "hue/color" },
+                { "settings/sunrise", "clock_small" }, { NULL, "footer/menu" }
             };
             const setting_control_t controls[SETTINGS_THEME_COUNT] = {
-                [SETTINGS_COLOUR] = SUBPAGE, [SETTINGS_AUTO] = toggle(g_theme_auto),
-                [SETTINGS_DAY] = SUBPAGE, [SETTINGS_NIGHT] = SUBPAGE
+                [SETTINGS_COLOUR] = SUBPAGE, [SETTINGS_GRAPHIC] = SUBPAGE, [SETTINGS_SCHEDULE] = SUBPAGE
             };
             render_settings_items(page, selected, tr(STR_DISPLAY_THEME), SETTINGS_THEME_COUNT, labels, values, NULL,
+                                  g_theme.glass_controls ? icons : NULL, controls);
+            break;
+        }
+        case SETTINGS_VIEW_THEME_TIMES: {     /* Themes > Theme schedule */
+            const char *labels[SETTINGS_TIMES_COUNT] = { tr(STR_THEME_AUTO), tr(STR_THEME_DAY), tr(STR_THEME_NIGHT),
+                tr(STR_NIGHT_START), tr(STR_NIGHT_END) };
+            char values[SETTINGS_TIMES_COUNT][32] = {{0}};
+            snprintf(values[SETTINGS_AUTO], sizeof(values[0]), "%s", tr(g_theme_auto ? STR_THEME_ON : STR_THEME_OFF));
+            schedule_label(values[SETTINGS_DAY], g_theme_day);
+            schedule_label(values[SETTINGS_NIGHT], g_theme_night);
+            format_hour(g_night_start_hour, values[SETTINGS_NIGHT_START], sizeof(values[0]));
+            format_hour(g_night_end_hour, values[SETTINGS_NIGHT_END], sizeof(values[0]));
+            static const setting_icon_t icons[SETTINGS_TIMES_COUNT] = {
+                { "settings/sync", "footer/settings" }, { NULL, "hue/brightness" }, { NULL, "clock_small" },
+                { "settings/lights", "juniperHomeAutomation/lamp_on" }, { "settings/sunrise", "clock_small" }
+            };
+            const setting_control_t controls[SETTINGS_TIMES_COUNT] = {
+                [SETTINGS_AUTO] = toggle(g_theme_auto), [SETTINGS_DAY] = SUBPAGE, [SETTINGS_NIGHT] = SUBPAGE
+            };
+            render_settings_items(page, selected, tr(STR_THEME_SCHEDULE), SETTINGS_TIMES_COUNT, labels, values, NULL,
                                   g_theme.glass_controls ? icons : NULL, controls);
             break;
         }
@@ -719,6 +835,10 @@ settings_subview_t settings_parent(int *row) {
             return SETTINGS_VIEW_POWER;
         case SETTINGS_VIEW_THEME_PICKER:
             *row = settings_theme_picker_row();
+            return s_pick == THEME_PICK_DAY || s_pick == THEME_PICK_NIGHT ? SETTINGS_VIEW_THEME_TIMES
+                                                                          : SETTINGS_VIEW_THEME_SCHEDULE;
+        case SETTINGS_VIEW_THEME_TIMES:
+            *row = SETTINGS_SCHEDULE;
             return SETTINGS_VIEW_THEME_SCHEDULE;
         case SETTINGS_VIEW_THEME_SCHEDULE:
             *row = SETTINGS_DISPLAY_THEME;

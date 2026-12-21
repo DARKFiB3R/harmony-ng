@@ -108,6 +108,7 @@ bool theme_available(const char *name);
 typedef struct {
     char name[32], label[24];
     theme_palette_t pal;
+    bool graphic;   /* grid_style "textured": listed under Graphic themes, not Colour themes */
 } theme_preview_t;
 int theme_list_previews(theme_preview_t **out);
 

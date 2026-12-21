@@ -319,6 +319,8 @@ int theme_list_previews(theme_preview_t **out) {
         theme_label(root, name, item->label, sizeof(item->label));
         item->pal = CLASSIC_PALETTE;
         read_palette(root, &item->pal);
+        const cJSON *grid_style = cJSON_GetObjectItem(root, "grid_style");
+        item->graphic = cJSON_IsString(grid_style) && !strcmp(grid_style->valuestring, "textured");
         cJSON_Delete(root);
     }
     if (dir) closedir(dir);

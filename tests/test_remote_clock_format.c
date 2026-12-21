@@ -130,10 +130,10 @@ int main(void) {
     g_clock_format = CLOCK_FORMAT_12H;
     expect_drawn("12h");
 
-    /* The night hours on the Theme page follow it */
+    /* The night hours on the Theme schedule page follow it */
     g_night_start_hour = 22;
     g_night_end_hour = 7;
-    g_settings_subview = SETTINGS_VIEW_THEME_SCHEDULE;
+    g_settings_subview = SETTINGS_VIEW_THEME_TIMES;
     expect_drawn("10 PM");
     expect_drawn("7 AM");
     g_clock_format = CLOCK_FORMAT_24H;

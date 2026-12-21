@@ -198,12 +198,12 @@ const font_aa_t *ui_device_font(void) {
 /* Preserve words and the chosen size whenever both lines fit. The
  * intermediate face prevents an XL label losing half its height for the
  * sake of a few pixels. Never scale a bitmap glyph during a frame. */
-void ui_label(int x, int y, int w, int h, const char *text, const font_aa_t *font,
-              uint16_t color, bool center) {
-    if (!font || !text || !text[0] || w <= 0 || h <= 0) return;
+/* The face, lines and line texts ui_label() draws text in: the largest face from font down
+ * that fits on one line, or on two at word breaks */
+static const font_aa_t *label_layout(int w, int h, const char *text, const font_aa_t *font,
+                                     char a[128], char b[128], int *lines_out) {
     const font_aa_t *faces[] = { font, &g_font_title, g_theme.font_title_large, &g_font_main,
                                  g_theme.font_main_large, g_theme.font_main_base };
-    char a[128], b[128];
     int lines = 0;
     const font_aa_t *small = font;
     for (size_t i = 0; i < sizeof(faces)/sizeof(faces[0]); i++) {
@@ -212,21 +212,38 @@ void ui_label(int x, int y, int w, int h, const char *text, const font_aa_t *fon
         small = f;
         if (f->height > h) continue;
         if (fb_text_width_aa(text, f) <= w) {
-            fb_fit_text_aa(a, sizeof(a), text, f, w);
+            fb_fit_text_aa(a, 128, text, f, w);
             lines = 1;
         } else if (2 * f->height <= h && strpbrk(text, " /-")) {
-            lines = fb_split_text(a, b, sizeof(a), text, f, w, false);
+            lines = fb_split_text(a, b, 128, text, f, w, false);
         }
         if (lines) { font = f; break; }
     }
     if (!lines) {
         font = small;
-        if (2 * font->height <= h) lines = fb_split_text(a, b, sizeof(a), text, font, w, true);
+        if (2 * font->height <= h) lines = fb_split_text(a, b, 128, text, font, w, true);
         else {
-            fb_fit_text_aa(a, sizeof(a), text, font, w);
+            fb_fit_text_aa(a, 128, text, font, w);
             lines = 1;
         }
     }
+    *lines_out = lines;
+    return font;
+}
+
+const font_aa_t *ui_label_face(int w, int h, const char *text, const font_aa_t *font) {
+    if (!font || !text || !text[0] || w <= 0 || h <= 0) return font;
+    char a[128], b[128];
+    int lines;
+    return label_layout(w, h, text, font, a, b, &lines);
+}
+
+void ui_label(int x, int y, int w, int h, const char *text, const font_aa_t *font,
+              uint16_t color, bool center) {
+    if (!font || !text || !text[0] || w <= 0 || h <= 0) return;
+    char a[128], b[128];
+    int lines;
+    font = label_layout(w, h, text, font, a, b, &lines);
     int ty = y + (h - lines * font->height) / 2;
     for (int i = 0; i < lines; i++) {
         const char *line = i ? b : a;

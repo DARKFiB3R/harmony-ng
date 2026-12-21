@@ -315,6 +315,9 @@ typedef enum {
     STR_SWIPE_ACTIVITY,
     STR_SWIPE_ALL,
     STR_ACTIVE_LABEL,
+    STR_COLOUR_THEMES,
+    STR_GRAPHIC_THEMES,
+    STR_THEME_SCHEDULE,
     STR_COUNT
 } remote_str_id_t;
 

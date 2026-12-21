@@ -530,6 +530,12 @@ static const char * const g_remote_strings[STR_COUNT][REMOTE_LANG_COUNT] = {
     { "All pages", "Alle Seiten", "Toutes", "Alle pagina's", "Todas", "Tutte", "כל הדפים" },
     /* STR_ACTIVE_LABEL: the "Active" word under the running activity */
     { "Active label", "Aktiv-Hinweis", "Mention Actif", "Label Actief", "Etiqueta Activo", "Etichetta Attivo", "תווית פעיל" },
+    /* STR_COLOUR_THEMES */
+    { "Colour themes", "Farbdesigns", "Themes couleur", "Kleurthema's", "Temas de color", "Temi colore", "ערכות צבע" },
+    /* STR_GRAPHIC_THEMES */
+    { "Graphic themes", "Grafikdesigns", "Themes graphiques", "Grafische thema's", "Temas graficos", "Temi grafici", "ערכות גרפיות" },
+    /* STR_THEME_SCHEDULE */
+    { "Theme schedule", "Designplan", "Planning theme", "Themaschema", "Horario de tema", "Pianifica tema", "תזמון ערכה" },
 };
 
 /* Match the effective language: an English fallback must use English geometry too. */

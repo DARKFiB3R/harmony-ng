@@ -75,6 +75,8 @@ const font_aa_t *ui_display_font(void);
 const font_aa_t *ui_device_font(void);
 void ui_label(int x, int y, int w, int h, const char *text, const font_aa_t *font,
               uint16_t color, bool center);
+/* The face ui_label() would draw text in at that size: for labels that share one size */
+const font_aa_t *ui_label_face(int w, int h, const char *text, const font_aa_t *font);
 /* Coordinates of the status title and the moving page marker. */
 typedef struct {
     int right, bottom; /* title fade area, mirrored about the LCD centre */
@@ -314,20 +316,30 @@ int get_settings_sub_count(void);
 /* The item of the current Settings page at (x,y), -1 = none. The drawing and the
  * touch handling share the row geometry, so a tap selects the row it lands on. */
 int settings_item_at(int x, int y);
-void settings_open_theme_picker(int row);
+/* What a theme picker sets: the theme (Colour themes or Graphic themes, each its own kind) or
+ * the Day or Night theme of the schedule (every theme) */
+typedef enum { THEME_PICK_COLOUR, THEME_PICK_GRAPHIC, THEME_PICK_DAY, THEME_PICK_NIGHT } theme_pick_t;
+void settings_open_theme_picker(theme_pick_t pick);
+theme_pick_t settings_theme_pick(void);
+/* The row of the page that opened the picker, on settings_parent()'s page */
 int settings_theme_picker_row(void);
+
 const char *settings_theme_choice(int idx);
-#define SETTINGS_PICKER_PAGE 8
 /* Keep the drawn order, actions and return focus in agreement. */
 enum {
     SETTINGS_DISPLAY_BRIGHTNESS, SETTINGS_DISPLAY_TIMEOUT, SETTINGS_DISPLAY_KEYS,
     SETTINGS_DISPLAY_FONT, SETTINGS_DISPLAY_LAYOUT, SETTINGS_DISPLAY_THEME,
     SETTINGS_DISPLAY_SNAP_ROWS, SETTINGS_DISPLAY_COUNT
 };
+/* Display > Themes */
 enum {
-    SETTINGS_COLOUR, SETTINGS_AUTO, SETTINGS_DAY, SETTINGS_NIGHT,
-    SETTINGS_NIGHT_START, SETTINGS_NIGHT_END, SETTINGS_ICON_PRIORITY,
+    SETTINGS_COLOUR, SETTINGS_GRAPHIC, SETTINGS_SCHEDULE, SETTINGS_ICON_PRIORITY,
     SETTINGS_THEME_COUNT
+};
+/* Themes > Theme schedule */
+enum {
+    SETTINGS_AUTO, SETTINGS_DAY, SETTINGS_NIGHT, SETTINGS_NIGHT_START, SETTINGS_NIGHT_END,
+    SETTINGS_TIMES_COUNT
 };
 enum {
     SETTINGS_POWER_TILT, SETTINGS_POWER_CLEAN_WAKE, SETTINGS_POWER_STANDBY,

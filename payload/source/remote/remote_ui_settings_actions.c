@@ -208,14 +208,14 @@ void execute_settings_action(int idx) {
     if (g_settings_subview == SETTINGS_VIEW_THEME_PICKER) {
         const char *choice = settings_theme_choice(idx);
         if (!choice || !theme_available(choice)) return;
-        int row = settings_theme_picker_row();
-        if (row == SETTINGS_COLOUR) {
+        theme_pick_t pick = settings_theme_pick();
+        if (pick == THEME_PICK_DAY) {
+            snprintf(g_theme_day, sizeof(g_theme_day), "%s", choice);
+        } else if (pick == THEME_PICK_NIGHT) {
+            snprintf(g_theme_night, sizeof(g_theme_night), "%s", choice);
+        } else {
             g_theme_auto = false;
             apply_theme(choice);
-        } else if (row == SETTINGS_DAY) {
-            snprintf(g_theme_day, sizeof(g_theme_day), "%s", choice);
-        } else {
-            snprintf(g_theme_night, sizeof(g_theme_night), "%s", choice);
         }
         settings_go_back();
         theme_schedule_tick(time(NULL));
@@ -224,12 +224,39 @@ void execute_settings_action(int idx) {
         return;
     }
 
-    if (g_settings_subview == SETTINGS_VIEW_THEME_SCHEDULE) {
+    if (g_settings_subview == SETTINGS_VIEW_THEME_SCHEDULE) {   /* Display > Themes */
         switch (idx) {
             case SETTINGS_COLOUR:
+                settings_open_theme_picker(THEME_PICK_COLOUR);
+                return;
+            case SETTINGS_GRAPHIC:
+                settings_open_theme_picker(THEME_PICK_GRAPHIC);
+                return;
+            case SETTINGS_SCHEDULE:
+                g_settings_subview = SETTINGS_VIEW_THEME_TIMES;
+                g_selected_sub_item = 0;
+                return;
+            case SETTINGS_ICON_PRIORITY:
+                pthread_mutex_lock(&g_render_mutex);
+                g_prefer_theme_icons = !g_prefer_theme_icons;
+                if (g_has_hub_config) build_activity_list();
+                else load_activities();
+                pthread_mutex_unlock(&g_render_mutex);
+                break;
+            default: return;
+        }
+        save_settings_conf();
+        g_screen_dirty = true;
+        return;
+    }
+
+    if (g_settings_subview == SETTINGS_VIEW_THEME_TIMES) {      /* Themes > Theme schedule */
+        switch (idx) {
             case SETTINGS_DAY:
+                settings_open_theme_picker(THEME_PICK_DAY);
+                return;
             case SETTINGS_NIGHT:
-                settings_open_theme_picker(idx);
+                settings_open_theme_picker(THEME_PICK_NIGHT);
                 return;
             case SETTINGS_AUTO:
                 g_theme_auto = !g_theme_auto;
@@ -242,13 +269,6 @@ void execute_settings_action(int idx) {
             case SETTINGS_NIGHT_END:
                 g_night_end_hour = (g_night_end_hour + 1) % 24;
                 fb_set_blank(!g_screen_on);
-                break;
-            case SETTINGS_ICON_PRIORITY:
-                pthread_mutex_lock(&g_render_mutex);
-                g_prefer_theme_icons = !g_prefer_theme_icons;
-                if (g_has_hub_config) build_activity_list();
-                else load_activities();
-                pthread_mutex_unlock(&g_render_mutex);
                 break;
             default: return;
         }

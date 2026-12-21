@@ -117,7 +117,8 @@ typedef enum {
     SETTINGS_VIEW_REBOOT,
     SETTINGS_VIEW_SUSPEND,
     SETTINGS_VIEW_THEME_SCHEDULE,
-    SETTINGS_VIEW_THEME_PICKER
+    SETTINGS_VIEW_THEME_PICKER,
+    SETTINGS_VIEW_THEME_TIMES    /* Themes > Theme schedule: Auto switch, Day, Night and the night hours */
 } settings_subview_t;
 
 

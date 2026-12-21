@@ -895,6 +895,8 @@ int main(void) {
         /* The theme schedule is the one editor for the shared night hours. */
         execute_settings_action(SETTINGS_DISPLAY_THEME);
         assert(g_settings_subview == SETTINGS_VIEW_THEME_SCHEDULE);
+        execute_settings_action(SETTINGS_SCHEDULE);              /* Themes > Theme schedule */
+        assert(g_settings_subview == SETTINGS_VIEW_THEME_TIMES);
         g_night_start_hour = 23; g_night_end_hour = 8;
         execute_settings_action(SETTINGS_NIGHT_START);
         assert(g_night_start_hour == 0 && g_night_end_hour == 8);
@@ -904,6 +906,7 @@ int main(void) {
         execute_settings_action(SETTINGS_NIGHT_END);
         assert(g_night_end_hour == 0);
         g_night_start_hour = 21; g_night_end_hour = 8;
+        assert(ui_go_back() && g_settings_subview == SETTINGS_VIEW_THEME_SCHEDULE && g_selected_sub_item == SETTINGS_SCHEDULE);
         assert(ui_go_back() && g_settings_subview == SETTINGS_VIEW_DISPLAY && g_selected_sub_item == SETTINGS_DISPLAY_THEME);
         assert(ui_go_back() && g_settings_subview == SETTINGS_VIEW_CATEGORIES && g_selected_category == 1);
         assert(ui_go_back() && g_current_view == VIEW_DEVICE_BROWSER && g_browse_dev == -1);

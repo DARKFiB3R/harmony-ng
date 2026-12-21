@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <unistd.h>
 static time_t at(int hour, int minute) {
     struct tm t = {
         .tm_year = 126, .tm_mon = 11, .tm_mday = 13, .tm_hour = hour, .tm_min = minute, .tm_isdst = -1};
@@ -87,7 +88,7 @@ int main(void) {
     assert(strstr(settings(), "theme=classic\n"));
     theme_schedule_tick(at(12, 0));
     assert(!strcmp(g_theme.name, "light"));
-    g_settings_subview = SETTINGS_VIEW_THEME_SCHEDULE;
+    g_settings_subview = SETTINGS_VIEW_THEME_TIMES;            /* Themes > Theme schedule */
     g_current_view = VIEW_SETTINGS;
     execute_settings_action(SETTINGS_AUTO);
     assert(!g_theme_auto && !strcmp(g_theme.name, "classic"));
@@ -96,6 +97,7 @@ int main(void) {
     execute_settings_action(SETTINGS_AUTO);
     assert(g_theme_auto);
     g_home_layout = HOME_LAYOUT_GRID;
+    g_settings_subview = SETTINGS_VIEW_THEME_SCHEDULE;         /* Display > Themes */
     execute_settings_action(SETTINGS_ICON_PRIORITY);
     assert(g_prefer_theme_icons && g_theme_auto && g_home_layout == HOME_LAYOUT_GRID);
     assert(strstr(settings(), "prefer_theme_icons=1\n"));
@@ -107,10 +109,21 @@ int main(void) {
     execute_settings_action(SETTINGS_ICON_PRIORITY);
     assert(!g_prefer_theme_icons && strstr(settings(), "prefer_theme_icons=0\n"));
 
+    /* Graphic themes (grid_style "textured") have their own list, and only there */
+    assert(mkdir("/data/themes/tiles", 0755) == 0 || errno == EEXIST);
+    FILE *gf = fopen("/data/themes/tiles/theme.json", "w");
+    assert(gf);
+    fputs("{\"name\":\"Tiles\",\"grid_style\":\"textured\"}", gf);
+    fclose(gf);
+    execute_settings_action(SETTINGS_GRAPHIC);
+    assert(g_settings_subview == SETTINGS_VIEW_THEME_PICKER && settings_theme_pick() == THEME_PICK_GRAPHIC);
+    assert(get_settings_sub_count() == 1 && !strcmp(settings_theme_choice(0), "tiles"));
+    assert(ui_go_back() && g_settings_subview == SETTINGS_VIEW_THEME_SCHEDULE && g_selected_sub_item == SETTINGS_GRAPHIC);
+    assert(unlink("/data/themes/tiles/theme.json") == 0 && rmdir("/data/themes/tiles") == 0);
     strcpy(saved, settings());
     execute_settings_action(SETTINGS_COLOUR);
     assert(g_settings_subview == SETTINGS_VIEW_THEME_PICKER && g_theme_auto);
-    assert(get_settings_sub_count() == 3 && g_selected_sub_item == 2);
+    assert(get_settings_sub_count() == 3 && g_selected_sub_item == 2); /* colour themes only */
     assert(!strcmp(settings_theme_choice(0), "dark"));
     assert(!strcmp(settings_theme_choice(1), "light"));
     assert(!strcmp(settings_theme_choice(2), "classic"));
@@ -121,6 +134,8 @@ int main(void) {
     assert(!strcmp(saved, settings()) && !strcmp(g_theme_manual, "classic"));
 
     /* Scheduled choices only edit their own slot. Browsing never takes control. */
+    execute_settings_action(SETTINGS_SCHEDULE);
+    assert(g_settings_subview == SETTINGS_VIEW_THEME_TIMES && g_selected_sub_item == SETTINGS_AUTO);
     execute_settings_action(SETTINGS_DAY);
     assert(g_selected_sub_item == 1);
     execute_settings_action(2);
@@ -133,6 +148,8 @@ int main(void) {
     assert(g_theme_auto && !strcmp(g_theme_day, "light") && !strcmp(g_theme_night, "light"));
     execute_settings_action(SETTINGS_NIGHT);
     execute_settings_action(0);
+    assert(g_settings_subview == SETTINGS_VIEW_THEME_TIMES && g_selected_sub_item == SETTINGS_NIGHT);
+    assert(ui_go_back() && g_settings_subview == SETTINGS_VIEW_THEME_SCHEDULE && g_selected_sub_item == SETTINGS_SCHEDULE);
     execute_settings_action(SETTINGS_COLOUR);
     execute_settings_action(0);
     assert(!g_theme_auto && !strcmp(g_theme_manual, "dark"));

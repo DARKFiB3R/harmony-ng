@@ -282,6 +282,8 @@ static bool page_geometry(ui_view_t page, list_geom_t *g) {
         int total_h = cnt ? cnt * pitch - LIST_ROW_GAP : 0;
         int vh = g_theme.footer_navigation ? ui_content_bottom() - browser_list_y() : FB_HEIGHT - browser_list_y() - 6;
         *g = (list_geom_t){ 10 + g_browse_dev, browser_list_y(), rows, cnt, selected, vh, pitch, total_h };
+    } else if (page == VIEW_SETTINGS && page == g_current_view && settings_picker_geometry(g)) {
+        return true;
     } else if (page == VIEW_FAVORITES) {
         int total_h = 0;
         favorites_item_y(g_fav_sel, NULL, NULL, &total_h);
@@ -311,6 +313,12 @@ static int clamp_scroll(const list_geom_t *g, int px) {
 /* A list shown for the first time opens on the page holding its selection. */
 static int initial_offset(const list_geom_t *g) {
     int top = 0;
+    if (g->key >= 300) {
+        /* A theme picker opens at its top, or with the current theme's card at the top */
+        int bot = 0;
+        settings_picker_item_y(g->sel, &top, &bot);
+        return clamp_scroll(g, bot <= g->view_h ? 0 : top);
+    }
     if (g->key == 1) screen_btns_item_y(g->sel, &top, NULL, NULL);
     else if (g->key == 100) favorites_item_y(g->sel, &top, NULL, NULL);
     else top = g->sel * g->row_pitch;
@@ -471,6 +479,7 @@ void list_scroll_reveal(uint64_t ms) {
     int top = 0, bot = 0;
     if (g.key == 1) screen_btns_item_y(g.sel, &top, &bot, NULL);
     else if (g.key == 100) favorites_item_y(g.sel, &top, &bot, NULL);
+    else if (g.key >= 300) settings_picker_item_y(g.sel, &top, &bot);
     else { top = g.sel * g.row_pitch; bot = top + g.row_pitch - (g.key == 202 ? ACT_CARD_GAP : LIST_ROW_GAP); }
     int target = l.scroll;
     if (top < l.scroll) target = top;
@@ -528,6 +537,10 @@ bool list_scroll_active(void) {
 
 bool list_scroll_settling(void) {
     return l.settling;
+}
+
+void list_scroll_reopen(void) {
+    l.key = -1;
 }
 
 void list_scroll_cancel(void) {

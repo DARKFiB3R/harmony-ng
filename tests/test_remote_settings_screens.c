@@ -78,7 +78,8 @@ void __wrap_execute_settings_action(int idx) {
 static const char *page_name(int v) {
     if (v == -1) return "OTA";
     static const char *names[] = { "categories", "config", "display", "touch", "power", "system", "update",
-                                   "factory reset", "reboot", "suspend", "schedule", "theme picker" };
+                                   "factory reset", "reboot", "suspend", "themes", "theme picker",
+                                   "theme schedule" };
     return v >= 0 && v < (int)(sizeof(names) / sizeof(names[0])) ? names[v] : "?";
 }
 
@@ -164,7 +165,8 @@ static void check_settings_layout(void) {
         for (int size = RF_FONT_NORMAL; size <= RF_FONT_XLARGE; size++) {
             g_font_size = size;
             theme_apply_font_size(size);
-            for (int page = SETTINGS_VIEW_CATEGORIES; page <= SETTINGS_VIEW_THEME_SCHEDULE; page++) {
+            for (int page = SETTINGS_VIEW_CATEGORIES; page <= SETTINGS_VIEW_THEME_TIMES; page++) {
+                if (page == SETTINGS_VIEW_THEME_PICKER) continue;
                 draw_page(page);
                 check_text(page, g_language);
             }
@@ -198,7 +200,8 @@ static void check_settings_layout(void) {
 
     /* 2. Taps */
     int tap_fail = 0;
-    for (int page = SETTINGS_VIEW_CATEGORIES; page <= SETTINGS_VIEW_THEME_SCHEDULE; page++) {
+    for (int page = SETTINGS_VIEW_CATEGORIES; page <= SETTINGS_VIEW_THEME_TIMES; page++) {
+        if (page == SETTINGS_VIEW_THEME_PICKER) continue;
         draw_page(page);
         int n = page == SETTINGS_VIEW_CATEGORIES ? 6 : get_settings_sub_count();
         if (s_cards != n || n > 7) {
@@ -250,8 +253,9 @@ static void check_return(settings_subview_t parent, int item, settings_subview_t
         __real_execute_settings_action(item);
         int expected = 0;
         if (child == SETTINGS_VIEW_THEME_PICKER) {
-            const char *selected = item == SETTINGS_DAY ? g_theme_day :
-                                   item == SETTINGS_NIGHT ? g_theme_night : g_theme_manual;
+            theme_pick_t pick = settings_theme_pick();
+            const char *selected = pick == THEME_PICK_DAY ? g_theme_day :
+                                   pick == THEME_PICK_NIGHT ? g_theme_night : g_theme_manual;
             for (int j = 0; j < get_settings_sub_count(); j++)
                 if (settings_theme_choice(j) && !strcmp(settings_theme_choice(j), selected)) expected = j;
         }
@@ -273,7 +277,8 @@ static void check_return(settings_subview_t parent, int item, settings_subview_t
             if (g_factory_reset_stage != 1 || g_selected_sub_item != 0) s_fail = 1;
         }
         if (keys[i]) handle_navigation_key(keys[i], 1);
-        else if (child == SETTINGS_VIEW_THEME_SCHEDULE || child == SETTINGS_VIEW_THEME_PICKER) ui_go_back();
+        else if (child == SETTINGS_VIEW_THEME_SCHEDULE || child == SETTINGS_VIEW_THEME_TIMES ||
+                 child == SETTINGS_VIEW_THEME_PICKER) ui_go_back();
         else __real_execute_settings_action(0);
         if (g_current_view != VIEW_SETTINGS || g_settings_subview != parent ||
             g_selected_sub_item != item || g_factory_reset_stage || g_suspend_countdown_start_ms) {
@@ -311,8 +316,9 @@ int main(void) {
         check_return(SETTINGS_VIEW_DISPLAY, SETTINGS_DISPLAY_THEME, SETTINGS_VIEW_THEME_SCHEDULE);
         /* Back restores the source row for each entry into the picker. */
         check_return(SETTINGS_VIEW_THEME_SCHEDULE, SETTINGS_COLOUR, SETTINGS_VIEW_THEME_PICKER);
-        check_return(SETTINGS_VIEW_THEME_SCHEDULE, SETTINGS_DAY, SETTINGS_VIEW_THEME_PICKER);
-        check_return(SETTINGS_VIEW_THEME_SCHEDULE, SETTINGS_NIGHT, SETTINGS_VIEW_THEME_PICKER);
+        check_return(SETTINGS_VIEW_THEME_SCHEDULE, SETTINGS_SCHEDULE, SETTINGS_VIEW_THEME_TIMES);
+        check_return(SETTINGS_VIEW_THEME_TIMES, SETTINGS_DAY, SETTINGS_VIEW_THEME_PICKER);
+        check_return(SETTINGS_VIEW_THEME_TIMES, SETTINGS_NIGHT, SETTINGS_VIEW_THEME_PICKER);
         check_return(SETTINGS_VIEW_SYSTEM, SETTINGS_SYSTEM_REBOOT, SETTINGS_VIEW_REBOOT);
         check_return(SETTINGS_VIEW_SYSTEM, SETTINGS_SYSTEM_RESET, SETTINGS_VIEW_FACTORY_RESET);
     }

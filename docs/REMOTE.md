@@ -424,6 +424,7 @@ Tap the page heading, swipe left to right or press Back to return to the categor
 - **`Activity Order`**: `[ YOURS ]` (the Hub's order) or `[ MOST USED ]`.
 - **`Number Pad`**: `[ ON ]` (default) or `[ OFF ]`: the number pad of every activity (an activity can also turn its own off in the web UI, `numpadDisabled`). Kept by the Hub as `numpadEnabled` of the remote settings.
 - **`Row Height`**: `[ NORMAL ]`, `[ LARGE ]` (8 px more) or `[ X-LARGE ]` (16 px more), for the rows of the command and device lists and the screen buttons of an activity, on top of the height Text size gives them. Fewer rows then fit on a page. A local key of the remote (`row_size` in `/data/remote_settings.conf`): the Hub does not keep or push it.
+- **`Active label`**: `[ ON ]` (default) or `[ OFF ]`: the word **Active** under the running activity in the list, the grid and its card. Off, the name and icon get its room, and the running row or tile stays lit green. A local key of the remote (`active_label` in `/data/remote_settings.conf`).
 
 ### 2. Display
 - **`Display Brightness`**: `[ LVL 1 ]` to `[ LVL 5 ]`. Adjusts LCD backlight PWM duty cycle.
@@ -440,19 +441,27 @@ Tap the page heading, swipe left to right or press Back to return to the categor
   - `ON`: the blank switches off the backlight only. The wake is clean, but the display controller keeps running while the screen is off, until a deep standby suspends the remote. With Deep Standby `[ AT ONCE ]` on battery that is about 2 s; on the cradle or USB the remote does not run on its battery. On the Linux 6.18 system the panel loses its set-up in a deep standby and the kernel sets it up again at the resume; the panel driver (`harmony_ili9340`) turns its display on only after the panel has come out of sleep, so the wake after a deep standby is clean too (about 150 ms more for each resume).
 - **`Row Height`**: `[ NORMAL ]`, `[ LARGE ]` (8 px more) or `[ X-LARGE ]` (16 px more), for the rows of the command and device lists and the screen buttons of an activity, on top of the height Font Size gives them. Fewer rows then fit on a page. A local key of the remote (`row_size` in `/data/remote_settings.conf`): the Hub does not keep or push it.
 - **`Snap to rows`**: `[ OFF ]` (default) or `[ ON ]`. With [Original](ORIGINAL_INTERFACE.md)'s footer and the Grid layout, a scroll comes to rest with three whole rows of tiles showing. Off, the grid scrolls freely like Original's list. Saved on the remote only.
-- **`Theme`**: opens the manual/day/night theme settings described below.
+- **`Themes`**: opens the colour, graphic and day/night theme settings described below.
 
 #### Day and night themes
 
-Display > Theme opens a subpage with Colour, Auto switch, Day theme, Night theme,
-Night starts, Night ends and Icon priority. Tap **Colour** to see the installed palettes. The
-check mark shows the saved choice. Tap a palette to use it now and turn off Auto
-switch, or go Back to leave everything unchanged. If more than eight themes are
-installed, swipe up or down to see another page.
+Display > Themes opens a page with Colour themes, Graphic themes, Theme schedule and Icon
+priority. The row of the current theme's kind shows its name.
 
-Auto switch is off by default. Pick **Day theme** and **Night theme** separately,
-then enable **Auto switch**. Each tap on a time advances it by one hour. Turning
-Auto switch off restores the last Colour choice. Back returns to Display.
+- **Colour themes**: the palette themes as swatches, two to a row. Each swatch samples the
+  theme's status bar, accent, text and background; every name is drawn at the same size.
+- **Graphic themes**: the themes that paint their tiles with art (`grid_style` `textured`),
+  one row each, previewed by the theme's own tile and Watch TV icon.
+
+The check mark shows the saved choice. Tap a theme to use it now and turn off Auto switch, or
+go Back to leave everything unchanged. Both lists scroll when more themes are installed than
+fit.
+
+**Theme schedule** has Auto switch (off by default), Day theme, Night theme, Night starts and
+Night ends. Pick **Day theme** and **Night theme** separately (each lists every theme, colour
+or graphic), then enable **Auto switch**. Each tap on a time advances it by one hour. Turning
+Auto switch off restores the last manual choice. Back returns to the row that opened each page:
+Theme schedule to Themes, Themes to Display.
 
 Colourful remains the default. Aurora (green and indigo), Dusk (plum and peach)
 and Tide (blue and teal) use its exact type sizes, icons and controls. See the
@@ -486,6 +495,7 @@ settings does not restore the schedule. The schedule itself uses no extra RF fie
 - **`Physical Button Nav`**: `[ ON ]` or `[ OFF ]`: drive the screen with the physical keys (see "Physical Button Navigation"). Turning it on shows a 3 s notice with the keys that move and select (`+/-: move, top bulb: select`).
 - **`Vibration`**: `[ OFF ]` (default), `[ 20 ms ]`, `[ 40 ms ]` or `[ 80 ms ]`; each tap on the row steps to the next length and gives one pulse of it. A pulse of the vibration motor when an on-screen button sends a command (an activity, a command of a device or of the running activity) and on the two capacitive keys below the display; menus, swipes and the hard keys give none. The remote has a TI DRV2605 driving an LRA motor: `remote_ui` writes the driver's timed command to `/dev/drv2605` (`03`, then the length in ms, little endian), which returns at once.
 - **`Home key`**: `[ DEVICES ]` or `[ ACTIVITIES ]`: choose where `KEY_HOME` (102) and the right half of the capacitive strip take you. With Activities selected, both capacitive keys open the activity list. In the carousel, the running activity is selected. Home still opens Devices if no activities are configured. To reach all devices with touch enabled and Physical Button Nav off, open the top level of Settings and press `Prev Tab`. The remote remembers the choice separately for each interface. Harmony-NG defaults to Devices (`home_key_activities`). Original defaults to Activities (`original_home_activities`), with Devices available from the left footer button. Both preferences are local and reset to their defaults after a factory reset. Home commands inside activities are unchanged.
+- **`Swipe pages`**: `[ ACTIVITY ]` (default in this build) or `[ ALL PAGES ]`. Activity: swipes, Back and the status bar's dots step through home and the running activity's pages only (home and the Device Browser while nothing runs); Settings opens from the status bar. All pages: the Device Browser and Settings follow them, as upstream. A local key of the remote (`swipe_all_pages`).
 
 ### 4. Power
 - **`Tilt / Pickup Wake`**: `[ ON ]` or `[ OFF ]`. LIS3DH lift-to-wake while the screen is off. The

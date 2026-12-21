@@ -56,6 +56,12 @@ bool list_geometry(list_geom_t *g);
 int list_render_offset(ui_view_t page, list_geom_t *g);
 int list_device_offset(list_geom_t *g, int parent_scroll);
 void render_scroll_thumb(const list_geom_t *g, int scroll);
+/* The theme pickers (remote_ui_settings.c): their list while one is shown, and the selected
+   card's top and bottom in list coordinates. Keys 300 and up. */
+bool settings_picker_geometry(list_geom_t *g);
+void settings_picker_item_y(int sel, int *top, int *bot);
+/* The next list shown starts from its selection, even with the same key as the last one */
+void list_scroll_reopen(void);
 void list_scroll_touch_down(int x, int y, uint64_t ms);
 bool list_scroll_touch_move(int x, int y, uint64_t ms);
 /* Returns whether the touch was a drag, or stopped a fling: a tap handler should ignore it */
