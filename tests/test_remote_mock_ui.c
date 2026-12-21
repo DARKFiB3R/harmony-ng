@@ -1945,13 +1945,16 @@ int main(void) {
     assert(!g_unpair_confirm_active && g_selected_pair_opt == 0 && g_pairing_state == 2);
     puts("[+] Unpair defaults to Cancel on touch and hardware OK");
 
-    /* Active label: row 6 of CONFIG, on by default, saved and loaded; off, the running activity
+    /* Active label: row 6 of CONFIG, off by default, saved and loaded; off, the running activity
        has no "Active" text in the list or grid, and its name gets the room */
     {
         g_settings_subview = SETTINGS_VIEW_ACTIVITIES;
-        g_show_active_label = false;
-        save_settings_conf();
-        g_show_active_label = false;
+        FILE *conf = fopen("/data/remote_settings.conf", "w");   /* a file without the key */
+        assert(conf);
+        fclose(conf);
+        g_show_active_label = true;
+        load_settings_conf();
+        assert(!g_show_active_label);
         assert(get_settings_sub_count() == 7);
         execute_settings_action(6);
         assert(g_show_active_label);

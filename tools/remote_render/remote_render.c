@@ -49,7 +49,7 @@ static void usage(void) {
         "  --usb             show USB power\n"
         "  --charging        show the battery charging\n"
         "  --physical-nav    Physical Button Nav on: the --select item shows key focus\n"
-        "  --hide-active     Config > Active label off: no \"Active\" under the running activity\n"
+        "  --show-active     Config > Active label on: \"Active\" under the running activity\n"
         "  --no-hub          show the RF link as lost\n"
         "  --link-loss PCT   share of link reports and Hub replies lost (default 0: four bars)\n"
         "  --hub-silent      show the link up but the Hub not answering\n"
@@ -277,7 +277,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(a, "--usb")) { o.usb = true; }
         else if (!strcmp(a, "--charging")) { o.charging = true; }
         else if (!strcmp(a, "--physical-nav")) { o.physical_nav = true; }
-        else if (!strcmp(a, "--hide-active")) { o.hide_active = true; }
+        else if (!strcmp(a, "--show-active")) { o.show_active = true; }
         else if (!strcmp(a, "--no-hub")) { o.no_hub = true; }
         else if (!strcmp(a, "--link-loss")) { TAKE(); o.link_loss = atoi(v); }
         else if (!strcmp(a, "--hub-silent")) { o.hub_silent = true; }

@@ -1102,7 +1102,7 @@ void load_settings_conf(void) {
     g_original_home_activities = true;
     g_home_key_activities = false;
     g_swipe_all_pages = false;
-    g_show_active_label = true;
+    g_show_active_label = false;
     g_theme_auto = false;
     g_prefer_theme_icons = false;
     g_snap_rows = false;
@@ -1144,7 +1144,7 @@ void load_settings_conf(void) {
             else if (strcmp(key, "brightness") == 0) g_brightness_val = (val >= 1 && val <= 5) ? val : 2;
             else if (strcmp(key, "screen") == 0) g_screen_on = (val != 0);
             else if (strcmp(key, "confirm_act") == 0 || strcmp(key, "confirm") == 0) g_confirm_activity = (val != 0);
-            else if (strcmp(key, "active_label") == 0) g_show_active_label = (val != 0);
+            else if (strcmp(key, "active_label") == 0) g_show_active_label = (val == 1);
             else if (strcmp(key, "no_screen") == 0) g_no_screen_mode = (val != 0);
             else if (strcmp(key, "log_level") == 0) g_log_level = (val >= LOG_LEVEL_ERR && val <= LOG_LEVEL_DEBUG) ? val : LOG_LEVEL_INFO;
             else if (strcmp(key, "key_hint") == 0) g_key_hint_pending = (val != 0);

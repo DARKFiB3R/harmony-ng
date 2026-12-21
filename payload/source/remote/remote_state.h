@@ -352,8 +352,8 @@ extern int g_night_end_hour;
 extern int g_timeout_seconds;
 extern int g_brightness_val;
 extern bool g_confirm_activity;
-/* Config > "Active" label: the word under the running activity in the list, the grid and its card.
- * Off, the name and icon get its room; the running activity keeps its highlight. */
+/* Config > "Active" label (off by default): the word under the running activity in the list, the
+ * grid and its card. Off, the name and icon get its room; the running activity stays lit. */
 extern bool g_show_active_label;
 static inline const char *active_label(const char *text) { return g_show_active_label ? text : NULL; }
 extern int g_home_layout;            /* HOME_LAYOUT_*: the theme's, or the user's choice */

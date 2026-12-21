@@ -181,7 +181,7 @@ void render_load(const render_options_t *o) {
     g_battery_info.percent = (uint8_t)o->battery;
     g_battery_info.charging = o->charging ? 1 : 0;
     g_physical_nav_enabled = o->physical_nav;
-    g_show_active_label = !o->hide_active;
+    g_show_active_label = o->show_active;
     snprintf(g_battery_info.powersource, sizeof(g_battery_info.powersource), "%s", o->usb ? "usb" : "battery");
     g_active_activity_id[0] = '\0';
     g_active_activity_name[0] = '\0';

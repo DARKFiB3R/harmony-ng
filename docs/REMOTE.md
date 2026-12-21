@@ -424,7 +424,7 @@ Tap the page heading, swipe left to right or press Back to return to the categor
 - **`Activity Order`**: `[ YOURS ]` (the Hub's order) or `[ MOST USED ]`.
 - **`Number Pad`**: `[ ON ]` (default) or `[ OFF ]`: the number pad of every activity (an activity can also turn its own off in the web UI, `numpadDisabled`). Kept by the Hub as `numpadEnabled` of the remote settings.
 - **`Row Height`**: `[ NORMAL ]`, `[ LARGE ]` (8 px more) or `[ X-LARGE ]` (16 px more), for the rows of the command and device lists and the screen buttons of an activity, on top of the height Text size gives them. Fewer rows then fit on a page. A local key of the remote (`row_size` in `/data/remote_settings.conf`): the Hub does not keep or push it.
-- **`Active label`**: `[ ON ]` (default) or `[ OFF ]`: the word **Active** under the running activity in the list, the grid and its card. Off, the name and icon get its room, and the running row or tile stays lit green. A local key of the remote (`active_label` in `/data/remote_settings.conf`).
+- **`Active label`**: `[ OFF ]` (default in this build) or `[ ON ]`: the word **Active** under the running activity in the list, the grid and its card. Off, the name and icon get its room, and the running row or tile stays lit green. A local key of the remote (`active_label` in `/data/remote_settings.conf`).
 
 ### 2. Display
 - **`Display Brightness`**: `[ LVL 1 ]` to `[ LVL 5 ]`. Adjusts LCD backlight PWM duty cycle.
