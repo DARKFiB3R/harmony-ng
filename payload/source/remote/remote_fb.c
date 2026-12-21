@@ -888,6 +888,125 @@ bool blit_png_file_tinted(int x, int y, int tw, int th, const char *path, uint16
     return true;
 }
 
+/* Box blur of a tw x th byte map, radius r, in both directions */
+static void blur_bytes(unsigned char *m, int tw, int th, int r) {
+    unsigned char *tmp = malloc((size_t)tw * th);
+    if (!tmp) return;
+    for (int y = 0; y < th; y++)
+        for (int x = 0; x < tw; x++) {
+            int sum = 0, n = 0;
+            for (int k = -r; k <= r; k++) { int xx = x + k; if (xx >= 0 && xx < tw) { sum += m[y * tw + xx]; n++; } }
+            tmp[y * tw + x] = (unsigned char)(sum / n);
+        }
+    for (int y = 0; y < th; y++)
+        for (int x = 0; x < tw; x++) {
+            int sum = 0, n = 0;
+            for (int k = -r; k <= r; k++) { int yy = y + k; if (yy >= 0 && yy < th) { sum += tmp[yy * tw + x]; n++; } }
+            m[y * tw + x] = (unsigned char)(sum / n);
+        }
+    free(tmp);
+}
+
+/* The art's bright, opaque lines (its neon frame) at tw x th, as a 0/255 byte map, cached under
+   path@WxH#kind. kind 'g' spreads them into a soft glow, kind 'l' keeps them sharp, 1 px wider.
+   NULL when the image is missing or has no such lines. */
+static const unsigned char *png_line_mask(const char *path, int tw, int th, char kind) {
+    if (!path || !path[0] || tw <= 0 || th <= 0) return NULL;
+    char themed[160], key[192], fs_path[256];
+    path = theme_stock_path(path, themed, sizeof(themed));
+    snprintf(key, sizeof(key), "%s@%dx%d#%s", path, tw, th, kind == 'g' ? "glow" : "lines");
+    cached_png_t *cached = png_cache_find(key);
+    if (cached) return cached->rgba;
+    int w = 0, h = 0, comp = 0;
+    cached_png_t *original = png_cache_find(path);
+    unsigned char *raw = original ? original->rgba : stbi_load(remote_fs_path(path, fs_path, sizeof(fs_path)), &w, &h, &comp, 4);
+    if (!raw) return NULL;
+    if (original) { w = original->w; h = original->h; }
+    else g_png_decodes++;
+    unsigned char *scaled = scale_rgba(raw, w, w, h, tw, th, false);
+    g_png_scales++;
+    if (!original && !png_cache_add(path, w, h, raw)) stbi_image_free(raw);
+    if (!scaled) return NULL;
+    unsigned char *mask = malloc((size_t)tw * th);
+    if (!mask) { free(scaled); return NULL; }
+    int lit = 0;
+    for (int n = 0; n < tw * th; n++) {
+        const unsigned char *p = scaled + n * 4;
+        int lum = (p[0] * 77 + p[1] * 150 + p[2] * 29) >> 8;
+        mask[n] = (p[3] > 60 && lum > 110) ? 255 : 0;
+        lit += mask[n] != 0;
+    }
+    free(scaled);
+    if (!lit) {
+        /* Art without bright lines has nothing to glow: remembered as no mask */
+        free(mask);
+        png_cache_add(key, 0, 0, NULL);
+        return NULL;
+    }
+    if (kind == 'g') {
+        /* Two box blurs approximate a Gaussian of about 3 px, then a gain lets the lines
+           themselves saturate */
+        blur_bytes(mask, tw, th, 3);
+        blur_bytes(mask, tw, th, 3);
+        for (int n = 0; n < tw * th; n++) { int v = mask[n] * 29 / 16; mask[n] = (unsigned char)(v > 255 ? 255 : v); }
+    } else {
+        /* A 3 x 3 dilation also takes the lines' resampled, darker edges */
+        blur_bytes(mask, tw, th, 1);
+        for (int n = 0; n < tw * th; n++) mask[n] = mask[n] ? 255 : 0;
+    }
+    if (!png_cache_add(key, tw, th, mask)) { free(mask); return NULL; }
+    return mask;
+}
+
+const unsigned char *fb_png_glow_mask(const char *path, int tw, int th) {
+    return png_line_mask(path, tw, th, 'g');
+}
+
+const unsigned char *fb_png_line_mask(const char *path, int tw, int th) {
+    return png_line_mask(path, tw, th, 'l');
+}
+
+void fb_tint_mask(int x, int y, int w, int h, const unsigned char *mask, uint16_t colour) {
+    if (!mask) return;
+    int cr = ((colour >> 11) & 31) * 255 / 31, cg = ((colour >> 5) & 63) * 255 / 63, cb = (colour & 31) * 255 / 31;
+    for (int j = 0; j < h; j++) {
+        int py = y + j;
+        if (py < g_clip_y0 || py >= g_clip_y1) continue;
+        for (int i = 0; i < w; i++) {
+            int px = x + i;
+            if (px < 0 || px >= FB_WIDTH || !mask[j * w + i]) continue;
+            uint16_t d = g_backbuffer[py * FB_WIDTH + px];
+            int lum = (((d >> 11) & 31) * 255 / 31 * 77 + ((d >> 5) & 63) * 255 / 63 * 150 + (d & 31) * 255 / 31 * 29) >> 8;
+            /* The line's own brightness in the new colour; full colour at about 80 % brightness */
+            int r = lum * cr / 200, g = lum * cg / 200, b = lum * cb / 200;
+            if (r > 255) r = 255;
+            if (g > 255) g = 255;
+            if (b > 255) b = 255;
+            g_backbuffer[py * FB_WIDTH + px] = (uint16_t)(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
+        }
+    }
+}
+
+void fb_screen_blend_mask(int x, int y, int w, int h, const unsigned char *mask, uint16_t colour) {
+    if (!mask) return;
+    int cr = ((colour >> 11) & 31) * 255 / 31, cg = ((colour >> 5) & 63) * 255 / 63, cb = (colour & 31) * 255 / 31;
+    for (int j = 0; j < h; j++) {
+        int py = y + j;
+        if (py < g_clip_y0 || py >= g_clip_y1) continue;
+        for (int i = 0; i < w; i++) {
+            int px = x + i, a = mask[j * w + i];
+            if (px < 0 || px >= FB_WIDTH || a == 0) continue;
+            uint16_t d = g_backbuffer[py * FB_WIDTH + px];
+            int dr = ((d >> 11) & 31) * 255 / 31, dg = ((d >> 5) & 63) * 255 / 63, db = (d & 31) * 255 / 31;
+            /* screen: 1 - (1 - dst)(1 - colour x a) */
+            int r = 255 - (255 - dr) * (255 - cr * a / 255) / 255;
+            int g = 255 - (255 - dg) * (255 - cg * a / 255) / 255;
+            int b = 255 - (255 - db) * (255 - cb * a / 255) / 255;
+            g_backbuffer[py * FB_WIDTH + px] = (uint16_t)(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
+        }
+    }
+}
+
 void load_wallpaper_asset(void) {
     g_has_wallpaper = false;
     s_background_cached = false;

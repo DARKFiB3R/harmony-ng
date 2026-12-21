@@ -379,9 +379,81 @@ static void render_grid_tile_content(int idx, int x, int y, int w, int h, bool c
     }
 }
 
-static void draw_tile_outline(int x, int y, int w, int h, uint16_t colour) {
-    fb_draw_rect(x, y, w, h, colour);
-    fb_draw_rect(x + 1, y + 1, w - 2, h - 2, colour);
+static int corner_inset(int row, int radius) {
+    /* Test at pixel centres, using twice the distance to avoid floating point. */
+    int dy = 2 * (radius - row) - 1;
+    int inset = 0;
+    for (; inset < radius; ++inset) {
+        int dx = 2 * (radius - inset) - 1;
+        if (dx * dx + dy * dy <= 4 * radius * radius) break;
+    }
+    return inset;
+}
+
+/* A stroke-px outline with rounded corners of the given radius, on the tile's own edge */
+static void draw_rounded_outline(int x, int y, int w, int h, int radius, int stroke, uint16_t edge) {
+    fb_fill_rect(x, y + radius, stroke, h - 2 * radius, edge);
+    fb_fill_rect(x + w - stroke, y + radius, stroke, h - 2 * radius, edge);
+    for (int row = 0; row < radius; ++row) {
+        int outer = corner_inset(row, radius);
+        int top = y + row, bottom = y + h - 1 - row;
+        if (row < stroke) {
+            fb_fill_rect(x + outer, top, w - 2 * outer, 1, edge);
+            fb_fill_rect(x + outer, bottom, w - 2 * outer, 1, edge);
+            continue;
+        }
+        int inner = stroke + corner_inset(row - stroke, radius - stroke);
+        fb_fill_rect(x + outer, top, inner - outer, 1, edge);
+        fb_fill_rect(x + outer, bottom, inner - outer, 1, edge);
+        fb_fill_rect(x + w - inner, top, inner - outer, 1, edge);
+        fb_fill_rect(x + w - inner, bottom, inner - outer, 1, edge);
+    }
+}
+
+/* A 2 px line with a darker 4 px ring under it, hugging the tile's rounded frame */
+static void draw_tile_ring(int x, int y, int w, int h, uint16_t halo, uint16_t line) {
+    draw_rounded_outline(x, y, w, h, 9, 4, halo);
+    draw_rounded_outline(x + 1, y + 1, w - 2, h - 2, 8, 2, line);
+}
+
+#define RGB_RUNNING_GREEN 0x370A    /* #30E050 */
+#define RGB_FOCUS_GREEN_HALO 0x1B65 /* #186E28: the darker ring outside the focus line */
+#define RGB_AMBER_HALO 0x9AA3
+
+/* Key focus on a textured tile, inside the tile so it is the same on all sides and never clipped
+   at the page edges. Neon line art (themes that ship tile_active_overlay.png) glows: a blur of
+   the tile art's bright lines, cached per size, in the accent colour. Other textured themes, such
+   as Minecraft, get a green ring on the tile's rounded frame. */
+static void draw_tile_focus(int x, int y, int w, int h) {
+    char tile_path[96];
+    snprintf(tile_path, sizeof(tile_path), "%s/grid/tile.png", g_theme.dir);
+    const unsigned char *glow = g_theme.grid_active_overlay ? fb_png_glow_mask(tile_path, w, h) : NULL;
+    if (glow) fb_screen_blend_mask(x, y, w, h, glow, RGB_TEAL);
+    else draw_tile_ring(x, y, w, h, RGB_FOCUS_GREEN_HALO, RGB_RUNNING_GREEN);
+}
+
+/* Key focus is shown only with Physical Nav or without touch. Then the running tile is neon green
+   (#30E050, not the theme's success colour, which Neon makes amber), so it can't be mistaken for
+   the teal focus; otherwise it is teal. */
+static uint16_t running_tile_colour(void) {
+    return (g_physical_nav_enabled || !g_touch_enabled) ? RGB_RUNNING_GREEN : RGB_TEAL;
+}
+
+/* The running tile, in place of a theme's tile_active_overlay.png: its neon frame repainted in the
+   running colour, with the same glow as the focus. With key focus on it as well, the glow is the
+   focus colour instead. Returns false for themes without that overlay, or whose tile art has no
+   bright lines (they keep the overlay image). */
+static bool draw_tile_running(int x, int y, int w, int h, bool selected) {
+    if (!g_theme.grid_active_overlay) return false;
+    char tile_path[96];
+    snprintf(tile_path, sizeof(tile_path), "%s/grid/tile.png", g_theme.dir);
+    const unsigned char *lines = fb_png_line_mask(tile_path, w, h);
+    const unsigned char *glow = fb_png_glow_mask(tile_path, w, h);
+    if (!lines || !glow) return false;
+    uint16_t colour = running_tile_colour();
+    fb_tint_mask(x, y, w, h, lines, colour);
+    fb_screen_blend_mask(x, y, w, h, glow, selected ? RGB_TEAL : colour);
+    return true;
 }
 
 /* Compose directly over the current background so transparent corners work while scrolling. */
@@ -391,15 +463,15 @@ static bool render_textured_grid_activity(int idx, int x, int y, int w, int h,
     snprintf(tile_path, sizeof(tile_path), "%s/grid/tile.png", g_theme.dir);
     if (!blit_png_file(x, y, w, h, tile_path)) return false;
 
-    bool drew_overlay = false;
-    if (g_theme.grid_active_overlay && active && !confirm) {
+    bool drew_overlay = active && !confirm && draw_tile_running(x, y, w, h, selected);
+    if (!drew_overlay && g_theme.grid_active_overlay && active && !confirm) {
         snprintf(tile_path, sizeof(tile_path), "%s/grid/tile_active_overlay.png", g_theme.dir);
         drew_overlay = blit_png_file(x, y, w, h, tile_path);
     }
     if (confirm || (active && !drew_overlay)) {
-        draw_tile_outline(x, y, w, h, confirm ? RGB_YELLOW : RGB_GREEN);
+        draw_tile_ring(x, y, w, h, RGB_AMBER_HALO, confirm ? RGB_YELLOW : RGB_GREEN);
     } else if (selected && !active) {
-        draw_tile_outline(x - 2, y - 2, w + 4, h + 4, RGB_TEAL);
+        draw_tile_focus(x, y, w, h);
     }
     render_grid_tile_content(idx, x, y, w, h, confirm);
     return true;
