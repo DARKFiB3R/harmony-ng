@@ -14,8 +14,8 @@ extern "C" {
 /* Finds how many framebuffer pages can be flipped between, and shows page 0 */
 void fb_present_init(void);
 /* Shows a frame: copies it into a hidden page and pans the display to it. With wait_vsync
- * set, it pans at a refresh at least 25 ms after the last such frame, so animation runs at
- * 36 frames per second. When copying instead, pace the copy at the same rate.
+ * set, it pans at a refresh at least 12 ms after the last such frame, so animation runs at
+ * up to 72 frames per second, one per refresh. When copying instead, pace the copy at the same rate.
  * Returns whether the frame was shown by page flipping. */
 bool fb_present(const uint16_t *frame, bool wait_vsync);
 
