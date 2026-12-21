@@ -151,6 +151,13 @@ int main(void) {
           "the focused idle tile's frame does not glow (%04x, unfocused %04x)", glow_px, plain_px);
     CHECK(g_backbuffer[(UI_CONTENT_Y + 40) * FB_WIDTH + 120] == gap_focus, "the focus is drawn outside the tile");
     g_selected_activity = 1;
+    /* Physical Nav with touch on shows key focus in the grid too: the same green running tile */
+    g_touch_enabled = true;
+    g_physical_nav_enabled = true;
+    render_activities_screen();
+    CHECK(g_backbuffer[(UI_CONTENT_Y + 40) * FB_WIDTH + 7] == nav_px, "Physical Nav does not use the green running tile");
+    g_physical_nav_enabled = false;
+    g_touch_enabled = false;
 
     /* Themes without the overlay (Minecraft) keep outlines: the running tile in the theme's
        success colour, the focus in green. Drawn directly, as with a wallpaper. */

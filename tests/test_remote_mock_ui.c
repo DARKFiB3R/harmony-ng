@@ -1067,7 +1067,8 @@ int main(void) {
         /* Enable physical navigation */
         g_physical_nav_enabled = true;
         g_home_layout = HOME_LAYOUT_CAROUSEL;
-        assert(home_layout() == HOME_LAYOUT_LIST); /* Forces list layout */
+        assert(home_layout() == HOME_LAYOUT_CAROUSEL); /* Physical Nav keeps the chosen layout */
+        g_home_layout = HOME_LAYOUT_LIST;              /* the steps below use the list */
 
         /* Header has no nav badge when touch is enabled, even with physical nav on */
         header_layout_t hl;
@@ -1939,6 +1940,42 @@ int main(void) {
     handle_navigation_key(148, 1);
     assert(!g_unpair_confirm_active && g_selected_pair_opt == 0 && g_pairing_state == 2);
     puts("[+] Unpair defaults to Cancel on touch and hardware OK");
+
+    /* Physical Nav keeps the chosen home layout: Grid stays Grid, the keys step through the tiles */
+    {
+        bool saved_phys = g_physical_nav_enabled, saved_footer = g_theme.footer_navigation;
+        bool saved_touch = g_touch_enabled;
+        int saved_layout = g_home_layout, saved_sel = g_selected_activity, saved_count = g_activity_count;
+        ui_view_t saved_view = g_current_view;
+        if (g_activity_count < 3) g_activity_count = 3;
+        g_theme.footer_navigation = false;
+        g_touch_enabled = true;
+        g_physical_nav_enabled = false;
+        g_home_layout = HOME_LAYOUT_GRID;
+        g_settings_subview = SETTINGS_VIEW_TOUCH;
+        execute_settings_action(3);                       /* Physical Nav on */
+        assert(g_physical_nav_enabled && g_home_layout == HOME_LAYOUT_GRID && home_layout_is_grid());
+        g_settings_subview = SETTINGS_VIEW_DISPLAY;
+        execute_settings_action(SETTINGS_DISPLAY_LAYOUT); /* Home layout still cycles */
+        assert(g_home_layout == HOME_LAYOUT_CAROUSEL);
+        g_home_layout = HOME_LAYOUT_GRID;
+        g_current_view = VIEW_ACTIVITIES;
+        g_selected_activity = 0;
+        assert(home_layout_is_grid() && activity_list_count() > 1);
+        handle_navigation_key(74, 1);                     /* RockerDown: the next tile */
+        assert(g_selected_activity == 1 && home_layout_is_grid());
+        handle_navigation_key(78, 1);                     /* RockerUp: back */
+        assert(g_selected_activity == 0);
+        g_physical_nav_enabled = saved_phys;
+        g_theme.footer_navigation = saved_footer;
+        g_touch_enabled = saved_touch;
+        g_home_layout = saved_layout;
+        g_selected_activity = saved_sel;
+        g_activity_count = saved_count;
+        g_current_view = saved_view;
+        save_settings_conf();
+        printf("[+] Physical Nav works with the Grid layout\n");
+    }
 
     free(g_fb_mem);
     printf("\n[+] ALL HEADLESS REMOTE UI CHECKS PASSED!\n");
