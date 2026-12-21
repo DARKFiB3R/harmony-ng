@@ -709,6 +709,10 @@ int main(int argc, char **argv) {
 
         uint64_t now_ms = get_monotonic_ms();
         remote_wdt_ping();
+        /* A finger down, a scroll or a slide: background work waits, so no frame is held up by it */
+        bool interacting = g_screen_on && (g_touch_is_down || ui_scroll_active() || transition_active() ||
+                                           (g_touch_fd >= 0 && FD_ISSET(g_touch_fd, &rfds)));
+        g_ui_interacting = interacting;
         /* the saved pairing too: after a boot the Hub's address is only learned over the link,
          * so requiring it left the remote one sync attempt to find the Hub */
         bool has_paired_hub = is_remote_paired();
@@ -716,14 +720,14 @@ int main(int argc, char **argv) {
             /* Keep the screen dark during background polls so docked/standby remotes sync silently.
              * Off the dock, poll every 60 s in light standby to preserve Elite battery life. */
             uint64_t sync_interval_ms = g_screen_on ? 800 : (is_docked ? 10000 : (!in_deep ? 60000 : 0));
-            if (sync_interval_ms > 0 && now_ms - last_sync_query_ms >= sync_interval_ms) {
+            if (!interacting && sync_interval_ms > 0 && now_ms - last_sync_query_ms >= sync_interval_ms) {
                 rf_send_sync_query();
                 last_sync_query_ms = now_ms;
             }
         }
 
         static uint64_t last_reconnect_pulse_ms = 0;
-        if (!g_rf_link_connected && g_screen_on && g_rf_fd >= 0 && g_pairing_state != 1 && has_paired_hub && (now_ms - last_reconnect_pulse_ms >= 2000)) {
+        if (!interacting && !g_rf_link_connected && g_screen_on && g_rf_fd >= 0 && g_pairing_state != 1 && has_paired_hub && (now_ms - last_reconnect_pulse_ms >= 2000)) {
             rf_wake_and_reconnect();
             last_reconnect_pulse_ms = now_ms;
         }
@@ -778,7 +782,7 @@ int main(int argc, char **argv) {
 
         static uint64_t last_usb_check_ms = 0;
         uint32_t usb_check_interval = g_usb_connected ? 1000 : 2500;
-        if (now_ms - last_usb_check_ms >= usb_check_interval) {
+        if (!interacting && now_ms - last_usb_check_ms >= usb_check_interval) {
             last_usb_check_ms = now_ms;
             bool usb_now = g_usb_connected;
             if (read_usb_hardware_connected(&usb_now) && usb_now != g_usb_connected) {
@@ -798,9 +802,10 @@ int main(int argc, char **argv) {
         static bool s_link_was_up = false;
         if (g_rf_link_connected && !s_link_was_up) remote_battery_request_report(&g_batt_report);
         s_link_was_up = g_rf_link_connected;
-        /* The battery read takes about 4 ms, so it waits until a drag or settle ends */
-        if (g_rf_fd >= 0 && g_rf_link_connected && !g_is_ota_updating && !ui_scroll_active()) {
-            read_remote_battery();
+        /* With the screen on the power worker samples the battery (a read takes about 4 ms), so
+           no frame waits for it; with the screen off (docked, too) it is read here for the report */
+        if (!interacting && g_rf_fd >= 0 && g_rf_link_connected && !g_is_ota_updating) {
+            if (!g_screen_on) read_remote_battery();
             if (remote_battery_report_due(&g_batt_report, get_boot_ms(), g_battery_info.percent,
                                          g_battery_info.charging != 0, g_screen_on)) {
                 send_battery_status_rf();
@@ -809,7 +814,7 @@ int main(int argc, char **argv) {
         }
 
         static uint64_t last_version_report_ms = 0;
-        if (g_screen_on && g_rf_fd >= 0 && g_rf_link_connected && !g_is_ota_updating) {
+        if (!interacting && g_screen_on && g_rf_fd >= 0 && g_rf_link_connected && !g_is_ota_updating) {
             if (last_version_report_ms == 0 || (now_ms - last_version_report_ms >= 86400000ULL)) {
                 last_version_report_ms = now_ms;
                 send_version_report_rf();
@@ -995,7 +1000,7 @@ int main(int argc, char **argv) {
 
         frame_timing_poll();
         static uint64_t last_log_check_ms = 0;
-        if (now_ms - last_log_check_ms >= 60000) {
+        if (!interacting && now_ms - last_log_check_ms >= 60000) {
             last_log_check_ms = now_ms;
             remote_log_rotate(REMOTE_UI_LOG, REMOTE_UI_LOG_MAX);
         }

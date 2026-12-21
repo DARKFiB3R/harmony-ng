@@ -798,8 +798,8 @@ void *power_manager(void *arg) {
             last_flight_heartbeat_ms = hb_now_ms;
             flightlog_mark("HEARTBEAT");
         }
-        /* Check power source switch (battery <-> usb <-> cradle) */
-        FILE *fpsrc = fopen("/sys/bus/i2c/devices/1-0048/tps6507x-juniper/powersource", "r");
+        /* Check power source switch (battery <-> usb <-> cradle); not while the UI is moving */
+        FILE *fpsrc = g_ui_interacting ? NULL : fopen("/sys/bus/i2c/devices/1-0048/tps6507x-juniper/powersource", "r");
         if (fpsrc) {
             char psrc[16] = {0};
             if (fscanf(fpsrc, "%15s", psrc) == 1) {
@@ -871,6 +871,14 @@ void *power_manager(void *arg) {
                                 g_battery_info.powersource, g_battery_info.charging, cstat);
             }
         } else {
+            /* The battery for the status bar: sampled here, at most once a second, never while
+               drawing or while the UI is moving, and redrawn when it changed */
+            if (!g_ui_interacting) {
+                int percent = g_battery_info.percent, charging = g_battery_info.charging;
+                read_remote_battery();
+                if (percent != g_battery_info.percent || charging != g_battery_info.charging)
+                    g_screen_dirty = true;
+            }
             usleep(200000);
             last_standby_heartbeat_ms = 0;
         }
