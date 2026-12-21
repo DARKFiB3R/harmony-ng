@@ -606,6 +606,7 @@ static void firmware_update(void) {
 }
 
 int main(void) {
+    g_swipe_all_pages = true; /* upstream's page order: Swipe pages "All pages" */
     compositor();
     playback();
     drag();

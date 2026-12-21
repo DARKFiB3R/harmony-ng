@@ -97,6 +97,7 @@ static void running(const char *id) {
 #define PAD_Y    200
 
 int main(void) {
+    g_swipe_all_pages = true; /* upstream's page order: Swipe pages "All pages" */
     printf("[*] test_remote_gestures\n");
 
     int p[2];

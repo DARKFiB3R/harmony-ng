@@ -1101,6 +1101,7 @@ void load_settings_conf(void) {
     bool theme_set = false;
     g_original_home_activities = true;
     g_home_key_activities = false;
+    g_swipe_all_pages = false;
     g_theme_auto = false;
     g_prefer_theme_icons = false;
     g_snap_rows = false;
@@ -1120,6 +1121,7 @@ void load_settings_conf(void) {
             int val = atoi(sval);
             if (strcmp(key, "original_home_activities") == 0) g_original_home_activities = (val == 1);
             else if (strcmp(key, "home_key_activities") == 0) g_home_key_activities = (val == 1);
+            else if (strcmp(key, "swipe_all_pages") == 0) g_swipe_all_pages = (val == 1);
             else if (strcmp(key, "touch") == 0) g_touch_enabled = (val != 0);
             else if (strcmp(key, "physical_nav") == 0 || strcmp(key, "screen_nav_mode") == 0) g_physical_nav_enabled = (val != 0);
             else if (strcmp(key, "cap_buttons") == 0 || strcmp(key, "capacitive_buttons") == 0) g_cap_buttons_enabled = (val != 0);
@@ -1220,6 +1222,7 @@ void save_settings_conf(void) {
         "cap_buttons=%d\n"
         "original_home_activities=%d\n"
         "home_key_activities=%d\n"
+        "swipe_all_pages=%d\n"
         "haptic=%d\n"
         "touch_sens=%d\n"
         "gyro=%d\n"
@@ -1259,6 +1262,7 @@ void save_settings_conf(void) {
         g_cap_buttons_enabled ? 1 : 0,
         g_original_home_activities ? 1 : 0,
         g_home_key_activities ? 1 : 0,
+        g_swipe_all_pages ? 1 : 0,
         g_haptic_ms,
         g_touch_sensitivity,
         g_gyro_enabled ? 1 : 0,

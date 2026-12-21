@@ -226,7 +226,8 @@ static bool neighbour(int delta, bool vertical, ui_view_t *target) {
     ui_view_t pages[8];
     int cur = 0, n = ui_top_nav_pages(pages, 8, &cur);
     int next = cur + (delta < 0 ? 1 : -1);
-    if (next < 0 || next >= n || pages[cur] != g_current_view || pages[next] == VIEW_NOT_PAIRED)
+    /* A page outside the list (Settings with Swipe pages "Activity") has no neighbours to drag in */
+    if (cur < 0 || next < 0 || next >= n || pages[cur] != g_current_view || pages[next] == VIEW_NOT_PAIRED)
         return false;
     *target = pages[next];
     return true;

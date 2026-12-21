@@ -559,6 +559,11 @@ int ui_list_page_size(void) {
     return r < 3 ? 3 : r;
 }
 
+/* The main pages that swipes, Back and the status bar's dots step through, in order. Swipe pages
+ * "All pages": home, the running activity's pages, then the Device Browser and Settings. "Activity"
+ * (the handset default): home and the running activity's pages only, or home and the Device Browser
+ * while nothing runs; Settings is opened from the status bar and is outside the list (no dots). An
+ * unpaired remote always has its Not paired page and Settings. */
 int ui_top_nav_pages(ui_view_t *out, int max, int *cur_idx) {
     ui_view_t list[8];
     int n = 0;
@@ -574,7 +579,10 @@ int ui_top_nav_pages(ui_view_t *out, int max, int *cur_idx) {
             if (activity_numpad_enabled()) list[n++] = VIEW_NUMPAD;
             if (!g_theme.footer_navigation && activity_favorites_enabled()) list[n++] = VIEW_FAVORITES;
         }
-        if(!g_theme.footer_navigation) { list[n++] = VIEW_DEVICE_BROWSER; list[n++] = VIEW_SETTINGS; }
+        if (!g_theme.footer_navigation) {
+            if (g_swipe_all_pages || !running || !has_acts) list[n++] = VIEW_DEVICE_BROWSER;
+            if (g_swipe_all_pages || !has_acts) list[n++] = VIEW_SETTINGS;
+        }
     }
     if (out) {
         for (int i = 0; i < n && i < max; i++) out[i] = list[i];

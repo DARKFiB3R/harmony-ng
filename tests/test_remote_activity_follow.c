@@ -61,6 +61,7 @@ static void reset_state(const char *running) {
 }
 
 int main(void) {
+    g_swipe_all_pages = true; /* upstream's page order: Swipe pages "All pages" */
     printf("[*] test_remote_activity_follow\n");
     g_fb_size = FB_SIZE;
     g_fb_mem = (uint16_t *)calloc(1, FB_SIZE);

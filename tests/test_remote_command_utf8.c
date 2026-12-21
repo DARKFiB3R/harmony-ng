@@ -30,6 +30,7 @@ bool __wrap_resolve_button_icon(const char *key, const char *label, char *path, 
     (void)key; (void)label; (void)path; (void)size; return false;
 }
 int main(int argc, char **argv) {
+    g_swipe_all_pages = true; /* upstream's page order: Swipe pages "All pages" */
     assert(argc == 2);
     const char *names[] = {"מאור_כניסה", "EntryLight", "אבגדהוזחטיכלמנסעפצקרשת", "Aאבגדהוזחטיכלמנסעפצקרשת", "1234567890123456789😀suffix", "12345678901234567890€suffix"};
     g_rf_fd = -1; g_rf_link_connected = false; g_rf_device_count = 1;

@@ -311,6 +311,9 @@ typedef enum {
     STR_NO_GESTURES,
     STR_ORIGINAL_GESTURE_PAGE,
     STR_SNAP_ROWS,
+    STR_SWIPE_PAGES,
+    STR_SWIPE_ACTIVITY,
+    STR_SWIPE_ALL,
     STR_COUNT
 } remote_str_id_t;
 

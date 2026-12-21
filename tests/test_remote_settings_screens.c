@@ -285,6 +285,7 @@ static void check_return(settings_subview_t parent, int item, settings_subview_t
 }
 
 int main(void) {
+    g_swipe_all_pages = true; /* upstream's page order: Swipe pages "All pages" */
     g_fb_size = FB_SIZE;
     g_fb_mem = (uint16_t *)calloc(1, FB_SIZE);
     if (!g_fb_mem) return 1;

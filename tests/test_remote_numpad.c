@@ -78,6 +78,7 @@ static void key_centre(int n, int *x, int *y) {
 }
 
 int main(void) {
+    g_swipe_all_pages = true; /* upstream's page order: Swipe pages "All pages" */
     printf("[*] test_remote_numpad\n");
 
     int p[2];

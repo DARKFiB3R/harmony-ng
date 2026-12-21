@@ -316,6 +316,9 @@ extern bool g_physical_nav_enabled;
 extern bool g_cap_buttons_enabled;
 /* Local interface preference; never changes RF command mappings. */
 extern bool g_home_key_activities;
+/* Swipe pages: false "Activity" (home and the running activity's pages), true "All pages" (the
+ * Device Browser and Settings follow them) */
+extern bool g_swipe_all_pages;
 extern bool g_original_home_activities;
 
 /* Switching interfaces keeps each Home destination, including its own default. */

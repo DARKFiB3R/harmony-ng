@@ -50,7 +50,7 @@ int get_settings_sub_count(void) {
         case SETTINGS_VIEW_DISPLAY:    return SETTINGS_DISPLAY_COUNT;
         case SETTINGS_VIEW_THEME_SCHEDULE: return SETTINGS_THEME_COUNT;
         case SETTINGS_VIEW_THEME_PICKER: return s_preview_count;
-        case SETTINGS_VIEW_TOUCH:      return 6;
+        case SETTINGS_VIEW_TOUCH:      return 7;
         case SETTINGS_VIEW_POWER:      return SETTINGS_POWER_COUNT;
         case SETTINGS_VIEW_SYSTEM:     return SETTINGS_SYSTEM_COUNT;
         case SETTINGS_VIEW_UPDATE:     return 2;
@@ -74,7 +74,8 @@ int get_settings_sub_count(void) {
 #define SETTINGS_GROUP_GAP 6
 
 static int settings_group(settings_subview_t page, int i) {
-    if (page == SETTINGS_VIEW_DISPLAY || page == SETTINGS_VIEW_THEME_SCHEDULE) return 0;
+    /* Seven rows fill the page only without group gaps (Touch with Swipe pages) */
+    if (page == SETTINGS_VIEW_DISPLAY || page == SETTINGS_VIEW_THEME_SCHEDULE || page == SETTINGS_VIEW_TOUCH) return 0;
     if (page == SETTINGS_VIEW_SYSTEM) return i >= SETTINGS_SYSTEM_REBOOT;
     return i / 3;
 }
@@ -576,9 +577,9 @@ static void render_settings_view(settings_subview_t page, int selected) {
             break;
         }
         case SETTINGS_VIEW_TOUCH: {
-            const char *labels[6] = { tr(STR_TOUCHSCREEN), tr(STR_CAP_BUTTONS), tr(STR_TOUCH_SENSITIVITY), tr(STR_PHYSICAL_NAV),
-                                      tr(STR_HAPTIC_FEEDBACK), tr(STR_HOME_KEY) };
-            char values[6][32];
+            const char *labels[7] = { tr(STR_TOUCHSCREEN), tr(STR_CAP_BUTTONS), tr(STR_TOUCH_SENSITIVITY), tr(STR_PHYSICAL_NAV),
+                                      tr(STR_HAPTIC_FEEDBACK), tr(STR_HOME_KEY), tr(STR_SWIPE_PAGES) };
+            char values[7][32];
             snprintf(values[0], sizeof(values[0]), "%s", g_touch_enabled ? tr(STR_DETAIL_ON) : tr(STR_DETAIL_OFF));
             snprintf(values[1], sizeof(values[1]), "%s", g_cap_buttons_enabled ? tr(STR_DETAIL_ON) : tr(STR_DETAIL_OFF));
             const char *sens_names[] = { "", tr(STR_DETAIL_LOW), tr(STR_DETAIL_NORMAL), tr(STR_DETAIL_HIGH) };
@@ -588,25 +589,27 @@ static void render_settings_view(settings_subview_t page, int selected) {
             if (g_haptic_ms > 0) snprintf(values[4], sizeof(values[4]), "%d ms", g_haptic_ms);
             else snprintf(values[4], sizeof(values[4]), "%s", tr(STR_DETAIL_FORMAT_OFF));
             snprintf(values[5], sizeof(values[5]), "%s", tr(home_opens_activities() ? STR_ACTIVITIES : STR_DEVICES));
-            uint16_t cols[6] = {
+            snprintf(values[6], sizeof(values[6]), "%s", tr(g_swipe_all_pages ? STR_SWIPE_ALL : STR_SWIPE_ACTIVITY));
+            uint16_t cols[7] = {
                 g_touch_enabled ? RGB_GREEN : RGB_RED,
                 g_cap_buttons_enabled ? RGB_GREEN : RGB_RED,
                 RGB_TEAL,
                 g_physical_nav_enabled ? RGB_GREEN : RGB_RED,
-                g_haptic_ms > 0 ? RGB_GREEN : RGB_RED, RGB_TEAL
+                g_haptic_ms > 0 ? RGB_GREEN : RGB_RED, RGB_TEAL, RGB_TEAL
             };
-            static const setting_icon_t icons[6] = {
+            static const setting_icon_t icons[7] = {
                 { NULL, "gesture/hint" },
                 { "settings/softkeys", "footer/devices" },
                 { NULL, "gesture/gesturehand" },
                 { "settings/dpad", "edit/arrow" },
                 { "settings/vibration", "footer/gesture_cue" },
                 { "controls/home", "footer/wiihome" },
+                { "settings/order", "edit/arrow" },
             };
-            const setting_control_t controls[6] = {
+            const setting_control_t controls[7] = {
                 [0] = toggle(g_touch_enabled), [1] = toggle(g_cap_buttons_enabled), [3] = toggle(g_physical_nav_enabled)
             };
-            render_settings_items(page, selected, tr(STR_CAT_TOUCH), 6, labels, values, cols, icons, controls);
+            render_settings_items(page, selected, tr(STR_CAT_TOUCH), 7, labels, values, cols, icons, controls);
             break;
         }
         case SETTINGS_VIEW_POWER: {

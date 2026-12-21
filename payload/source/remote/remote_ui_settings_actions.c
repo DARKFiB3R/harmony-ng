@@ -288,6 +288,10 @@ void execute_settings_action(int idx) {
                 else g_home_key_activities = !g_home_key_activities;
                 save_settings_conf();
                 break;
+            case 6:
+                g_swipe_all_pages = !g_swipe_all_pages;
+                save_settings_conf();
+                break;
             default: break;
         }
         return;

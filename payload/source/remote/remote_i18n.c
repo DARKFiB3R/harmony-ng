@@ -522,6 +522,12 @@ static const char * const g_remote_strings[STR_COUNT][REMOTE_LANG_COUNT] = {
     { "Gestures", "Gesten", "Gestes", "Gebaren", "Gestos", "Gesti", "מחוות" },
     /* STR_SNAP_ROWS */
     { "Snap to rows", "Zeilen einrasten", "Aligner sur lignes", "Uitlijnen op rijen", "Ajustar a filas", "Allinea alle righe", "הצמדה לשורות" },
+    /* STR_SWIPE_PAGES */
+    { "Swipe pages", "Wischseiten", "Pages balayage", "Veegpagina's", "Paginas deslizar", "Pagine swipe", "דפי החלקה" },
+    /* STR_SWIPE_ACTIVITY */
+    { "Activity", "Aktivitaet", "Activite", "Activiteit", "Actividad", "Attivita", "פעילות" },
+    /* STR_SWIPE_ALL */
+    { "All pages", "Alle Seiten", "Toutes", "Alle pagina's", "Todas", "Tutte", "כל הדפים" },
 };
 
 /* Match the effective language: an English fallback must use English geometry too. */

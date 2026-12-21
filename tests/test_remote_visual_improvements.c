@@ -103,6 +103,7 @@ static void tap_at(int x, int y) {
 }
 
 int main(void) {
+    g_swipe_all_pages = true; /* upstream's page order: Swipe pages "All pages" */
     printf("[*] test_remote_visual_improvements\n");
     int p[2];
     if (pipe(p) != 0) { perror("pipe"); return 1; }

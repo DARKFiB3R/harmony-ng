@@ -55,6 +55,7 @@ static void *hold_sender(void *arg) {
 static uint8_t s_frames[1600][32];
 
 int main(void) {
+    g_swipe_all_pages = true; /* upstream's page order: Swipe pages "All pages" */
     s_out = fdopen(dup(1), "w");
     int null_fd = open("/dev/null", O_WRONLY);
     if (!s_out || null_fd < 0) return 1;

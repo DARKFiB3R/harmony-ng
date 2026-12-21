@@ -36,6 +36,7 @@ void __wrap_fb_draw_text_aa(int x, int y, const char *s, uint16_t c, const font_
     __real_fb_draw_text_aa(x, y, s, c, f);
 }
 int main(void) {
+    g_swipe_all_pages = true; /* upstream's page order: Swipe pages "All pages" */
     setenv("TZ", "IST-2", 1);
     tzset();
     for (int start = 0; start < 24; start++)

@@ -95,6 +95,7 @@ static void text_fit(void) {
 }
 
 int main(void) {
+    g_swipe_all_pages = true; /* upstream's page order: Swipe pages "All pages" */
     printf("[*] Running Headless Remote UI Engine Mock Test...\n");
 
     /* 1. Allocate virtual framebuffer memory */
@@ -1940,6 +1941,51 @@ int main(void) {
     handle_navigation_key(148, 1);
     assert(!g_unpair_confirm_active && g_selected_pair_opt == 0 && g_pairing_state == 2);
     puts("[+] Unpair defaults to Cancel on touch and hardware OK");
+
+    /* Swipe pages: row 6 of TOUCH, Activity by default, saved and loaded */
+    {
+        g_settings_subview = SETTINGS_VIEW_TOUCH;
+        g_swipe_all_pages = false;
+        save_settings_conf();
+        g_swipe_all_pages = true;
+        load_settings_conf();
+        assert(get_settings_sub_count() == 7 && !g_swipe_all_pages); /* Activity is the default */
+        execute_settings_action(6);
+        assert(g_swipe_all_pages);
+        g_swipe_all_pages = false;
+        load_settings_conf();
+        assert(g_swipe_all_pages);
+        execute_settings_action(6);
+        g_swipe_all_pages = true;
+        load_settings_conf();
+        assert(!g_swipe_all_pages);
+
+        /* Activity: home and the activity's pages; Settings is outside them and goes home */
+        ui_view_t pages[8];
+        int n, cur;
+        bool has_settings = false;
+        if (is_remote_paired() && has_configured_activities()) {
+            n = ui_top_nav_pages(pages, 8, NULL);
+            for (int i = 0; i < n; i++) has_settings |= pages[i] == VIEW_SETTINGS;
+            assert(!has_settings && pages[0] == VIEW_ACTIVITIES);
+            g_current_view = VIEW_SETTINGS;
+            g_settings_subview = SETTINGS_VIEW_CATEGORIES;
+            n = ui_top_nav_pages(NULL, 0, &cur);
+            assert(cur == -1);
+            assert(ui_go_back() && g_current_view == VIEW_ACTIVITIES);
+            /* All pages: the Device Browser and Settings follow, and Settings goes back to it */
+            g_swipe_all_pages = true;
+            n = ui_top_nav_pages(pages, 8, NULL);
+            assert(n >= 3 && pages[n - 1] == VIEW_SETTINGS && pages[n - 2] == VIEW_DEVICE_BROWSER);
+            g_current_view = VIEW_SETTINGS;
+            g_settings_subview = SETTINGS_VIEW_CATEGORIES;
+            assert(ui_go_back() && g_current_view == VIEW_DEVICE_BROWSER);
+            g_current_view = VIEW_ACTIVITIES;
+        }
+        g_swipe_all_pages = true; /* the rest of this test uses upstream's order */
+        save_settings_conf();
+        printf("[+] Swipe pages setting toggles, persists and sets the page order\n");
+    }
 
     /* Physical Nav keeps the chosen home layout: Grid stays Grid, the keys step through the tiles */
     {
