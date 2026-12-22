@@ -54,12 +54,13 @@ bool blit_png_file(int dst_x, int dst_y, int target_w, int target_h, const char 
 bool blit_png_logo(int x, int y, int w, int h, const char *path, bool fit, bool outline);
 /* Tint monochrome category art while preserving alpha; coloured artwork is unchanged. */
 bool blit_png_file_tinted(int x, int y, int w, int h, const char *path, uint16_t colour);
-/* A glow from a PNG's bright opaque lines at w x h: one byte (0-255) per pixel, cached. NULL when
-   the image is missing or has no bright lines. fb_screen_blend_mask() lights the screen with colour by that map, within
-   the row clip. Used for the key focus and the running activity on textured grid tiles. */
+/* A soft glow falling inward from the outline of a PNG's opaque area at w x h, so any tile art has
+   one: one byte (0-255) per pixel, cached. NULL when the image is missing or fully transparent.
+   fb_screen_blend_mask() lights the screen with colour by that map, within the row clip. Used for
+   the key focus and the running activity on textured grid tiles. */
 const unsigned char *fb_png_glow_mask(const char *path, int w, int h);
 void fb_screen_blend_mask(int x, int y, int w, int h, const unsigned char *mask, uint16_t colour);
-/* The same lines kept sharp (0 or 255); fb_tint_mask() repaints them in colour at their own
+/* That outline itself, 1 px wide (0 or 255); fb_tint_mask() repaints it in colour at its own
    brightness, within the row clip. */
 const unsigned char *fb_png_line_mask(const char *path, int w, int h);
 void fb_tint_mask(int x, int y, int w, int h, const unsigned char *mask, uint16_t colour);

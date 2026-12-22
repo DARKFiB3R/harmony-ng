@@ -109,6 +109,17 @@ int main(void) {
     execute_settings_action(SETTINGS_ICON_PRIORITY);
     assert(!g_prefer_theme_icons && strstr(settings(), "prefer_theme_icons=0\n"));
 
+    /* Tile highlight cycles its styles, is saved by name and read back; unknown names read as Theme */
+    assert(g_tile_highlight == TILE_HIGHLIGHT_THEME && strstr(settings(), "tile_highlight=theme\n"));
+    execute_settings_action(SETTINGS_TILE_HIGHLIGHT);
+    assert(g_tile_highlight == TILE_HIGHLIGHT_GLOW && strstr(settings(), "tile_highlight=glow\n"));
+    g_tile_highlight = TILE_HIGHLIGHT_THEME;
+    load_settings_conf();
+    assert(g_tile_highlight == TILE_HIGHLIGHT_GLOW);
+    for (int i = 1; i < TILE_HIGHLIGHT_COUNT; i++) execute_settings_action(SETTINGS_TILE_HIGHLIGHT);
+    assert(g_tile_highlight == TILE_HIGHLIGHT_THEME && strstr(settings(), "tile_highlight=theme\n"));
+    assert(tile_highlight_from_key("sparkle") == TILE_HIGHLIGHT_THEME);
+
     /* Graphic themes (grid_style "textured") have their own list, and only there */
     assert(mkdir("/data/themes/tiles", 0755) == 0 || errno == EEXIST);
     FILE *gf = fopen("/data/themes/tiles/theme.json", "w");

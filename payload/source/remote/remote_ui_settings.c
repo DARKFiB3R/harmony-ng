@@ -851,7 +851,7 @@ static void render_settings_view(settings_subview_t page, int selected) {
             break;
         case SETTINGS_VIEW_THEME_SCHEDULE: {   /* Display > Themes */
             const char *labels[SETTINGS_THEME_COUNT] = { tr(STR_WALLPAPER), tr(STR_COLOUR_THEMES),
-                tr(STR_GRAPHIC_THEMES), tr(STR_THEME_SCHEDULE), tr(STR_ICON_PRIORITY) };
+                tr(STR_GRAPHIC_THEMES), tr(STR_THEME_SCHEDULE), tr(STR_ICON_PRIORITY), tr(STR_TILE_HIGHLIGHT) };
             char values[SETTINGS_THEME_COUNT][32] = {{0}};
             /* The row of the current theme's kind shows its name */
             fb_fit_text_aa(values[g_theme.textured_grid ? SETTINGS_GRAPHIC : SETTINGS_COLOUR], 32, g_theme.label,
@@ -864,9 +864,11 @@ static void render_settings_view(settings_subview_t page, int selected) {
             snprintf(values[SETTINGS_SCHEDULE], sizeof(values[0]), "%s", tr(g_theme_auto ? STR_THEME_ON : STR_THEME_OFF));
             schedule_label(values[SETTINGS_ICON_PRIORITY],
                            tr(g_prefer_theme_icons ? STR_ICON_THEME : STR_ICON_SYNCED));
+            static const remote_str_id_t highlights[TILE_HIGHLIGHT_COUNT] = { STR_ICON_THEME, STR_HIGHLIGHT_GLOW };
+            schedule_label(values[SETTINGS_TILE_HIGHLIGHT], tr(highlights[g_tile_highlight]));
             static const setting_icon_t icons[SETTINGS_THEME_COUNT] = {
                 { NULL, "hue/brightness" }, { "settings/theme", "hue/color" }, { "settings/theme", "hue/color" },
-                { "settings/sunrise", "clock_small" }, { NULL, "footer/menu" }
+                { "settings/sunrise", "clock_small" }, { NULL, "footer/menu" }, { NULL, "hue/brightness" }
             };
             const setting_control_t controls[SETTINGS_THEME_COUNT] = {
                 [SETTINGS_COLOUR] = SUBPAGE, [SETTINGS_GRAPHIC] = SUBPAGE,

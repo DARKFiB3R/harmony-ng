@@ -155,7 +155,7 @@ and from then on 300 s before the next one.
   `physical_nav`, `cap_buttons`, `haptic` (vibration length in ms, `0` off), `touch_sens`, `gyro`, `deep_standby` (`-1` at once,
   `0` never, or 15, 30, 60, 120, 240 minutes), `btn_backlight`, `clean_wake`, `night_start`, `night_end`,
   `timeout`, `brightness`, `no_screen`, `log_level`, `debug_logging`, `confirm_act`, `slot`,
-  `language`, `theme`, `prefer_theme_icons`, `snap_rows`, `layout` (`theme`, `list`, `grid`, `carousel`), `order` (`yours`, `used`),
+  `language`, `theme`, `prefer_theme_icons`, `tile_highlight` (`theme`, `glow`), `snap_rows`, `layout` (`theme`, `list`, `grid`, `carousel`), `order` (`yours`, `used`),
   `clock_format` (`0` 24-hour, `1` 12-hour), `tz`), `remote_rf_config.json` (the config the Hub pushed), `remote_activity_usage.conf` (for
   the Most Used order), `debug_logging.conf` (exists while Debug Logging is on), `themes/<name>/`
   and `assets/custom/` (icons the Hub sent).
@@ -445,8 +445,8 @@ Tap the page heading, swipe left to right or press Back to return to the categor
 
 #### Day and night themes
 
-Display > Themes opens a page with Wallpaper, Colour themes, Graphic themes, Theme schedule and
-Icon priority. The row of the current theme's kind shows its name.
+Display > Themes opens a page with Wallpaper, Colour themes, Graphic themes, Theme schedule,
+Icon priority and Tile highlight. The row of the current theme's kind shows its name.
 
 - **Colour themes**: the palette themes as swatches, two to a row. Each swatch samples the
   theme's status bar, accent, text and background; every name is drawn at the same size.
@@ -493,6 +493,12 @@ An automatic switch does not write flash, change font size, or replace the manua
 **Icon priority** defaults to **Synced** for activities and devices. Set it to **Theme** to
 prefer matching per-item theme artwork. The choice applies to every theme and is stored on
 the handset as `prefer_theme_icons`. See [Remote themes](REMOTE_THEMES.md#icon-priority).
+
+**Tile highlight** sets how a graphic theme marks the running activity's tile. Each tap moves to the
+next style. **Theme** (default) uses the theme's own `grid/tile_active_overlay.png` when it ships
+one. Every other tile gets the glow: its outline is repainted in the running colour and a soft glow
+falls inward from it. **Glow** always uses the glow, ignoring the overlay. Key focus is always drawn
+as the glow. The choice is stored on the handset as `tile_highlight`.
 
 A missing/invalid theme leaves the current theme displayed (restart after reinstalling it).
 

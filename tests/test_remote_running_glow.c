@@ -1,11 +1,11 @@
 /*
- * test_remote_running_glow.c - The running activity on a textured grid tile is drawn from the
- * theme's tile art, not from tile_active_overlay.png: the art's bright frame lines are repainted
- * in the running colour and glow. That colour is green when key focus is shown (Physical Nav, or
+ * test_remote_running_glow.c - The running activity and the key focus on a textured grid tile are
+ * drawn from the tile art's outline, so any art gets them, with or without bright lines: the
+ * outline repainted in the running colour and a soft glow falling inward from it. A theme's own
+ * tile_active_overlay.png marks the running tile instead, unless Tile highlight is set to Glow. The running colour is green when key focus is shown (Physical Nav, or
  * touch off), so it can't be mistaken for the teal focus, and the theme accent otherwise.
- * Themes without neon art (Minecraft) get rounded rings that hug the tile instead, inside it, so a
- * top-row tile keeps its whole focus ring.
- * Writes a 112x86 tile with a bright 3 px frame and checks the line mask, the tint and both modes.
+ * Writes a 112x86 tile of dark art (no bright lines) inside a transparent 4 px margin, and checks
+ * the outline and glow masks, the tint and both modes.
  */
 #define _GNU_SOURCE
 #include <stdio.h>
@@ -21,6 +21,7 @@
 
 #define TW 112
 #define TH 86
+#define M 4 /* the tile art's transparent margin */
 
 static uint32_t crc32_of(const uint8_t *p, size_t n, uint32_t crc) {
     crc = ~crc;
@@ -43,14 +44,18 @@ static void chunk(FILE *f, const char *type, const uint8_t *data, size_t n) {
     put32(f, crc32_of(data, n, crc32_of((const uint8_t *)type, 4, 0)));
 }
 
-/* A greyscale tile: a bright frame 3 px wide around a dark interior, stored deflate */
+/* A grey + alpha tile: dark art (0x30, no bright lines) inside a transparent M px margin, stored
+   deflate */
 static int write_tile(const char *path) {
-    size_t raw_len = (size_t)(TW + 1) * TH;
-    uint8_t raw[(TW + 1) * TH];
+    size_t raw_len = (size_t)(TW * 2 + 1) * TH;
+    uint8_t raw[(TW * 2 + 1) * TH];
     memset(raw, 0, sizeof(raw));
     for (int y = 0; y < TH; y++)
-        for (int x = 0; x < TW; x++)
-            raw[y * (TW + 1) + 1 + x] = (x < 3 || y < 3 || x >= TW - 3 || y >= TH - 3) ? 0xE0 : 0x30; /* (0x20 would be recoloured as line art) */
+        for (int x = 0; x < TW; x++) {
+            int inside = x >= M && y >= M && x < TW - M && y < TH - M;
+            raw[y * (TW * 2 + 1) + 1 + x * 2] = 0x30;
+            raw[y * (TW * 2 + 1) + 2 + x * 2] = inside ? 0xFF : 0x00;
+        }
     uint8_t z[2 + sizeof(raw) + 5 + 4], *o = z;
     *o++ = 0x78; *o++ = 0x01;
     uint16_t n = (uint16_t)raw_len;
@@ -64,7 +69,7 @@ static int write_tile(const char *path) {
     FILE *f = fopen(path, "wb");
     if (!f) return -1;
     fwrite("\x89PNG\r\n\x1a\n", 1, 8, f);
-    uint8_t ihdr[13] = {0, 0, 0, TW, 0, 0, 0, TH, 8, 0, 0, 0, 0};
+    uint8_t ihdr[13] = {0, 0, 0, TW, 0, 0, 0, TH, 8, 4, 0, 0, 0}; /* grey + alpha */
     chunk(f, "IHDR", ihdr, sizeof(ihdr));
     chunk(f, "IDAT", z, (size_t)(o - z));
     chunk(f, "IEND", NULL, 0);
@@ -92,12 +97,24 @@ int main(void) {
         return 1;
     }
 
-    /* The sharp line mask: the frame and nothing inside it */
+    /* The outline mask: the art's first opaque pixel on each side, 1 px wide, and nothing else */
     const unsigned char *lines = fb_png_line_mask(tile, TW, TH);
-    CHECK(lines, "no line mask for a readable tile");
+    CHECK(lines, "no outline mask for dark art without bright lines");
     if (lines) {
-        CHECK(lines[40 * TW + 1] == 255 && lines[1 * TW + 56] == 255, "the frame is not in the line mask");
-        CHECK(lines[43 * TW + 56] == 0 && lines[10 * TW + 10] == 0, "the interior is in the line mask");
+        CHECK(lines[40 * TW + M] == 255 && lines[M * TW + 56] == 255 && lines[40 * TW + TW - M - 1] == 255,
+              "the art's outline is not in the outline mask");
+        CHECK(lines[40 * TW + M - 1] == 0, "the transparent margin is in the outline mask");
+        CHECK(lines[40 * TW + M + 1] == 0 && lines[43 * TW + 56] == 0, "the inside is in the outline mask");
+    }
+    /* The glow: strongest at the outline, fading inward, none in the middle or the margin */
+    const unsigned char *glow = fb_png_glow_mask(tile, TW, TH);
+    CHECK(glow, "no glow mask for dark art without bright lines");
+    if (glow) {
+        CHECK(glow[40 * TW + M] > 140, "the glow is weak at the outline (%d)", glow[40 * TW + M]); /* 158: strongest there */
+        CHECK(glow[40 * TW + M] > glow[40 * TW + M + 6] && glow[40 * TW + M + 6] > glow[40 * TW + M + 12],
+              "the glow does not fade inward (%d, %d, %d)", glow[40 * TW + M], glow[40 * TW + M + 6], glow[40 * TW + M + 12]);
+        CHECK(glow[43 * TW + 56] == 0, "the middle of the tile glows (%d)", glow[43 * TW + 56]);
+        CHECK(glow[40 * TW + 1] == 0, "the transparent margin glows (%d)", glow[40 * TW + 1]);
     }
 
     /* The tint repaints masked pixels in the colour at their brightness; the rest is untouched */
@@ -106,14 +123,14 @@ int main(void) {
     for (int j = 0; j < TH; j++)
         for (int i = 0; i < TW; i++) g_backbuffer[j * FB_WIDTH + i] = grey;
     fb_tint_mask(0, 0, TW, TH, lines, green);
-    uint16_t edge = g_backbuffer[40 * FB_WIDTH + 1];
-    CHECK(g8(edge) > 200 && r8(edge) < 80 && b8(edge) < 110, "a tinted frame pixel is not green (%04x)", edge);
-    CHECK(g_backbuffer[43 * FB_WIDTH + 56] == grey, "the tint reached the tile's interior");
+    uint16_t edge = g_backbuffer[40 * FB_WIDTH + M];
+    CHECK(g8(edge) > 200 && r8(edge) < 80 && b8(edge) < 110, "a tinted outline pixel is not green (%04x)", edge);
+    CHECK(g_backbuffer[43 * FB_WIDTH + 56] == grey, "the tint reached the tile's inside");
 
     /* Two activities on a textured grid; the first runs, the second has the selection */
     snprintf(g_theme.dir, sizeof(g_theme.dir), "%s", dir);
     g_theme.textured_grid = true;
-    g_theme.grid_active_overlay = true;
+    g_theme.grid_active_overlay = false; /* no overlay image needed */
     g_theme.footer_navigation = false;
     g_has_wallpaper = false;
     g_home_layout = HOME_LAYOUT_GRID;
@@ -130,51 +147,58 @@ int main(void) {
     g_physical_nav_enabled = false;
     memset(g_backbuffer, 0, sizeof(g_backbuffer));
     render_activities_screen();
-    uint16_t touch_px = g_backbuffer[(UI_CONTENT_Y + 40) * FB_WIDTH + 7];
+    uint16_t touch_px = g_backbuffer[(UI_CONTENT_Y + 40) * FB_WIDTH + 6 + M];
     CHECK(b8(touch_px) > r8(touch_px) + 40 && b8(touch_px) > 150,
           "running tile without key focus is not the accent colour (%04x, accent %04x)", touch_px, RGB_TEAL);
 
     /* Touch off shows key focus: green, so it differs from the teal focus on the other tile */
     g_touch_enabled = false;
     render_activities_screen();
-    uint16_t nav_px = g_backbuffer[(UI_CONTENT_Y + 40) * FB_WIDTH + 7];
+    uint16_t nav_px = g_backbuffer[(UI_CONTENT_Y + 40) * FB_WIDTH + 6 + M];
     CHECK(g8(nav_px) > b8(nav_px) + 60 && g8(nav_px) > r8(nav_px) + 60,
           "running tile with key focus shown is not green (%04x)", nav_px);
-    /* The idle tile's focus glows inside its own frame (lighter than without focus), not in a box
-       outside it */
-    uint16_t glow_px = g_backbuffer[(UI_CONTENT_Y + 40) * FB_WIDTH + 122 + 5]; /* just inside the frame */
+    /* The idle tile's focus glows inside its own outline (lighter than without focus), not in a
+       box outside it */
+    uint16_t glow_px = g_backbuffer[(UI_CONTENT_Y + 40) * FB_WIDTH + 122 + M + 2]; /* just inside the outline */
     uint16_t gap_focus = g_backbuffer[(UI_CONTENT_Y + 40) * FB_WIDTH + 120];
     g_selected_activity = 0;
     render_activities_screen();
-    uint16_t plain_px = g_backbuffer[(UI_CONTENT_Y + 40) * FB_WIDTH + 122 + 5];
+    uint16_t plain_px = g_backbuffer[(UI_CONTENT_Y + 40) * FB_WIDTH + 122 + M + 2];
     CHECK(g8(glow_px) + b8(glow_px) > g8(plain_px) + b8(plain_px) + 60,
-          "the focused idle tile's frame does not glow (%04x, unfocused %04x)", glow_px, plain_px);
+          "the focused idle tile does not glow inside its outline (%04x, unfocused %04x)", glow_px, plain_px);
     CHECK(g_backbuffer[(UI_CONTENT_Y + 40) * FB_WIDTH + 120] == gap_focus, "the focus is drawn outside the tile");
     g_selected_activity = 1;
     /* Physical Nav with touch on shows key focus in the grid too: the same green running tile */
     g_touch_enabled = true;
     g_physical_nav_enabled = true;
     render_activities_screen();
-    CHECK(g_backbuffer[(UI_CONTENT_Y + 40) * FB_WIDTH + 7] == nav_px, "Physical Nav does not use the green running tile");
+    CHECK(g_backbuffer[(UI_CONTENT_Y + 40) * FB_WIDTH + 6 + M] == nav_px, "Physical Nav does not use the green running tile");
     g_physical_nav_enabled = false;
     g_touch_enabled = false;
 
-    /* Themes without the overlay (Minecraft) keep outlines: the running tile in the theme's
-       success colour, the focus in green. Drawn directly, as with a wallpaper. */
-    g_theme.grid_active_overlay = false;
+    /* A theme that ships tile_active_overlay.png marks the running tile with it (here the plain
+       art again, so no glow), unless Tile highlight is Glow: then it glows like any other, over a
+       wallpaper too (the art is opaque where the glow is) */
+    g_theme.grid_active_overlay = true;
     g_has_wallpaper = true;
     render_activities_screen();
-    uint16_t run_edge = g_backbuffer[(UI_CONTENT_Y + 40) * FB_WIDTH + 7];
-    uint16_t focus_edge = g_backbuffer[(UI_CONTENT_Y + 40) * FB_WIDTH + 6 + TW + 4 + 1];
-    CHECK(run_edge == RGB_GREEN, "running outline is not the theme's success colour (%04x, want %04x)", run_edge, RGB_GREEN);
-    CHECK(focus_edge == 0x370A, "focus outline is not green (%04x)", focus_edge);
-    /* A focused top-row tile keeps the top of its ring: the line on the content's second row */
+    CHECK(g_backbuffer[(UI_CONTENT_Y + 40) * FB_WIDTH + 6 + M] != nav_px,
+          "the theme's overlay image does not replace the glow under Tile highlight Theme");
+    g_tile_highlight = TILE_HIGHLIGHT_GLOW;
+    render_activities_screen();
+    CHECK(g_backbuffer[(UI_CONTENT_Y + 40) * FB_WIDTH + 6 + M] == nav_px,
+          "Tile highlight Glow does not glow over an overlay image and a wallpaper (%04x, want %04x)",
+          g_backbuffer[(UI_CONTENT_Y + 40) * FB_WIDTH + 6 + M], nav_px);
+    /* A focused top-row tile glows along its top edge too: nothing is clipped off */
     snprintf(g_active_activity_id, sizeof(g_active_activity_id), "-1");
     g_selected_activity = 0;
     render_activities_screen();
-    int ring = 0;
-    for (int x = 0; x < FB_WIDTH; x++) ring += g_backbuffer[(UI_CONTENT_Y + 1) * FB_WIDTH + x] == 0x370A;
-    CHECK(ring > 40, "the top of a top-row tile's focus ring is clipped (%d green pixels)", ring);
+    uint16_t top_focus = g_backbuffer[(UI_CONTENT_Y + M) * FB_WIDTH + 6 + 56];
+    g_selected_activity = 1;
+    render_activities_screen();
+    uint16_t top_plain = g_backbuffer[(UI_CONTENT_Y + M) * FB_WIDTH + 6 + 56];
+    CHECK(g8(top_focus) + b8(top_focus) > g8(top_plain) + b8(top_plain) + 60,
+          "a focused top-row tile does not glow at its top edge (%04x, unfocused %04x)", top_focus, top_plain);
     g_touch_enabled = true;
     g_has_wallpaper = false;
 
@@ -183,6 +207,6 @@ int main(void) {
     rmdir(grid);
     rmdir(dir);
     if (fail) return 1;
-    printf("[+] test_remote_running_glow: running tiles glow green with key focus shown, accent otherwise\n");
+    printf("[+] test_remote_running_glow: any tile art glows from its outline: running green with key focus shown, accent otherwise; focus teal\n");
     return 0;
 }

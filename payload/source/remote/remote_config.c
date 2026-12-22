@@ -1097,6 +1097,19 @@ void theme_schedule_tick(time_t now) {
 /* Theme of a remote whose settings name none (first start, older settings file) */
 #define DEFAULT_THEME "colourful"
 
+/* Saved by name, so adding a style never renumbers a saved choice; unknown names read as THEME */
+static const char *const s_tile_highlight_keys[TILE_HIGHLIGHT_COUNT] = { "theme", "glow" };
+
+const char *tile_highlight_key(int style) {
+    return s_tile_highlight_keys[style >= 0 && style < TILE_HIGHLIGHT_COUNT ? style : TILE_HIGHLIGHT_THEME];
+}
+
+int tile_highlight_from_key(const char *key) {
+    for (int i = 0; i < TILE_HIGHLIGHT_COUNT; i++)
+        if (!strcmp(key, s_tile_highlight_keys[i])) return i;
+    return TILE_HIGHLIGHT_THEME;
+}
+
 void load_settings_conf(void) {
     bool theme_set = false;
     g_original_home_activities = true;
@@ -1106,6 +1119,7 @@ void load_settings_conf(void) {
     theme_wallpaper_choices_clear();
     g_theme_auto = false;
     g_prefer_theme_icons = false;
+    g_tile_highlight = TILE_HIGHLIGHT_THEME;
     g_snap_rows = false;
     snprintf(g_theme_day, sizeof(g_theme_day), "light");
     snprintf(g_theme_night, sizeof(g_theme_night), "dark");
@@ -1155,6 +1169,7 @@ void load_settings_conf(void) {
             }
             else if (strcmp(key, "theme_auto") == 0) g_theme_auto = (val == 1);
             else if (strcmp(key, "prefer_theme_icons") == 0) g_prefer_theme_icons = strcmp(sval, "1") == 0;
+            else if (strcmp(key, "tile_highlight") == 0) g_tile_highlight = tile_highlight_from_key(sval);
             else if (strcmp(key, "snap_rows") == 0) g_snap_rows = strcmp(sval, "1") == 0;
             else if (strcmp(key, "theme_day") == 0 && strlen(sval) < sizeof(g_theme_day) && !strchr(sval, '/')) {
                 snprintf(g_theme_day, sizeof(g_theme_day), "%s", sval);
@@ -1253,6 +1268,7 @@ void save_settings_conf(void) {
         "theme=%s\n"
         "theme_auto=%d\n"
         "prefer_theme_icons=%d\n"
+        "tile_highlight=%s\n"
         "snap_rows=%d\n"
         "theme_day=%s\n"
         "theme_night=%s\n"
@@ -1293,6 +1309,7 @@ void save_settings_conf(void) {
         g_theme_manual,
         g_theme_auto ? 1 : 0,
         g_prefer_theme_icons ? 1 : 0,
+        tile_highlight_key(g_tile_highlight),
         g_snap_rows ? 1 : 0,
         g_theme_day,
         g_theme_night,

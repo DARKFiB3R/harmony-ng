@@ -936,14 +936,36 @@ static void blur_bytes(unsigned char *m, int tw, int th, int r) {
     free(tmp);
 }
 
-/* The art's bright, opaque lines (its neon frame) at tw x th, as a 0/255 byte map, cached under
-   path@WxH#kind. kind 'g' spreads them into a soft glow, kind 'l' keeps them sharp, 1 px wider.
-   NULL when the image is missing or has no such lines. */
+/* Pixels of an opaque/transparent map (255/0) that lie within r px of a transparent pixel or of
+   the tile's border: the tile's outline, whatever its art. A separable Chebyshev dilation of the
+   transparent area, then kept only where the tile is opaque. */
+static void outline_band(const unsigned char *opaque, unsigned char *out, int tw, int th, int r) {
+    unsigned char *tmp = malloc((size_t)tw * th);
+    if (!tmp) { memset(out, 0, (size_t)tw * th); return; }
+    for (int y = 0; y < th; y++)
+        for (int x = 0; x < tw; x++) {
+            int near = x < r || x >= tw - r;
+            for (int k = -r; k <= r && !near; k++) near = !opaque[y * tw + x + k];
+            tmp[y * tw + x] = (unsigned char)near;
+        }
+    for (int y = 0; y < th; y++)
+        for (int x = 0; x < tw; x++) {
+            int near = y < r || y >= th - r;
+            for (int k = -r; k <= r && !near; k++) near = tmp[(y + k) * tw + x];
+            out[y * tw + x] = opaque[y * tw + x] && near ? 255 : 0;
+        }
+    free(tmp);
+}
+
+/* The light of the running or focused tile, from the tile art's outline, so any art gets it:
+   kind 'g' is a soft glow falling inward from the edge, kind 'l' the edge itself, 1 px wide, that
+   fb_tint_mask() repaints in the colour. Cached under path@WxH#kind. NULL when the image is
+   missing or has no opaque pixels. */
 static const unsigned char *png_line_mask(const char *path, int tw, int th, char kind) {
     if (!path || !path[0] || tw <= 0 || th <= 0) return NULL;
     char themed[160], key[192], fs_path[256];
     path = theme_stock_path(path, themed, sizeof(themed));
-    snprintf(key, sizeof(key), "%s@%dx%d#%s", path, tw, th, kind == 'g' ? "glow" : "lines");
+    snprintf(key, sizeof(key), "%s@%dx%d#%s", path, tw, th, kind == 'g' ? "inner-glow" : "edge");
     cached_png_t *cached = png_cache_find(key);
     if (cached) return cached->rgba;
     int w = 0, h = 0, comp = 0;
@@ -956,33 +978,31 @@ static const unsigned char *png_line_mask(const char *path, int tw, int th, char
     g_png_scales++;
     if (!original && !png_cache_add(path, w, h, raw)) stbi_image_free(raw);
     if (!scaled) return NULL;
-    unsigned char *mask = malloc((size_t)tw * th);
-    if (!mask) { free(scaled); return NULL; }
-    int lit = 0;
+    unsigned char *opaque = malloc((size_t)tw * th), *mask = malloc((size_t)tw * th);
+    if (!opaque || !mask) { free(scaled); free(opaque); free(mask); return NULL; }
+    int solid = 0;
     for (int n = 0; n < tw * th; n++) {
-        const unsigned char *p = scaled + n * 4;
-        int lum = (p[0] * 77 + p[1] * 150 + p[2] * 29) >> 8;
-        mask[n] = (p[3] > 60 && lum > 110) ? 255 : 0;
-        lit += mask[n] != 0;
+        opaque[n] = scaled[n * 4 + 3] > 60 ? 255 : 0;
+        solid += opaque[n] != 0;
     }
     free(scaled);
-    if (!lit) {
-        /* Art without bright lines has nothing to glow: remembered as no mask */
+    if (!solid) {
+        free(opaque);
         free(mask);
-        png_cache_add(key, 0, 0, NULL);
+        png_cache_add(key, 0, 0, NULL); /* remembered as no mask */
         return NULL;
     }
     if (kind == 'g') {
-        /* Two box blurs approximate a Gaussian of about 3 px, then a gain lets the lines
-           themselves saturate */
-        blur_bytes(mask, tw, th, 3);
-        blur_bytes(mask, tw, th, 3);
-        for (int n = 0; n < tw * th; n++) { int v = mask[n] * 29 / 16; mask[n] = (unsigned char)(v > 255 ? 255 : v); }
+        /* A 3 px band along the outline, blurred twice (about a 6 px Gaussian), doubled so the
+           edge saturates, and kept inside the tile */
+        outline_band(opaque, mask, tw, th, 3);
+        blur_bytes(mask, tw, th, 5);
+        blur_bytes(mask, tw, th, 5);
+        for (int n = 0; n < tw * th; n++) mask[n] = opaque[n] ? (unsigned char)(mask[n] > 127 ? 255 : mask[n] * 2) : 0;
     } else {
-        /* A 3 x 3 dilation also takes the lines' resampled, darker edges */
-        blur_bytes(mask, tw, th, 1);
-        for (int n = 0; n < tw * th; n++) mask[n] = mask[n] ? 255 : 0;
+        outline_band(opaque, mask, tw, th, 1);
     }
+    free(opaque);
     if (!png_cache_add(key, tw, th, mask)) { free(mask); return NULL; }
     return mask;
 }

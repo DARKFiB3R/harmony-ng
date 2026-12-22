@@ -278,6 +278,9 @@ void execute_settings_action(int idx) {
                 else load_activities();
                 pthread_mutex_unlock(&g_render_mutex);
                 break;
+            case SETTINGS_TILE_HIGHLIGHT:
+                g_tile_highlight = (g_tile_highlight + 1) % TILE_HIGHLIGHT_COUNT;
+                break;
             default: return;
         }
         save_settings_conf();

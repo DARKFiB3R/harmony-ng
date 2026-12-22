@@ -20,6 +20,7 @@ typedef struct {
     bool charging;
     const char *wallpaper;  /* the theme's wallpaper choice: a file its theme.json lists */
     bool show_active;    /* Config > Active label on (off by default) */
+    const char *tile_highlight; /* Display > Themes > Tile highlight key, NULL = theme */
     bool physical_nav;   /* the bottom keys drive the screen: the --select item shows key focus */
     bool no_hub;
     int link_loss;       /* percent of link reports and Hub replies lost; 0 shows four bars */

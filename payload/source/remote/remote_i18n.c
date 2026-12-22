@@ -538,6 +538,10 @@ static const char * const g_remote_strings[STR_COUNT][REMOTE_LANG_COUNT] = {
     { "Theme schedule", "Designplan", "Planning theme", "Themaschema", "Horario de tema", "Pianifica tema", "תזמון ערכה" },
     /* STR_WALLPAPER */
     { "Wallpaper", "Hintergrund", "Fond d'ecran", "Achtergrond", "Fondo", "Sfondo", "טפט" },
+    /* STR_TILE_HIGHLIGHT: how a graphic theme marks the running tile */
+    { "Tile highlight", "Kachelmarkierung", "Tuile active", "Tegelmarkering", "Resaltar mosaico", "Evidenzia tile", "הדגשת אריח" },
+    /* STR_HIGHLIGHT_GLOW */
+    { "Glow", "Leuchten", "Lueur", "Gloed", "Brillo", "Bagliore", "זוהר" },
 };
 
 /* Match the effective language: an English fallback must use English geometry too. */

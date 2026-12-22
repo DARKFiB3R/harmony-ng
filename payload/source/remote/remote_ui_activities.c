@@ -423,13 +423,12 @@ static void draw_tile_ring(int x, int y, int w, int h, uint16_t halo, uint16_t l
 #define RGB_AMBER_HALO 0x9AA3
 
 /* Key focus on a textured tile, inside the tile so it is the same on all sides and never clipped
-   at the page edges. Neon line art (themes that ship tile_active_overlay.png) glows: a blur of
-   the tile art's bright lines, cached per size, in the accent colour. Other textured themes, such
-   as Minecraft, get a green ring on the tile's rounded frame. */
+   at the page edges: a soft glow falling inward from the tile art's outline, cached per size, in
+   the accent colour. Any art gets it; a ring only when the tile image can't be read. */
 static void draw_tile_focus(int x, int y, int w, int h) {
     char tile_path[96];
     snprintf(tile_path, sizeof(tile_path), "%s/grid/tile.png", g_theme.dir);
-    const unsigned char *glow = g_theme.grid_active_overlay ? fb_png_glow_mask(tile_path, w, h) : NULL;
+    const unsigned char *glow = fb_png_glow_mask(tile_path, w, h);
     if (glow) fb_screen_blend_mask(x, y, w, h, glow, RGB_TEAL);
     else draw_tile_ring(x, y, w, h, RGB_FOCUS_GREEN_HALO, RGB_RUNNING_GREEN);
 }
@@ -441,12 +440,11 @@ static uint16_t running_tile_colour(void) {
     return (g_physical_nav_enabled || !g_touch_enabled) ? RGB_RUNNING_GREEN : RGB_TEAL;
 }
 
-/* The running tile, in place of a theme's tile_active_overlay.png: its neon frame repainted in the
-   running colour, with the same glow as the focus. With key focus on it as well, the glow is the
-   focus colour instead. Returns false for themes without that overlay, or whose tile art has no
-   bright lines (they keep the overlay image). */
+/* The running tile: its outline repainted in the running colour, with the same inward glow as the
+   focus, on any tile art. With key focus on it as well, the glow is the focus colour instead.
+   Returns false only when the tile image can't be read (then a ring marks it). A theme's
+   tile_active_overlay.png comes first under Tile highlight THEME. */
 static bool draw_tile_running(int x, int y, int w, int h, bool selected) {
-    if (!g_theme.grid_active_overlay) return false;
     char tile_path[96];
     snprintf(tile_path, sizeof(tile_path), "%s/grid/tile.png", g_theme.dir);
     const unsigned char *lines = fb_png_line_mask(tile_path, w, h);
@@ -465,10 +463,16 @@ static bool render_textured_grid_activity(int idx, int x, int y, int w, int h,
     snprintf(tile_path, sizeof(tile_path), "%s/grid/tile.png", g_theme.dir);
     if (!blit_png_file(x, y, w, h, tile_path)) return false;
 
-    bool drew_overlay = active && !confirm && draw_tile_running(x, y, w, h, selected);
-    if (!drew_overlay && g_theme.grid_active_overlay && active && !confirm) {
+    /* Tile highlight THEME: a theme's own tile_active_overlay.png marks the running tile, and the
+       glow marks it when the theme has none. GLOW: the glow always, the overlay only if it fails. */
+    bool drew_overlay = false;
+    if (active && !confirm) {
         snprintf(tile_path, sizeof(tile_path), "%s/grid/tile_active_overlay.png", g_theme.dir);
-        drew_overlay = blit_png_file(x, y, w, h, tile_path);
+        bool theme_first = g_theme.grid_active_overlay && g_tile_highlight == TILE_HIGHLIGHT_THEME;
+        if (theme_first) drew_overlay = blit_png_file(x, y, w, h, tile_path);
+        if (!drew_overlay) drew_overlay = draw_tile_running(x, y, w, h, selected);
+        if (!drew_overlay && g_theme.grid_active_overlay && !theme_first)
+            drew_overlay = blit_png_file(x, y, w, h, tile_path);
     }
     if (confirm || (active && !drew_overlay)) {
         draw_tile_ring(x, y, w, h, RGB_AMBER_HALO, confirm ? RGB_YELLOW : RGB_GREEN);

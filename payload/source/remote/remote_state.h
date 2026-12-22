@@ -344,6 +344,13 @@ extern int g_clock_format;
 extern bool g_clean_wake;
 extern bool g_theme_auto;
 extern bool g_prefer_theme_icons;
+/* Display > Themes > Tile highlight: how a graphic theme marks the running tile. THEME uses the
+ * theme's tile_active_overlay.png when it ships one, else the glow; GLOW always glows. Later
+ * styles go before TILE_HIGHLIGHT_COUNT. */
+enum { TILE_HIGHLIGHT_THEME, TILE_HIGHLIGHT_GLOW, TILE_HIGHLIGHT_COUNT };
+extern int g_tile_highlight;
+const char *tile_highlight_key(int style);
+int tile_highlight_from_key(const char *key);
 /* Display → Snap to rows: Original's footer grid comes to rest with whole rows showing */
 extern bool g_snap_rows;
 extern char g_theme_day[32], g_theme_night[32], g_theme_manual[32];
