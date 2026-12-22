@@ -173,11 +173,11 @@ static void add_release_notice(cJSON *st, const char *remote_ver, int has_update
      * the commit of its installed build, else the branch list (the channel value is the folder,
      * "/" as "-": not always a branch name GitHub knows) */
     char sha[41];
-    if (ch.kind == OTA_CH_PR) snprintf(url, sizeof(url), "https://github.com/Harmony-NG/harmony-ng/pull/%ld", ch.pr);
+    if (ch.kind == OTA_CH_PR) snprintf(url, sizeof(url), HARMONY_OTA_DEV_REPO "/pull/%ld", ch.pr);
     else if (ch.kind == OTA_CH_BRANCH && installed_build_sha(&ch, sha))
-        snprintf(url, sizeof(url), "https://github.com/Harmony-NG/harmony-ng/commit/%s", sha);
-    else if (ch.kind == OTA_CH_BRANCH) snprintf(url, sizeof(url), "https://github.com/Harmony-NG/harmony-ng/branches");
-    else if (ch.kind == OTA_CH_NIGHTLY) snprintf(url, sizeof(url), "https://github.com/Harmony-NG/harmony-ng/commits/main");
+        snprintf(url, sizeof(url), HARMONY_OTA_DEV_REPO "/commit/%s", sha);
+    else if (ch.kind == OTA_CH_BRANCH) snprintf(url, sizeof(url), HARMONY_OTA_DEV_REPO "/branches");
+    else if (ch.kind == OTA_CH_NIGHTLY) snprintf(url, sizeof(url), HARMONY_OTA_DEV_REPO "/commits/main");
     else snprintf(url, sizeof(url), "https://github.com/Harmony-NG/harmony-ng/releases%s%s", rv[0] ? "/tag/v" : "", rv);
     cJSON_AddBoolToObject(st, "ota_installable", installable);
     cJSON_AddStringToObject(st, "release_url", url);

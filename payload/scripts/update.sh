@@ -105,6 +105,10 @@ fi
 [ "$UPDATE_CHANNEL" = beta ] && DEFAULT_OTA="$OTA_BETA"
 # The development builds' branch (one folder per build)
 OTA_DEV="https://raw.githubusercontent.com/DARKFiB3R/harmony-ng/ota-dev"
+# The repository those builds come from (HARMONY_OTA_DEV_REPO, ota_source.h): its pages are the
+# development channels' links (dev_channel_url)
+OTA_DEV_REPO="https://github.com/${OTA_DEV#https://raw.githubusercontent.com/}"
+OTA_DEV_REPO="${OTA_DEV_REPO%/ota-dev}"
 # A usable update source: http(s):// and URL characters only (it ends up in wget arguments).
 repo_ok() {
   case "$1" in
@@ -1153,15 +1157,15 @@ installed_build_sha() {
 # value is the folder, "/" as "-": not a branch name GitHub knows)
 dev_channel_url() {
   case "$UPDATE_CHANNEL" in
-    pr:*) echo "https://github.com/Harmony-NG/harmony-ng/pull/${UPDATE_CHANNEL#pr:}" ;;
+    pr:*) echo "$OTA_DEV_REPO/pull/${UPDATE_CHANNEL#pr:}" ;;
     branch:*)
       _bsha=$(installed_build_sha)
       if [ -n "$_bsha" ]; then
-        echo "https://github.com/Harmony-NG/harmony-ng/commit/$_bsha"
+        echo "$OTA_DEV_REPO/commit/$_bsha"
       else
-        echo "https://github.com/Harmony-NG/harmony-ng/branches"
+        echo "$OTA_DEV_REPO/branches"
       fi ;;
-    *) echo "https://github.com/Harmony-NG/harmony-ng/commits/main" ;;
+    *) echo "$OTA_DEV_REPO/commits/main" ;;
   esac
 }
 

@@ -41,6 +41,9 @@ GH = "https://raw.githubusercontent.com/Harmony-NG/harmony-ng/"
 # The development builds' folder the firmware uses (HARMONY_OTA_DEV_URL, ota_source.h): upstream's
 # is GH + "ota-dev"; a fork that publishes its own development builds names its own
 OTA_DEV = re.search(r'#define HARMONY_OTA_DEV_URL "([^"]+)"', (SRC / "ota_source.h").read_text()).group(1) + "/"
+# The repository the firmware's development builds come from (HARMONY_OTA_DEV_REPO, ota_source.h):
+# a development channel's release_url is one of its pages
+DEV_REPO = re.search(r'#define HARMONY_OTA_DEV_REPO "([^"]+)"', (SRC / "ota_source.h").read_text()).group(1)
 
 # hub_fetch stand-in: --probe works; a download copies <serve>/<path after Harmony-NG/harmony-ng/>
 # (the old test layout http://pkg.invalid/ota/<path> is served from <serve>/<path>)
@@ -203,12 +206,12 @@ class DevChannel(unittest.TestCase):
                          f"version=2.9.9.58\nchannel=branch:feat-x\nsha={commit}\n")
         self.real_hub_util()
         c = self.run_cmd("check")
-        self.assertIn(f'"release_url":"https://github.com/Harmony-NG/harmony-ng/commit/{commit}"', c.stdout, c.stdout + c.stderr)
+        self.assertIn(f'"release_url":"{DEV_REPO}/commit/{commit}"', c.stdout, c.stdout + c.stderr)
         # another branch's channel, or an installed version that differs: the branch list
         self.channel("branch:other")
         self.publish("gh/ota-dev/branch/other", "2.9.9.59", dev_channel="branch:other")
         c = self.run_cmd("check")
-        self.assertIn('"release_url":"https://github.com/Harmony-NG/harmony-ng/branches"', c.stdout, c.stdout + c.stderr)
+        self.assertIn(f'"release_url":"{DEV_REPO}/branches"', c.stdout, c.stdout + c.stderr)
         self.assertNotIn("/tree/", c.stdout)
         # a release installed afterwards: the record goes
         self.real_hub_util()
@@ -375,7 +378,7 @@ class DevChannel(unittest.TestCase):
         conf = (self.data / "update_state.conf").read_text()
         self.assertIn("source=" + OTA_DEV + "pr/317\n", conf)
         self.assertIn("channel=pr:317\n", conf)
-        self.assertIn("release_url=https://github.com/Harmony-NG/harmony-ng/pull/317\n", conf)
+        self.assertIn(f"release_url={DEV_REPO}/pull/317\n", conf)
         self.assertIn("available=1\n", conf)
         self.assertFalse(any("api.github.com" in u or "VERSION_V4" in u for u in self.fetched()), self.fetched())
 

@@ -8,6 +8,10 @@
  * pr/<N>, branch/<name>). Used only on a development channel (ota_channel.h), and then always:
  * no update_repo setting or request source replaces it. */
 #define HARMONY_OTA_DEV_URL "https://raw.githubusercontent.com/DARKFiB3R/harmony-ng/ota-dev"
+/* The repository those development builds are built from: the update notice links to its pull
+ * request, commit, branch list or main's commits (a development build has no release page).
+ * Releases keep linking to the official repository, where they come from. */
+#define HARMONY_OTA_DEV_REPO "https://github.com/DARKFiB3R/harmony-ng"
 #include <ctype.h>
 #include <string.h>   /* (and features.h: on uClibc-ng, bits/uClibc_config.h) */
 

@@ -27,6 +27,7 @@
 import base64
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -37,6 +38,10 @@ from mock_mqtt import MockBroker, MockClient  # noqa: E402
 
 PORT_OFF, PORT_ON, PORT_NOKEY, PORT_WS, PORT_MQTT_OPEN, PORT_MQTT_LOGIN = 9150, 9151, 9152, 9153, 9154, 9155
 SHA = "0123456789abcdef0123456789abcdef01234567"
+# The repository the firmware's development builds come from (HARMONY_OTA_DEV_REPO, ota_source.h):
+# a development channel's release_url is one of its pages
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "payload", "source", "ota_source.h")) as _f:
+    DEV_REPO = re.search(r'#define HARMONY_OTA_DEV_REPO "([^"]+)"', _f.read()).group(1)
 failures = []
 
 
@@ -145,7 +150,7 @@ def main():
                   "the last check is dropped (version, flag, source)")
             st, r = hub.http_get("/api/update-status", headers=ADMIN)
             check(r.get("channel") == "pr" and r.get("channel_pr") == 317 and r.get("channel_branch") is None
-                  and r.get("release_url") == "https://github.com/Harmony-NG/harmony-ng/pull/317"
+                  and r.get("release_url") == DEV_REPO + "/pull/317"
                   and r.get("dev_channel_allowed") is True and r.get("dev_channel_refusal") is None, "status on pr:317", r)
             for body, why in (({"channel": "pr", "pr": 0}, "pr 0"), ({"channel": "pr", "pr": "317x"}, "pr 317x"),
                               ({"channel": "pr", "pr": 1000000}, "pr 1000000"), ({"channel": "pr"}, "pr without a number"),
@@ -162,18 +167,18 @@ def main():
             # installed build of that branch, else the branch list
             ib = os.path.join(hub.data_dir, "installed_build")
             st, r = hub.http_get("/api/update-status", headers=ADMIN)
-            check(r.get("release_url") == "https://github.com/Harmony-NG/harmony-ng/branches", "branch: the branch list", r.get("release_url"))
+            check(r.get("release_url") == DEV_REPO + "/branches", "branch: the branch list", r.get("release_url"))
             cur0 = r.get("current_version")
             write(ib, "version=%s\nchannel=branch:fix-x\nsha=%s\n" % (cur0, SHA))
             st, r = hub.http_get("/api/update-status", headers=ADMIN)
-            check(r.get("release_url") == "https://github.com/Harmony-NG/harmony-ng/commit/" + SHA,
+            check(r.get("release_url") == DEV_REPO + "/commit/" + SHA,
                   "branch: the commit of the installed build of it", r.get("release_url"))
             for text, why in (("version=%s\nchannel=branch:other\nsha=%s\n" % (cur0, SHA), "another branch"),
                               ("version=0.0.1.5\nchannel=branch:fix-x\nsha=%s\n" % SHA, "not the running version"),
                               ("version=%s\nchannel=branch:fix-x\nsha=%s'\n" % (cur0, SHA[:39]), "not a commit id")):
                 write(ib, text)
                 st, r = hub.http_get("/api/update-status", headers=ADMIN)
-                check(r.get("release_url") == "https://github.com/Harmony-NG/harmony-ng/branches", "branch, %s: the branch list" % why,
+                check(r.get("release_url") == DEV_REPO + "/branches", "branch, %s: the branch list" % why,
                       r.get("release_url"))
             os.unlink(ib)
             st, r = hub.http_post("/api/update-channel", {"channel": "nightly"}, headers=GUEST)
