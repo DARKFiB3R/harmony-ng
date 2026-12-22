@@ -23,6 +23,7 @@ from __future__ import annotations
 import hashlib
 import io
 import pathlib
+import re
 import subprocess
 import sys
 import tarfile
@@ -37,6 +38,9 @@ SRC = REPO_DIR / "payload" / "source"
 REL_SEED = "".join("%02x" % i for i in range(1, 33))
 DEV_SEED = "".join("%02x" % i for i in range(33, 65))
 GH = "https://raw.githubusercontent.com/Harmony-NG/harmony-ng/"
+# The development builds' folder the firmware uses (HARMONY_OTA_DEV_URL, ota_source.h): upstream's
+# is GH + "ota-dev"; a fork that publishes its own development builds names its own
+OTA_DEV = re.search(r'#define HARMONY_OTA_DEV_URL "([^"]+)"', (SRC / "ota_source.h").read_text()).group(1) + "/"
 
 # hub_fetch stand-in: --probe works; a download copies <serve>/<path after Harmony-NG/harmony-ng/>
 # (the old test layout http://pkg.invalid/ota/<path> is served from <serve>/<path>)
@@ -54,6 +58,7 @@ done
 url="${url%%\\?*}"
 echo "$url" >> "$UPD_FETCH_LOG"
 case "$url" in
+  @OTA_DEV@*) rel="${url#@OTA_DEV@}"; f="$UPD_SERVE/gh/ota-dev/$rel" ;;
   https://raw.githubusercontent.com/Harmony-NG/harmony-ng/*) rel="${url#https://raw.githubusercontent.com/Harmony-NG/harmony-ng/}"; f="$UPD_SERVE/gh/$rel" ;;
   http://pkg.invalid/ota/*) f="$UPD_SERVE/${url#http://pkg.invalid/ota/}" ;;
   *) echo "hub_fetch: $url: not found" >&2; exit 1 ;;
@@ -96,7 +101,7 @@ class DevChannel(unittest.TestCase):
         r = self.root = u.root
         self.data = u.data
         self.log = r / "fetch.log"
-        u.write(self.data / "bin" / "hub_fetch", FAKE_FETCH, 0o755)
+        u.write(self.data / "bin" / "hub_fetch", FAKE_FETCH.replace("@OTA_DEV@", OTA_DEV), 0o755)
         self.real_hub_util()
         u.serve_bundle()
         self.pkg = (r / "serve" / "hub_ota.tar.gz").read_bytes()
@@ -182,7 +187,7 @@ class DevChannel(unittest.TestCase):
         self.assertEqual(a.returncode, 0, a.stdout + a.stderr)
         self.assertEqual(self.version(), "2.9.9.58")
         self.assertIn("signed by the development key for the pr:317 channel", a.stdout)
-        self.assertTrue(all(u.startswith(GH + "ota-dev/pr/317/") for u in self.fetched()), self.fetched())
+        self.assertTrue(all(u.startswith(OTA_DEV + "pr/317/") for u in self.fetched()), self.fetched())
         self.assertFalse((self.data / "update_channel_switch").exists(), "the marker goes after a good update")
         self.assertEqual((self.data / "remote_ui.version").read_text().strip(), "2.9.9.58")
 
@@ -368,7 +373,7 @@ class DevChannel(unittest.TestCase):
         self.assertIn('"update_available":true', c.stdout, c.stdout + c.stderr)
         self.assertIn('"channel":"pr:317"', c.stdout)
         conf = (self.data / "update_state.conf").read_text()
-        self.assertIn("source=" + GH + "ota-dev/pr/317\n", conf)
+        self.assertIn("source=" + OTA_DEV + "pr/317\n", conf)
         self.assertIn("channel=pr:317\n", conf)
         self.assertIn("release_url=https://github.com/Harmony-NG/harmony-ng/pull/317\n", conf)
         self.assertIn("available=1\n", conf)
@@ -381,12 +386,17 @@ class DevChannel(unittest.TestCase):
         self.assertFalse(any("api.github.com" in u for u in self.fetched()), "no release list fallback")
 
     def test_stale_dev_source_not_used_on_stable(self):
-        self.channel(None)
-        (self.data / "update_state.conf").write_text(f"source={GH}ota-dev/pr/317\nchannel=pr:317\n")
-        self.run_cmd("fetch-remote-ota")
-        self.assertTrue(self.fetched(), "nothing fetched")
-        self.assertFalse(any("ota-dev" in u for u in self.fetched()), self.fetched())
-        self.assertIn(GH + "ota4/manifest.json", self.fetched())
+        # the firmware's own development folder, and upstream's under both its names
+        for dev in dict.fromkeys((OTA_DEV, GH + "ota-dev/", "https://raw.githubusercontent.com/iranl/harmony-ng/ota-dev/")):
+            with self.subTest(dev=dev):
+                self.channel(None)
+                (self.data / "update_state.conf").write_text(f"source={dev}pr/317\nchannel=pr:317\n")
+                if self.log.exists():
+                    self.log.unlink()
+                self.run_cmd("fetch-remote-ota")
+                self.assertTrue(self.fetched(), "nothing fetched")
+                self.assertFalse(any("ota-dev" in u for u in self.fetched()), self.fetched())
+                self.assertIn(GH + "ota4/manifest.json", self.fetched())
 
     def test_fetch_remote_ota_image_names(self):
         """hub_rf names the remote image (REMOTE_OTA_IMAGE, rf_ota.h): the static one by default,

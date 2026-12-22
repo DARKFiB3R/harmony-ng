@@ -156,8 +156,12 @@ if [ "$DEV_CHANNEL" = 1 ]; then
   REPO="$DEV_URL"
   TOKEN_ARG=""
 else
+  # This fork publishes its own development builds (OTA_DEV); a source left from upstream's
+  # development branch (Harmony-NG, or its old name iranl) is just as stale on stable and beta.
   case "$REPO" in
     "$OTA_DEV"|"$OTA_DEV"/*) REPO="$DEFAULT_OTA" ;;
+    https://raw.githubusercontent.com/Harmony-NG/harmony-ng/ota-dev|https://raw.githubusercontent.com/Harmony-NG/harmony-ng/ota-dev/*) REPO="$DEFAULT_OTA" ;;
+    https://raw.githubusercontent.com/iranl/harmony-ng/ota-dev|https://raw.githubusercontent.com/iranl/harmony-ng/ota-dev/*) REPO="$DEFAULT_OTA" ;;
   esac
 fi
 
