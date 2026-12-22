@@ -5,6 +5,7 @@
  *
  *   remote_render render    --root DIR [state options] -o out.png
  *   remote_render sheet     --root DIR [--icons DIR] [--title T] -o out.png
+ *   remote_render bench     --root DIR [state options] -o out.png   (time per frame while dragging)
  *   remote_render compare   --root DIR --set "Label=ICONDIR" ... -o out.png
  *   remote_render rasterize --svg in.svg --size N [--color #RRGGBB] [--pad F] -o out.png
  *   remote_render font      --ttf in.ttf --px N --height H --baseline B [--chars TEXT] -o out.faa
@@ -318,6 +319,22 @@ int main(int argc, char **argv) {
     } else if (!strcmp(cmd, "render")) {
         render_load(&o);
         render_frame();
+        write_backbuffer(out, scale);
+    } else if (!strcmp(cmd, "bench")) {
+        /* Draws the screen at 200 scroll positions, as a finger drag does, and reports the mean
+           time per frame. -o names a PNG of the last frame. */
+        render_load(&o);
+        struct timespec a, b;
+        const int frames = getenv("BENCH_FRAMES") ? atoi(getenv("BENCH_FRAMES")) : 200;
+        clock_gettime(CLOCK_MONOTONIC, &a);
+        for (int i = 0; i < frames; i++) {
+            int step = i % 100;
+            list_scroll_set_drag(o.scroll + (step < 50 ? step : 100 - step) * 3);
+            render_frame();
+        }
+        clock_gettime(CLOCK_MONOTONIC, &b);
+        double us = ((b.tv_sec - a.tv_sec) * 1e9 + (b.tv_nsec - a.tv_nsec)) / 1e3 / frames;
+        printf("%.1f us per frame over %d frames\n", us, frames);
         write_backbuffer(out, scale);
     } else if (!strcmp(cmd, "sheet")) {
         render_load(&o);

@@ -658,12 +658,39 @@ static void blit_rgba(int dst_x, int dst_y, const unsigned char *data, int w, in
                       bool recolor, icon_style_t style, bool silhouette) {
     if (!silhouette && style != ICON_PLAIN && g_theme.icon_light && !g_has_wallpaper)
         icon_light(dst_x, dst_y, w, h, icon_tint(data, w, h), style);
-    for (int y = 0; y < h; y++) {
+    /* Clip once: the rows and columns on screen */
+    int y0 = g_clip_y0 - dst_y > 0 ? g_clip_y0 - dst_y : 0;
+    int y1 = g_clip_y1 - dst_y < h ? g_clip_y1 - dst_y : h;
+    int x0 = -dst_x > 0 ? -dst_x : 0;
+    int x1 = FB_WIDTH - dst_x < w ? FB_WIDTH - dst_x : w;
+    if (!recolor && !silhouette) {
+        /* The common case (tile artwork, colour icons): the same blend as below, without the
+           per-pixel checks */
+        for (int y = y0; y < y1; y++) {
+            const unsigned char *pixel = &data[(y * w + x0) * 4];
+            uint16_t *dst = &g_backbuffer[(dst_y + y) * FB_WIDTH + dst_x + x0];
+            for (int x = x0; x < x1; x++, pixel += 4, dst++) {
+                uint32_t a = pixel[3];
+                if (a == 0) continue;
+                uint32_t r = pixel[0], g = pixel[1], b = pixel[2];
+                if (a == 255) {
+                    *dst = ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3);
+                    continue;
+                }
+                uint16_t bg = *dst;
+                uint32_t ia = 255 - a;
+                uint32_t out_r = (uint8_t)((r * a + (((bg >> 11) & 0x1F) << 3) * ia) >> 8);
+                uint32_t out_g = (uint8_t)((g * a + (((bg >> 5) & 0x3F) << 2) * ia) >> 8);
+                uint32_t out_b = (uint8_t)((b * a + ((bg & 0x1F) << 3) * ia) >> 8);
+                *dst = ((out_r >> 3) << 11) | ((out_g >> 2) << 5) | (out_b >> 3);
+            }
+        }
+        return;
+    }
+    for (int y = y0; y < y1; y++) {
         int py = dst_y + y;
-        if (py < g_clip_y0 || py >= g_clip_y1) continue;
-        for (int x = 0; x < w; x++) {
+        for (int x = x0; x < x1; x++) {
             int px = dst_x + x;
-            if (px < 0 || px >= FB_WIDTH) continue;
             const unsigned char *pixel = &data[(y * w + x) * 4];
             uint32_t a = pixel[3];
             if (a == 0) continue;
@@ -968,43 +995,77 @@ const unsigned char *fb_png_line_mask(const char *path, int tw, int th) {
     return png_line_mask(path, tw, th, 'l');
 }
 
+/* The masks below run on every frame of a grid drag, and the 950's ARM9 has no divide
+   instruction: each "/ 255" is a library call. Tables and an exact shift give the same
+   results without dividing per pixel. */
+static uint8_t s_expand5[32], s_expand6[64]; /* RGB565 channel -> 0..255, as v * 255 / 31 (63) */
+
+static void expand_tables(void) {
+    if (s_expand5[31]) return;
+    for (int v = 0; v < 32; v++) s_expand5[v] = (uint8_t)(v * 255 / 31);
+    for (int v = 0; v < 64; v++) s_expand6[v] = (uint8_t)(v * 255 / 63);
+}
+
+/* p / 255 for 0 <= p < 65535 (checked for every value) */
+static inline int div255(int p) { return (p + (p >> 8) + 1) >> 8; }
+
+/* The rows and columns of a w x h mask at x, y that are on screen and inside the clip */
+static bool mask_clip(int x, int y, int w, int h, int *i0, int *i1, int *j0, int *j1) {
+    *j0 = g_clip_y0 - y > 0 ? g_clip_y0 - y : 0;
+    *j1 = g_clip_y1 - y < h ? g_clip_y1 - y : h;
+    *i0 = -x > 0 ? -x : 0;
+    *i1 = FB_WIDTH - x < w ? FB_WIDTH - x : w;
+    return *j0 < *j1 && *i0 < *i1;
+}
+
 void fb_tint_mask(int x, int y, int w, int h, const unsigned char *mask, uint16_t colour) {
-    if (!mask) return;
-    int cr = ((colour >> 11) & 31) * 255 / 31, cg = ((colour >> 5) & 63) * 255 / 63, cb = (colour & 31) * 255 / 31;
-    for (int j = 0; j < h; j++) {
-        int py = y + j;
-        if (py < g_clip_y0 || py >= g_clip_y1) continue;
-        for (int i = 0; i < w; i++) {
-            int px = x + i;
-            if (px < 0 || px >= FB_WIDTH || !mask[j * w + i]) continue;
-            uint16_t d = g_backbuffer[py * FB_WIDTH + px];
-            int lum = (((d >> 11) & 31) * 255 / 31 * 77 + ((d >> 5) & 63) * 255 / 63 * 150 + (d & 31) * 255 / 31 * 29) >> 8;
-            /* The line's own brightness in the new colour; full colour at about 80 % brightness */
-            int r = lum * cr / 200, g = lum * cg / 200, b = lum * cb / 200;
-            if (r > 255) r = 255;
-            if (g > 255) g = 255;
-            if (b > 255) b = 255;
-            g_backbuffer[py * FB_WIDTH + px] = (uint16_t)(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
+    int i0, i1, j0, j1;
+    if (!mask || !mask_clip(x, y, w, h, &i0, &i1, &j0, &j1)) return;
+    expand_tables();
+    int cr = s_expand5[(colour >> 11) & 31], cg = s_expand6[(colour >> 5) & 63], cb = s_expand5[colour & 31];
+    /* The line's own brightness in the new colour; full colour at about 80 % brightness */
+    uint8_t tr[256], tg[256], tb[256];
+    for (int lum = 0; lum < 256; lum++) {
+        int r = lum * cr / 200, g = lum * cg / 200, b = lum * cb / 200;
+        tr[lum] = (uint8_t)(r > 255 ? 255 : r);
+        tg[lum] = (uint8_t)(g > 255 ? 255 : g);
+        tb[lum] = (uint8_t)(b > 255 ? 255 : b);
+    }
+    for (int j = j0; j < j1; j++) {
+        const unsigned char *m = mask + j * w;
+        uint16_t *row = g_backbuffer + (y + j) * FB_WIDTH + x;
+        for (int i = i0; i < i1; i++) {
+            if (!m[i]) continue;
+            uint16_t d = row[i];
+            int lum = (s_expand5[(d >> 11) & 31] * 77 + s_expand6[(d >> 5) & 63] * 150 + s_expand5[d & 31] * 29) >> 8;
+            row[i] = (uint16_t)(((tr[lum] >> 3) << 11) | ((tg[lum] >> 2) << 5) | (tb[lum] >> 3));
         }
     }
 }
 
 void fb_screen_blend_mask(int x, int y, int w, int h, const unsigned char *mask, uint16_t colour) {
-    if (!mask) return;
-    int cr = ((colour >> 11) & 31) * 255 / 31, cg = ((colour >> 5) & 63) * 255 / 63, cb = (colour & 31) * 255 / 31;
-    for (int j = 0; j < h; j++) {
-        int py = y + j;
-        if (py < g_clip_y0 || py >= g_clip_y1) continue;
-        for (int i = 0; i < w; i++) {
-            int px = x + i, a = mask[j * w + i];
-            if (px < 0 || px >= FB_WIDTH || a == 0) continue;
-            uint16_t d = g_backbuffer[py * FB_WIDTH + px];
-            int dr = ((d >> 11) & 31) * 255 / 31, dg = ((d >> 5) & 63) * 255 / 63, db = (d & 31) * 255 / 31;
-            /* screen: 1 - (1 - dst)(1 - colour x a) */
-            int r = 255 - (255 - dr) * (255 - cr * a / 255) / 255;
-            int g = 255 - (255 - dg) * (255 - cg * a / 255) / 255;
-            int b = 255 - (255 - db) * (255 - cb * a / 255) / 255;
-            g_backbuffer[py * FB_WIDTH + px] = (uint16_t)(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
+    int i0, i1, j0, j1;
+    if (!mask || !mask_clip(x, y, w, h, &i0, &i1, &j0, &j1)) return;
+    expand_tables();
+    int cr = s_expand5[(colour >> 11) & 31], cg = s_expand6[(colour >> 5) & 63], cb = s_expand5[colour & 31];
+    /* screen: 1 - (1 - dst)(1 - colour x a); kr[a] = 255 - colour x a */
+    uint8_t kr[256], kg[256], kb[256];
+    for (int a = 0; a < 256; a++) {
+        kr[a] = (uint8_t)(255 - cr * a / 255);
+        kg[a] = (uint8_t)(255 - cg * a / 255);
+        kb[a] = (uint8_t)(255 - cb * a / 255);
+    }
+    for (int j = j0; j < j1; j++) {
+        const unsigned char *m = mask + j * w;
+        uint16_t *row = g_backbuffer + (y + j) * FB_WIDTH + x;
+        for (int i = i0; i < i1; i++) {
+            int a = m[i];
+            if (!a) continue;
+            uint16_t d = row[i];
+            int r = 255 - div255((255 - s_expand5[(d >> 11) & 31]) * kr[a]);
+            int g = 255 - div255((255 - s_expand6[(d >> 5) & 63]) * kg[a]);
+            int b = 255 - div255((255 - s_expand5[d & 31]) * kb[a]);
+            row[i] = (uint16_t)(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
         }
     }
 }
