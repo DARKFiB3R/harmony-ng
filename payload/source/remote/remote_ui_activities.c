@@ -410,10 +410,12 @@ static void draw_rounded_outline(int x, int y, int w, int h, int radius, int str
     }
 }
 
-/* A 2 px line with a darker 4 px ring under it, hugging the tile's rounded frame */
+/* A 2 px line with a darker 4 px ring under it, hugging the tile's frame. The corners follow tile
+   art with small, pixel-stepped corners (Minecraft): a larger radius left the art's own dark
+   outline showing outside the ring at each corner. */
 static void draw_tile_ring(int x, int y, int w, int h, uint16_t halo, uint16_t line) {
-    draw_rounded_outline(x, y, w, h, 9, 4, halo);
-    draw_rounded_outline(x + 1, y + 1, w - 2, h - 2, 8, 2, line);
+    draw_rounded_outline(x, y, w, h, 4, 4, halo);
+    draw_rounded_outline(x + 1, y + 1, w - 2, h - 2, 3, 2, line);
 }
 
 #define RGB_RUNNING_GREEN 0x370A    /* #30E050 */
