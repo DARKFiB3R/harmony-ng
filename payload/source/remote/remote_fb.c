@@ -714,7 +714,8 @@ static bool fetch_icon_fit(icon_image_t *image, int target_w, int target_h, cons
     char themed[160];
     filepath = theme_stock_path(filepath, themed, sizeof(themed));
     /* Theme icons carry their own colours; only stock and custom line art is recoloured */
-    bool recolor = strstr(filepath, "/themes/") == NULL;
+    /* Stock line art is recoloured; theme art and Logitech's background pictures are not */
+    bool recolor = strstr(filepath, "/themes/") == NULL && strstr(filepath, "/asset/background/") == NULL;
 
     char scaled_key[160];
     /* A recoloured copy depends on the theme's line art colour */

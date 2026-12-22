@@ -318,9 +318,14 @@ int get_settings_sub_count(void);
 int settings_item_at(int x, int y);
 /* What a theme picker sets: the theme (Colour themes or Graphic themes, each its own kind) or
  * the Day or Night theme of the schedule (every theme) */
-typedef enum { THEME_PICK_COLOUR, THEME_PICK_GRAPHIC, THEME_PICK_DAY, THEME_PICK_NIGHT } theme_pick_t;
+typedef enum { THEME_PICK_COLOUR, THEME_PICK_GRAPHIC, THEME_PICK_DAY, THEME_PICK_NIGHT,
+               THEME_PICK_WALLPAPER /* the current theme's wallpapers, as portrait previews */ } theme_pick_t;
 void settings_open_theme_picker(theme_pick_t pick);
 theme_pick_t settings_theme_pick(void);
+/* A theme's own wallpapers, after picking a theme with several in the list from (false: fewer) */
+bool settings_open_theme_wallpapers(theme_pick_t from);
+bool settings_wallpaper_list_all(void);
+void settings_wallpapers_refresh(void);
 /* The row of the page that opened the picker, on settings_parent()'s page */
 int settings_theme_picker_row(void);
 
@@ -333,7 +338,7 @@ enum {
 };
 /* Display > Themes */
 enum {
-    SETTINGS_COLOUR, SETTINGS_GRAPHIC, SETTINGS_SCHEDULE, SETTINGS_ICON_PRIORITY,
+    SETTINGS_WALLPAPER, SETTINGS_COLOUR, SETTINGS_GRAPHIC, SETTINGS_SCHEDULE, SETTINGS_ICON_PRIORITY,
     SETTINGS_THEME_COUNT
 };
 /* Themes > Theme schedule */

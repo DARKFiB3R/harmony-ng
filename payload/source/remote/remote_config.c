@@ -1103,6 +1103,7 @@ void load_settings_conf(void) {
     g_home_key_activities = false;
     g_swipe_all_pages = false;
     g_show_active_label = false;
+    theme_wallpaper_choices_clear();
     g_theme_auto = false;
     g_prefer_theme_icons = false;
     g_snap_rows = false;
@@ -1114,15 +1115,16 @@ void load_settings_conf(void) {
         snprintf(g_theme_manual, sizeof(g_theme_manual), "%s", g_theme.name);
         return;
     }
-    char line[128];
+    char line[256];   /* a wallpaper choice is a path */
     while (fgets(line, sizeof(line), f)) {
         char key[64] = {0};
-        char sval[64] = {0};
-        if (sscanf(line, "%63[^=]=%63[^\n\r]", key, sval) == 2) {
+        char sval[160] = {0};
+        if (sscanf(line, "%63[^=]=%159[^\n\r]", key, sval) == 2) {
             int val = atoi(sval);
             if (strcmp(key, "original_home_activities") == 0) g_original_home_activities = (val == 1);
             else if (strcmp(key, "home_key_activities") == 0) g_home_key_activities = (val == 1);
             else if (strcmp(key, "swipe_all_pages") == 0) g_swipe_all_pages = (val == 1);
+            else if (strncmp(key, "wallpaper_", 10) == 0) theme_wallpaper_choose(key + 10, sval);
             else if (strcmp(key, "touch") == 0) g_touch_enabled = (val != 0);
             else if (strcmp(key, "physical_nav") == 0 || strcmp(key, "screen_nav_mode") == 0) g_physical_nav_enabled = (val != 0);
             else if (strcmp(key, "cap_buttons") == 0 || strcmp(key, "capacitive_buttons") == 0) g_cap_buttons_enabled = (val != 0);
@@ -1201,6 +1203,7 @@ void load_settings_conf(void) {
     }
     fclose(f);
     if (!theme_set) theme_load(DEFAULT_THEME);
+    theme_wallpaper_apply();   /* the choices come after theme= in the file */
     snprintf(g_theme_manual, sizeof(g_theme_manual), "%s", g_theme.name);
     theme_apply_font_size(g_font_size);
     /* 0 kept the screen on, and the remote awake, until the battery was empty */
@@ -1217,7 +1220,7 @@ static pthread_mutex_t s_settings_save_lock = PTHREAD_MUTEX_INITIALIZER;
 
 void save_settings_conf(void) {
     pthread_mutex_lock(&s_settings_save_lock);
-    char buf[2048];
+    char buf[3072];   /* with room for the wallpaper choices */
     int n = snprintf(buf, sizeof(buf),
         "touch=%d\n"
         "physical_nav=%d\n"
@@ -1302,8 +1305,9 @@ void save_settings_conf(void) {
         g_key_ack_enabled ? 1 : 0,
         g_timezone_str);
 
+    if (n > 0 && n < (int)sizeof(buf)) n += theme_wallpaper_choices_format(buf + n, sizeof(buf) - (size_t)n);
     if (n > 0 && n < (int)sizeof(buf)) {
-        char cur[2048] = {0};
+        char cur[3072] = {0};
         FILE *rf = fopen(SETTINGS_CONFIG_FILE, "r");
         if (rf) {
             size_t rd = fread(cur, 1, sizeof(cur) - 1, rf);

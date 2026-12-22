@@ -50,6 +50,7 @@ static void usage(void) {
         "  --charging        show the battery charging\n"
         "  --physical-nav    Physical Button Nav on: the --select item shows key focus\n"
         "  --show-active     Config > Active label on: \"Active\" under the running activity\n"
+        "  --wallpaper FILE  the theme's wallpaper choice, a file its theme.json \"wallpapers\" lists\n"
         "  --no-hub          show the RF link as lost\n"
         "  --link-loss PCT   share of link reports and Hub replies lost (default 0: four bars)\n"
         "  --hub-silent      show the link up but the Hub not answering\n"
@@ -278,6 +279,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(a, "--charging")) { o.charging = true; }
         else if (!strcmp(a, "--physical-nav")) { o.physical_nav = true; }
         else if (!strcmp(a, "--show-active")) { o.show_active = true; }
+        else if (!strcmp(a, "--wallpaper")) { TAKE(); o.wallpaper = v; }
         else if (!strcmp(a, "--no-hub")) { o.no_hub = true; }
         else if (!strcmp(a, "--link-loss")) { TAKE(); o.link_loss = atoi(v); }
         else if (!strcmp(a, "--hub-silent")) { o.hub_silent = true; }

@@ -199,8 +199,17 @@ void render_load(const render_options_t *o) {
         }
     }
     set_view(o);
-    /* --settings-page 11 opens the Colour themes picker, or Graphic themes with a graphic --theme */
-    if (g_current_view == VIEW_SETTINGS && g_settings_subview == SETTINGS_VIEW_THEME_PICKER)
+    /* --settings-page 11 opens the Colour themes picker, or Graphic themes with a graphic --theme;
+       13 and 14 (not pages of their own) every wallpaper, and the theme's own */
+    if (o->wallpaper && o->wallpaper[0]) {
+        theme_wallpaper_choose(g_theme.name, o->wallpaper);
+        load_wallpaper_asset();
+    }
+    if (g_current_view == VIEW_SETTINGS && (o->settings_page == 13 || o->settings_page == 14)) {
+        g_settings_subview = SETTINGS_VIEW_THEME_SCHEDULE;   /* 13 every wallpaper, 14 the theme's own */
+        if (o->settings_page == 13) settings_open_theme_picker(THEME_PICK_WALLPAPER);
+        else settings_open_theme_wallpapers(g_theme.textured_grid ? THEME_PICK_GRAPHIC : THEME_PICK_COLOUR);
+    } else if (g_current_view == VIEW_SETTINGS && g_settings_subview == SETTINGS_VIEW_THEME_PICKER)
         settings_open_theme_picker(g_theme.textured_grid ? THEME_PICK_GRAPHIC : THEME_PICK_COLOUR);
     home_scroll_set_offset(o->scroll);
     if (o->has_list_top) list_scroll_to(o->list_top);

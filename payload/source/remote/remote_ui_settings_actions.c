@@ -207,8 +207,34 @@ void execute_settings_action(int idx) {
 
     if (g_settings_subview == SETTINGS_VIEW_THEME_PICKER) {
         const char *choice = settings_theme_choice(idx);
-        if (!choice || !theme_available(choice)) return;
         theme_pick_t pick = settings_theme_pick();
+        if (!(pick == THEME_PICK_WALLPAPER && idx == 0) &&
+            (!choice || (pick != THEME_PICK_WALLPAPER && !theme_available(choice)))) return;
+        if (pick == THEME_PICK_WALLPAPER) {
+            if (idx == 0) {   /* the Wallpaper On/Off switch: stays on this page */
+                bool on = strcmp(g_theme.wallpaper, "none") != 0;
+                pthread_mutex_lock(&g_render_mutex);
+                if (on) theme_wallpaper_choose(g_theme.name, "none");
+                else if (strcmp(g_theme.wallpaper_default, "none") && g_theme.wallpaper_default[0])
+                    theme_wallpaper_choose(g_theme.name, "");   /* the theme's own */
+                else if (settings_theme_choice(1))
+                    theme_wallpaper_choose(g_theme.name, settings_theme_choice(1));
+                load_wallpaper_asset();
+                pthread_mutex_unlock(&g_render_mutex);
+                settings_wallpapers_refresh();
+                save_settings_conf();
+                g_screen_dirty = true;
+                return;
+            }
+            pthread_mutex_lock(&g_render_mutex);
+            if (strcmp(choice, g_theme.wallpaper)) theme_wallpaper_choose(g_theme.name, choice);
+            load_wallpaper_asset();
+            pthread_mutex_unlock(&g_render_mutex);
+            settings_go_back();
+            save_settings_conf();
+            g_screen_dirty = true;
+            return;
+        }
         if (pick == THEME_PICK_DAY) {
             snprintf(g_theme_day, sizeof(g_theme_day), "%s", choice);
         } else if (pick == THEME_PICK_NIGHT) {
@@ -216,6 +242,12 @@ void execute_settings_action(int idx) {
         } else {
             g_theme_auto = false;
             apply_theme(choice);
+            /* A theme with several wallpapers shows them next, picked now or picked again */
+            if (settings_open_theme_wallpapers(pick)) {
+                save_settings_conf();
+                g_screen_dirty = true;
+                return;
+            }
         }
         settings_go_back();
         theme_schedule_tick(time(NULL));
@@ -231,6 +263,9 @@ void execute_settings_action(int idx) {
                 return;
             case SETTINGS_GRAPHIC:
                 settings_open_theme_picker(THEME_PICK_GRAPHIC);
+                return;
+            case SETTINGS_WALLPAPER:
+                settings_open_theme_picker(THEME_PICK_WALLPAPER);   /* nothing with one wallpaper */
                 return;
             case SETTINGS_SCHEDULE:
                 g_settings_subview = SETTINGS_VIEW_THEME_TIMES;

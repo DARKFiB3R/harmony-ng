@@ -536,6 +536,8 @@ static const char * const g_remote_strings[STR_COUNT][REMOTE_LANG_COUNT] = {
     { "Graphic themes", "Grafikdesigns", "Themes graphiques", "Grafische thema's", "Temas graficos", "Temi grafici", "ערכות גרפיות" },
     /* STR_THEME_SCHEDULE */
     { "Theme schedule", "Designplan", "Planning theme", "Themaschema", "Horario de tema", "Pianifica tema", "תזמון ערכה" },
+    /* STR_WALLPAPER */
+    { "Wallpaper", "Hintergrund", "Fond d'ecran", "Achtergrond", "Fondo", "Sfondo", "טפט" },
 };
 
 /* Match the effective language: an English fallback must use English geometry too. */

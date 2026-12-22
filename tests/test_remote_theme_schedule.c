@@ -120,6 +120,71 @@ int main(void) {
     assert(get_settings_sub_count() == 1 && !strcmp(settings_theme_choice(0), "tiles"));
     assert(ui_go_back() && g_settings_subview == SETTINGS_VIEW_THEME_SCHEDULE && g_selected_sub_item == SETTINGS_GRAPHIC);
     assert(unlink("/data/themes/tiles/theme.json") == 0 && rmdir("/data/themes/tiles") == 0);
+
+    /* A theme with several wallpapers is one theme. Picking it shows its own wallpapers; Themes >
+       Wallpaper shows every wallpaper on the remote, its own first. Choices are kept per theme. */
+    {
+        char keep_manual[32];
+        bool keep_auto = g_theme_auto;
+        snprintf(keep_manual, sizeof(keep_manual), "%s", g_theme_manual);
+        assert(mkdir("/data/themes/walls", 0755) == 0 || errno == EEXIST);
+        FILE *wf = fopen("/data/themes/walls/theme.json", "w");
+        assert(wf);
+        fputs("{\"name\":\"Walls\",\"wallpaper\":\"b.png\",\"wallpapers\":[{\"name\":\"A\",\"file\":\"a.png\"},"
+              "{\"name\":\"B\",\"file\":\"b.png\"},{\"name\":\"Bad\",\"file\":\"../x.png\"}]}", wf);
+        fclose(wf);
+        assert(mkdir("/data/themes/other", 0755) == 0 || errno == EEXIST);
+        wf = fopen("/data/themes/other/theme.json", "w");
+        assert(wf);
+        fputs("{\"name\":\"Other\",\"wallpaper\":\"o.png\"}", wf);
+        fclose(wf);
+        /* Colour themes: picking Walls applies it and opens its own two wallpapers */
+        g_settings_subview = SETTINGS_VIEW_THEME_SCHEDULE;
+        execute_settings_action(SETTINGS_COLOUR);
+        int walls = -1;
+        for (int k = 0; k < get_settings_sub_count(); k++)
+            if (!strcmp(settings_theme_choice(k), "walls")) walls = k;
+        assert(walls >= 0);
+        execute_settings_action(walls);
+        assert(!strcmp(g_theme.name, "walls") && g_theme.wallpaper_count == 2 && theme_wallpaper_current() == 1);
+        /* Item 0 is the Wallpaper On/Off switch; the one in use (B) comes first, then A */
+        assert(g_settings_subview == SETTINGS_VIEW_THEME_PICKER && settings_theme_pick() == THEME_PICK_WALLPAPER);
+        assert(!settings_wallpaper_list_all() && get_settings_sub_count() == 3 && g_selected_sub_item == 1);
+        assert(!settings_theme_choice(0) && strstr(settings_theme_choice(1), "/walls/b.png"));
+        assert(strstr(settings_theme_choice(2), "/walls/a.png"));
+        execute_settings_action(2);
+        assert(g_settings_subview == SETTINGS_VIEW_THEME_SCHEDULE && g_selected_sub_item == SETTINGS_COLOUR);
+        assert(theme_wallpaper_current() == 0 && strstr(g_theme.wallpaper, "/walls/a.png"));
+        /* Themes > Wallpaper: the one in use (A), Walls' B, then Other's */
+        execute_settings_action(SETTINGS_WALLPAPER);
+        assert(settings_wallpaper_list_all() && get_settings_sub_count() == 4 && g_selected_sub_item == 1);
+        assert(strstr(settings_theme_choice(1), "/walls/a.png") && strstr(settings_theme_choice(2), "/walls/b.png"));
+        assert(strstr(settings_theme_choice(3), "/other/o.png"));
+        execute_settings_action(3);   /* Other's wallpaper on Walls */
+        assert(g_selected_sub_item == SETTINGS_WALLPAPER && strstr(g_theme.wallpaper, "/other/o.png"));
+        save_settings_conf();
+        assert(strstr(settings(), "wallpaper_walls=/data/themes/other/o.png\n"));
+        theme_wallpaper_choices_clear();
+        theme_load("classic");
+        load_settings_conf();
+        assert(!strcmp(g_theme.name, "walls") && strstr(g_theme.wallpaper, "/other/o.png"));
+        /* Other's, in use, now comes first; the switch turns the wallpaper off and on again */
+        execute_settings_action(SETTINGS_WALLPAPER);
+        assert(g_selected_sub_item == 1 && strstr(settings_theme_choice(1), "/other/o.png"));
+        execute_settings_action(0);
+        assert(!strcmp(g_theme.wallpaper, "none") && g_selected_sub_item == 0);
+        assert(g_settings_subview == SETTINGS_VIEW_THEME_PICKER);   /* the switch stays on the page */
+        execute_settings_action(0);
+        assert(strstr(g_theme.wallpaper, "/walls/b.png"));   /* on again: the theme's own */
+        theme_wallpaper_choices_clear();
+        assert(unlink("/data/themes/walls/theme.json") == 0 && rmdir("/data/themes/walls") == 0);
+        assert(unlink("/data/themes/other/theme.json") == 0 && rmdir("/data/themes/other") == 0);
+        snprintf(g_theme_manual, sizeof(g_theme_manual), "%s", keep_manual);
+        g_theme_auto = keep_auto;
+        g_settings_subview = SETTINGS_VIEW_THEME_SCHEDULE;   /* the switch left the page open */
+        theme_load(keep_manual);
+        save_settings_conf();
+    }
     strcpy(saved, settings());
     execute_settings_action(SETTINGS_COLOUR);
     assert(g_settings_subview == SETTINGS_VIEW_THEME_PICKER && g_theme_auto);

@@ -14,6 +14,7 @@ extern "C" {
 #endif
 
 #define THEME_DIR "/data/themes"
+#define THEME_MAX_WALLPAPERS 6
 
 /* Colour roles, RGB565 */
 typedef struct {
@@ -78,6 +79,13 @@ typedef struct {
        (theme.json "footer_opacity", 0-100): 100 is solid; below it the wallpaper shows through */
     uint8_t footer_opacity;
     char wallpaper[96];        /* remote path of the wallpaper; empty: Classic's; "none": pal.bg */
+    /* theme.json "wallpapers": [{"name": "Flat grid", "file": "backgrounds/neon-2.png"}, ...]: the
+       wallpapers a theme offers. The handset's choice for the theme (theme_wallpaper_choose) picks
+       one; without a choice, "wallpaper" or the first. Fewer than two: no Wallpaper choice. */
+    struct { char name[24], file[64], path[96]; } wallpapers[THEME_MAX_WALLPAPERS];
+    int wallpaper_count;
+    char wallpaper_default[96];   /* the theme's own, before the handset's choice */
+    bool glass_requested;         /* theme.json glass_controls: drawn only without a wallpaper */
     uint8_t line_art[3];       /* RGB the dark pixels of stock line art are drawn in: near-white on
                                   dark themes, dark on light ones (theme.json "line_art") */
 } theme_t;
@@ -102,6 +110,21 @@ void theme_select_fonts(unsigned view, bool inside_device);
 void theme_next_name(char *out, size_t len);
 void theme_next_after(const char *current, char *out, size_t len);
 bool theme_available(const char *name);
+
+/* The handset's wallpaper choice per theme (settings "wallpaper_<theme>=<path>"): any wallpaper on
+   the remote, its own or another theme's, remembered for each theme so a day/night switch keeps
+   both. choose() records it (an empty path goes back to the theme's own) and applies it to the
+   loaded theme (load_wallpaper_asset() then shows it); apply() re-resolves the loaded theme's
+   wallpaper after the settings were read. format() writes the choices as settings lines. */
+void theme_wallpaper_choose(const char *theme, const char *file);
+const char *theme_wallpaper_choice(const char *theme);
+void theme_wallpaper_apply(void);
+int theme_wallpaper_current(void);   /* index into g_theme.wallpapers, -1 when none */
+int theme_wallpaper_choices_format(char *out, size_t len);
+void theme_wallpaper_choices_clear(void);
+/* An installed theme's own wallpapers, as theme.json lists them ("wallpapers", else its one
+   "wallpaper"): names and remote paths, at most max. 0 for a theme without one. */
+int theme_wallpapers_of(const char *theme, char names[][24], char paths[][96], int max);
 
 /* Read palette metadata on entry to the picker. No fonts or images are
  * loaded, and no change is made to the active theme. Caller frees *out. */

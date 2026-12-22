@@ -6,6 +6,7 @@
 #include "harmony_version.h"
 #include "remote_ui_scroll.h"
 
+#include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -23,8 +24,178 @@ static const char *picker_current(void) {
            s_pick == THEME_PICK_NIGHT ? g_theme_night : g_theme_manual;
 }
 
+/* The wallpaper pickers. A Wallpaper On/Off switch first, then the wallpaper in use (highlighted),
+ * then the rest of the current theme's own, under the theme's name. All: then every other installed
+ * theme's, then Logitech's stock ones, each group under its name. One theme's: only that first
+ * group, opened when a theme with several is picked (or picked again). Item 0 is the switch,
+ * item i + 1 is s_walls[i]. */
+#define MAX_WALLS       32
+#define MAX_WALL_GROUPS 10
+#define STOCK_WALL_DIR  "/opt/luadraws/appscommon/asset/background"
+typedef struct { int x, y, w, h; } picker_rect_t;
+static struct { char name[24], path[96]; picker_rect_t r; } s_walls[MAX_WALLS];
+static struct { char name[24]; int y; } s_wall_groups[MAX_WALL_GROUPS];
+static int s_wall_count, s_wall_group_count, s_wall_bottom;
+static bool s_wall_all;
+static theme_pick_t s_wall_from;   /* the theme list a theme's wallpapers were opened from */
+
+#define WALL_W          72
+#define WALL_PREVIEW_H  96
+#define WALL_H          (WALL_PREVIEW_H + 22)
+#define WALL_PITCH      (WALL_H + 6)
+#define WALL_HEADING_H  20
+
+static bool wall_listed(const char *path) {
+    for (int i = 0; i < s_wall_count; i++) if (!strcmp(s_walls[i].path, path)) return true;
+    return false;
+}
+
+static void wall_group(const char *name, char names[][24], char paths[][96], int n) {
+    int added = 0;
+    for (int i = 0; i < n && s_wall_count < MAX_WALLS; i++) {
+        if (wall_listed(paths[i])) continue;
+        if (!added && s_wall_group_count == MAX_WALL_GROUPS) return;
+        if (!added) snprintf(s_wall_groups[s_wall_group_count++].name, sizeof(s_wall_groups[0].name), "%.23s", name);
+        snprintf(s_walls[s_wall_count].name, sizeof(s_walls[0].name), "%.23s", names[i]);
+        snprintf(s_walls[s_wall_count].path, sizeof(s_walls[0].path), "%.95s", paths[i]);
+        s_walls[s_wall_count].r.x = s_wall_group_count - 1;   /* its group, until the layout */
+        s_wall_count++;
+        added++;
+    }
+}
+
+static int stock_wall_cmp(const void *a, const void *b) { return strcmp((const char *)a, (const char *)b); }
+
+static int s_wall_own;   /* the first group's cards: the one in use and the theme's own */
+
+static void build_wallpapers(bool all) {
+    static char names[MAX_WALLS][24], paths[MAX_WALLS][96];
+    (void)all;   /* both lists are built whole: a wallpaper in use from elsewhere needs its name */
+    s_wall_count = s_wall_group_count = 0;
+    int n = 0;
+    for (int i = 0; i < g_theme.wallpaper_count && n < MAX_WALLS; i++, n++) {
+        snprintf(names[n], 24, "%.23s", g_theme.wallpapers[i].name);
+        snprintf(paths[n], 96, "%.95s", g_theme.wallpapers[i].path);
+    }
+    if (n == 0 && g_theme.wallpaper_default[0] && strcmp(g_theme.wallpaper_default, "none")) {
+        snprintf(names[0], 24, "%.23s", g_theme.label);
+        snprintf(paths[0], 96, "%.95s", g_theme.wallpaper_default);
+        n = 1;
+    }
+    wall_group(g_theme.label, names, paths, n);
+    s_wall_own = s_wall_count;
+    theme_preview_t *themes;
+    int count = theme_list_previews(&themes);
+    for (int t = 0; t < count; t++) {
+        if (!strcmp(themes[t].name, g_theme.name)) continue;
+        n = theme_wallpapers_of(themes[t].name, names, paths, MAX_WALLS);
+        wall_group(themes[t].label, names, paths, n);
+    }
+    free(themes);
+    char dirbuf[160];
+    DIR *dir = opendir(remote_fs_path(STOCK_WALL_DIR, dirbuf, sizeof(dirbuf)));
+    static char files[MAX_WALLS][64];
+    int nf = 0;
+    struct dirent *e;
+    while (dir && (e = readdir(dir)) != NULL && nf < MAX_WALLS) {
+        size_t len = strlen(e->d_name);
+        /* Logitech's 240x320 backgrounds are named by a UUID; skip the _small copies and boxes */
+        if (len < 40 || len >= sizeof(files[0]) || strcmp(e->d_name + len - 4, ".png") || strstr(e->d_name, "_small")) continue;
+        snprintf(files[nf++], sizeof(files[0]), "%.63s", e->d_name);
+    }
+    if (dir) closedir(dir);
+    qsort(files, (size_t)nf, sizeof(files[0]), stock_wall_cmp);
+    for (int i = 0; i < nf; i++) {
+        snprintf(names[i], 24, "Logitech %d", i + 1);
+        snprintf(paths[i], 96, STOCK_WALL_DIR "/%.50s", files[i]);
+    }
+    wall_group("Logitech", names, paths, nf);
+}
+
+/* The wallpaper in use moves to the front, into the theme's group (made for it when the theme has
+   none of its own); the list of one theme's keeps that group only */
+static void order_wallpapers(bool all) {
+    int cur = -1;
+    for (int i = 0; i < s_wall_count; i++) if (!strcmp(s_walls[i].path, g_theme.wallpaper)) cur = i;
+    if (cur >= s_wall_own) {
+        if (s_wall_own == 0) {   /* a group for the theme, ahead of the others */
+            if (s_wall_group_count == MAX_WALL_GROUPS) s_wall_group_count--;
+            memmove(&s_wall_groups[1], &s_wall_groups[0], sizeof(s_wall_groups[0]) * (size_t)s_wall_group_count);
+            s_wall_group_count++;
+            snprintf(s_wall_groups[0].name, sizeof(s_wall_groups[0].name), "%.23s", g_theme.label);
+            for (int i = 0; i < s_wall_count; i++) s_walls[i].r.x++;
+        }
+        s_walls[cur].r.x = 0;
+        s_wall_own++;
+    }
+    if (cur > 0) {
+        __typeof__(s_walls[0]) in_use = s_walls[cur];
+        memmove(&s_walls[1], &s_walls[0], sizeof(s_walls[0]) * (size_t)cur);
+        s_walls[0] = in_use;
+    }
+    if (!all) { s_wall_count = s_wall_own; s_wall_group_count = s_wall_own ? 1 : 0; }
+}
+
+/* Cards three to a row; in the list of all, each group starts a row under its heading */
+#define WALL_SWITCH_H   38
+
+static void layout_wallpapers(void) {
+    int y = SETTINGS_LIST_Y + 4 + WALL_SWITCH_H + 6, col = 0, group = -1;
+    for (int i = 0; i < s_wall_count; i++) {
+        int g = s_walls[i].r.x;
+        if (g != group) {
+            if (col) { y += WALL_PITCH; col = 0; }
+            group = g;
+            if (s_wall_all) { s_wall_groups[g].y = y; y += WALL_HEADING_H; }
+        }
+        int c = remote_lang_is_rtl() ? 2 - col : col;
+        s_walls[i].r = (picker_rect_t){ 8 + c * (WALL_W + 4), y, WALL_W, WALL_H };
+        if (++col == 3) { col = 0; y += WALL_PITCH; }
+    }
+    s_wall_bottom = s_wall_count ? s_walls[s_wall_count - 1].r.y + WALL_H : SETTINGS_LIST_Y;
+}
+
+static int wallpaper_current_index(void) {
+    for (int i = 0; i < s_wall_count; i++) if (!strcmp(s_walls[i].path, g_theme.wallpaper)) return i;
+    return -1;
+}
+
+static void open_wallpapers(bool all, theme_pick_t from) {
+    pthread_mutex_lock(&g_render_mutex);
+    s_wall_all = all;
+    s_wall_from = from;
+    build_wallpapers(all);
+    order_wallpapers(all);
+    layout_wallpapers();
+    s_pick = THEME_PICK_WALLPAPER;
+    s_preview_count = s_wall_count + 1;
+    g_selected_sub_item = wallpaper_current_index() + 1;   /* the one in use, else the switch */
+    g_settings_subview = SETTINGS_VIEW_THEME_PICKER;
+    list_scroll_reopen();
+    pthread_mutex_unlock(&g_render_mutex);
+}
+
+bool settings_open_theme_wallpapers(theme_pick_t from) {
+    if (g_theme.wallpaper_count < 2) return false;
+    open_wallpapers(false, from);
+    return true;
+}
+
+bool settings_wallpaper_list_all(void) { return s_wall_all; }
+
+/* The list again after the switch changed the wallpaper in use, with the switch selected */
+void settings_wallpapers_refresh(void) {
+    if (s_pick != THEME_PICK_WALLPAPER) return;
+    open_wallpapers(s_wall_all, s_wall_from);
+    g_selected_sub_item = 0;
+}
+
 /* Colour themes and Graphic themes each list their own kind; Day and Night theme list both */
 void settings_open_theme_picker(theme_pick_t pick) {
+    if (pick == THEME_PICK_WALLPAPER) {   /* Themes > Wallpaper: every wallpaper on the remote */
+        open_wallpapers(true, THEME_PICK_WALLPAPER);
+        return;
+    }
     theme_preview_t *previews;
     int count = theme_list_previews(&previews), kept = 0;
     if (!count) return;
@@ -50,11 +221,16 @@ void settings_open_theme_picker(theme_pick_t pick) {
 theme_pick_t settings_theme_pick(void) { return s_pick; }
 
 int settings_theme_picker_row(void) {
-    return s_pick == THEME_PICK_GRAPHIC ? SETTINGS_GRAPHIC : s_pick == THEME_PICK_DAY ? SETTINGS_DAY :
+    if (s_pick == THEME_PICK_WALLPAPER)
+        return s_wall_all ? SETTINGS_WALLPAPER : s_wall_from == THEME_PICK_GRAPHIC ? SETTINGS_GRAPHIC : SETTINGS_COLOUR;
+    return s_pick == THEME_PICK_GRAPHIC ? SETTINGS_GRAPHIC :
+           s_pick == THEME_PICK_DAY ? SETTINGS_DAY :
            s_pick == THEME_PICK_NIGHT ? SETTINGS_NIGHT : SETTINGS_COLOUR;
 }
 
 const char *settings_theme_choice(int idx) {
+    if (s_pick == THEME_PICK_WALLPAPER)   /* the wallpaper's remote path */
+        return idx >= 1 && idx <= s_wall_count ? s_walls[idx - 1].path : NULL;
     return idx >= 0 && idx < s_preview_count ? s_previews[idx].name : NULL;
 }
 
@@ -116,8 +292,6 @@ static int settings_action_y(int i) {
  * drawn list_scroll_offset() higher, between SETTINGS_LIST_Y and PICKER_BOTTOM.
  * Colour themes, Day and Night: PR #742's swatches in pairs, a last odd one full width.
  * Graphic themes: one full-width row per theme with its tile art. */
-typedef struct { int x, y, w, h; } picker_rect_t;
-
 #define PICKER_BOTTOM   (FB_HEIGHT - 2)
 #define SWATCH_PITCH    62
 #define SWATCH_H        54
@@ -129,6 +303,8 @@ static bool picker_graphic(void) { return s_pick == THEME_PICK_GRAPHIC; }
 #define GRAPHIC_NAME_W  (FB_WIDTH - 16 - 3 - 70 - 10 - 30)
 
 static picker_rect_t picker_rect(int i) {
+    if (s_pick == THEME_PICK_WALLPAPER)
+        return i == 0 ? (picker_rect_t){ 8, SETTINGS_LIST_Y + 4, FB_WIDTH - 16, WALL_SWITCH_H } : s_walls[i - 1].r;
     if (picker_graphic())
         return (picker_rect_t){ 8, SETTINGS_LIST_Y + 3 + i * GRAPHIC_PITCH, FB_WIDTH - 16, GRAPHIC_H };
     int pair = FB_WIDTH / 2;
@@ -142,8 +318,9 @@ bool settings_picker_geometry(list_geom_t *g) {
     if (g_current_view != VIEW_SETTINGS || g_settings_subview != SETTINGS_VIEW_THEME_PICKER || s_preview_count <= 0)
         return false;
     picker_rect_t last = picker_rect(s_preview_count - 1);
-    int pitch = picker_graphic() ? GRAPHIC_PITCH : SWATCH_PITCH;
-    *g = (list_geom_t){ 300 + (int)s_pick, SETTINGS_LIST_Y, 4, s_preview_count, g_selected_sub_item,
+    int pitch = s_pick == THEME_PICK_WALLPAPER ? WALL_PITCH : picker_graphic() ? GRAPHIC_PITCH : SWATCH_PITCH;
+    int key = 300 + (int)s_pick + (s_pick == THEME_PICK_WALLPAPER && s_wall_all ? 10 : 0);
+    *g = (list_geom_t){ key, SETTINGS_LIST_Y, 4, s_preview_count, g_selected_sub_item,
                         PICKER_BOTTOM - SETTINGS_LIST_Y, pitch, last.y + last.h + 3 - SETTINGS_LIST_Y };
     return true;
 }
@@ -340,7 +517,65 @@ static void draw_graphic_row(picker_rect_t r, const theme_preview_t *preview, co
     }
 }
 
+/* A wallpaper as a portrait preview, its name under it; the one in use has the accent border */
+static void draw_wallpaper_card(picker_rect_t r, int i, const font_aa_t *face, bool current, bool down, bool focused) {
+    fb_fill_rect(r.x, r.y, r.w, r.h, down || current ? RGB_CARD_SEL : RGB_CARD);
+    if (!blit_png_file(r.x, r.y, r.w, WALL_PREVIEW_H, s_walls[i].path))
+        fb_fill_rect(r.x, r.y, r.w, WALL_PREVIEW_H, RGB_BG);
+    ui_label(r.x + 2, r.y + WALL_PREVIEW_H, r.w - 4, r.h - WALL_PREVIEW_H, s_walls[i].name, face,
+             current ? RGB_TEAL : RGB_WHITE, true);
+    fb_draw_rect(r.x, r.y, r.w, r.h, current ? RGB_TEAL : RGB_DIVIDER);
+    if (current) {
+        fb_draw_rect(r.x + 1, r.y + 1, r.w - 2, r.h - 2, RGB_TEAL);
+        fb_draw_rect(r.x + 2, r.y + 2, r.w - 4, r.h - 4, RGB_TEAL);
+    }
+    if (down || focused) {
+        fb_draw_rect(r.x - 2, r.y - 2, r.w + 4, r.h + 4, RGB_TEAL);
+        fb_draw_rect(r.x - 3, r.y - 3, r.w + 6, r.h + 6, RGB_TEAL);
+    }
+}
+
+static void draw_switch(int x, int cy, bool on, bool rtl);
+
+static void render_wallpaper_picker(void) {
+    setting_heading(s_wall_all ? tr(STR_WALLPAPER) : g_theme.label);
+    const font_aa_t *face = g_theme.font_main_base;
+    for (int i = 0; i < s_wall_count; i++) {
+        const font_aa_t *f = ui_label_face(WALL_W - 4, WALL_H - WALL_PREVIEW_H, s_walls[i].name, &g_font_main);
+        if (i == 0 || (f && f->height < face->height)) face = f;
+    }
+    int cur = wallpaper_current_index(), off = list_scroll_offset();
+    list_geom_t g;
+    fb_clip_rows(SETTINGS_LIST_Y - 3, PICKER_BOTTOM);
+    {   /* Wallpaper On/Off */
+        picker_rect_t r = picker_rect(0);
+        r.y -= off;
+        bool rtl = remote_lang_is_rtl(), on = strcmp(g_theme.wallpaper, "none") != 0;
+        setting_row(r.y, r.h, ui_local_focus() && g_selected_sub_item == 0, true);
+        const font_aa_t *f = &g_font_main;
+        const char *label = tr(STR_WALLPAPER);
+        fb_draw_text_aa(rtl ? FB_WIDTH - 14 - fb_text_width_aa(label, f) : 14, r.y + (r.h - f->height) / 2, label, RGB_WHITE, f);
+        draw_switch(rtl ? 14 : FB_WIDTH - 14 - 32, r.y + r.h / 2, on, rtl);
+    }
+    for (int k = 0; s_wall_all && k < s_wall_group_count; k++) {
+        int y = s_wall_groups[k].y - off;
+        if (y + WALL_HEADING_H <= SETTINGS_LIST_Y || y >= PICKER_BOTTOM) continue;
+        ui_label(14, y, FB_WIDTH - 28, WALL_HEADING_H - 2, s_wall_groups[k].name, g_theme.font_main_base,
+                 RGB_TEXT_MUTED, false);
+    }
+    for (int i = 0; i < s_wall_count; i++) {
+        picker_rect_t r = s_walls[i].r;
+        r.y -= off;
+        if (r.y + r.h + 3 <= SETTINGS_LIST_Y || r.y - 3 >= PICKER_BOTTOM) continue;
+        draw_wallpaper_card(r, i, face, i == cur, ui_pressed(r.x, r.y, r.w, r.h),
+                            ui_local_focus() && i + 1 == g_selected_sub_item);
+    }
+    fb_clip_reset();
+    if (settings_picker_geometry(&g)) render_scroll_thumb(&g, off);
+}
+
 static void render_theme_picker(void) {
+    if (s_pick == THEME_PICK_WALLPAPER) { render_wallpaper_picker(); return; }
     remote_str_id_t heading = s_pick == THEME_PICK_DAY ? STR_THEME_DAY : s_pick == THEME_PICK_NIGHT ? STR_THEME_NIGHT :
                               s_pick == THEME_PICK_GRAPHIC ? STR_GRAPHIC_THEMES : STR_COLOUR_THEMES;
     setting_heading(tr(heading));
@@ -615,21 +850,27 @@ static void render_settings_view(settings_subview_t page, int selected) {
             render_theme_picker();
             break;
         case SETTINGS_VIEW_THEME_SCHEDULE: {   /* Display > Themes */
-            const char *labels[SETTINGS_THEME_COUNT] = { tr(STR_COLOUR_THEMES), tr(STR_GRAPHIC_THEMES),
-                tr(STR_THEME_SCHEDULE), tr(STR_ICON_PRIORITY) };
+            const char *labels[SETTINGS_THEME_COUNT] = { tr(STR_WALLPAPER), tr(STR_COLOUR_THEMES),
+                tr(STR_GRAPHIC_THEMES), tr(STR_THEME_SCHEDULE), tr(STR_ICON_PRIORITY) };
             char values[SETTINGS_THEME_COUNT][32] = {{0}};
             /* The row of the current theme's kind shows its name */
             fb_fit_text_aa(values[g_theme.textured_grid ? SETTINGS_GRAPHIC : SETTINGS_COLOUR], 32, g_theme.label,
                            g_theme.glass_controls ? g_theme.font_main_base : &g_font_main, 85);
+            /* Wallpaper: the name of the one in use when it is one of the theme's own */
+            int wall = theme_wallpaper_current();
+            if (wall >= 0)
+                fb_fit_text_aa(values[SETTINGS_WALLPAPER], 32, g_theme.wallpapers[wall].name,
+                               g_theme.glass_controls ? g_theme.font_main_base : &g_font_main, 85);
             snprintf(values[SETTINGS_SCHEDULE], sizeof(values[0]), "%s", tr(g_theme_auto ? STR_THEME_ON : STR_THEME_OFF));
             schedule_label(values[SETTINGS_ICON_PRIORITY],
                            tr(g_prefer_theme_icons ? STR_ICON_THEME : STR_ICON_SYNCED));
             static const setting_icon_t icons[SETTINGS_THEME_COUNT] = {
-                { "settings/theme", "hue/color" }, { "settings/theme", "hue/color" },
+                { NULL, "hue/brightness" }, { "settings/theme", "hue/color" }, { "settings/theme", "hue/color" },
                 { "settings/sunrise", "clock_small" }, { NULL, "footer/menu" }
             };
             const setting_control_t controls[SETTINGS_THEME_COUNT] = {
-                [SETTINGS_COLOUR] = SUBPAGE, [SETTINGS_GRAPHIC] = SUBPAGE, [SETTINGS_SCHEDULE] = SUBPAGE
+                [SETTINGS_COLOUR] = SUBPAGE, [SETTINGS_GRAPHIC] = SUBPAGE,
+                [SETTINGS_WALLPAPER] = SUBPAGE, [SETTINGS_SCHEDULE] = SUBPAGE
             };
             render_settings_items(page, selected, tr(STR_DISPLAY_THEME), SETTINGS_THEME_COUNT, labels, values, NULL,
                                   g_theme.glass_controls ? icons : NULL, controls);

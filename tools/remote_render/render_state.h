@@ -18,6 +18,7 @@ typedef struct {
     int battery;
     bool usb;
     bool charging;
+    const char *wallpaper;  /* the theme's wallpaper choice: a file its theme.json lists */
     bool show_active;    /* Config > Active label on (off by default) */
     bool physical_nav;   /* the bottom keys drive the screen: the --select item shows key focus */
     bool no_hub;

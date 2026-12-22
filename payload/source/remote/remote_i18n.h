@@ -318,6 +318,7 @@ typedef enum {
     STR_COLOUR_THEMES,
     STR_GRAPHIC_THEMES,
     STR_THEME_SCHEDULE,
+    STR_WALLPAPER,
     STR_COUNT
 } remote_str_id_t;
 

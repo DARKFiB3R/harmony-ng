@@ -338,6 +338,9 @@ void theme_load(const char *name) {
     g_theme.pal = CLASSIC_PALETTE;
     g_theme.layout = THEME_LAYOUT_LIST;
     g_theme.wallpaper[0] = '\0';
+    g_theme.wallpaper_count = 0;
+    g_theme.wallpaper_default[0] = '\0';
+    g_theme.glass_requested = false;
     g_theme.line_art[0] = 245; g_theme.line_art[1] = 245; g_theme.line_art[2] = 250;
     g_theme.font_main_base = main_font;
     g_theme.font_title_base = title_font;
@@ -450,6 +453,25 @@ void theme_load(const char *name) {
             snprintf(g_theme.grid_wide_icons[i++], sizeof(g_theme.grid_wide_icons[0]), "%s", id->valuestring);
         }
     }
+    g_theme.wallpaper_count = 0;
+    const cJSON *wallpapers = cJSON_GetObjectItem(root, "wallpapers"), *wp;
+    if (!cJSON_IsArray(wallpapers)) wallpapers = NULL;
+    cJSON_ArrayForEach(wp, wallpapers) {
+        if (g_theme.wallpaper_count == THEME_MAX_WALLPAPERS) break;
+        const cJSON *wn = cJSON_GetObjectItem(wp, "name"), *wf = cJSON_GetObjectItem(wp, "file");
+        if (!cJSON_IsString(wn) || !cJSON_IsString(wf) || !wf->valuestring[0] ||
+            strlen(wf->valuestring) >= sizeof(g_theme.wallpapers[0].file) || strstr(wf->valuestring, "..")) continue;
+        int k = g_theme.wallpaper_count;
+        snprintf(g_theme.wallpapers[k].name, sizeof(g_theme.wallpapers[k].name), "%s", wn->valuestring);
+        snprintf(g_theme.wallpapers[k].file, sizeof(g_theme.wallpapers[k].file), "%s", wf->valuestring);
+        char own[sizeof(g_theme.wallpapers[0].path)];
+        int n = snprintf(own, sizeof(own), THEME_DIR "/%s/%s", g_theme.name, wf->valuestring);
+        if (n > 0 && (size_t)n < sizeof(own) && readable(own))
+            memcpy(g_theme.wallpapers[k].path, own, (size_t)n + 1);
+        else
+            snprintf(g_theme.wallpapers[k].path, sizeof(g_theme.wallpapers[k].path), "%s/%s", g_theme.dir, wf->valuestring);
+        g_theme.wallpaper_count++;
+    }
     const cJSON *wallpaper = cJSON_GetObjectItem(root, "wallpaper");
     if (cJSON_IsString(wallpaper) && strcmp(wallpaper->valuestring, "none") == 0) {
         snprintf(g_theme.wallpaper, sizeof(g_theme.wallpaper), "none");
@@ -461,10 +483,112 @@ void theme_load(const char *name) {
         else
             snprintf(g_theme.wallpaper, sizeof(g_theme.wallpaper), "%s/%s", g_theme.dir, wallpaper->valuestring);
     }
-    g_theme.glass_controls = !strcmp(g_theme.wallpaper, "none") &&
-                             cJSON_IsTrue(cJSON_GetObjectItem(root, "glass_controls"));
+    if (!g_theme.wallpaper[0] && g_theme.wallpaper_count > 0)   /* a list without "wallpaper": its first */
+        snprintf(g_theme.wallpaper, sizeof(g_theme.wallpaper), "%s", g_theme.wallpapers[0].path);
+    snprintf(g_theme.wallpaper_default, sizeof(g_theme.wallpaper_default), "%s", g_theme.wallpaper);
+    g_theme.glass_requested = cJSON_IsTrue(cJSON_GetObjectItem(root, "glass_controls"));
+    theme_wallpaper_apply();   /* the handset's choice, if any */
     cJSON_Delete(root);
     theme_apply_font_size(g_font_size);
+}
+
+/* The handset's wallpaper choice for each theme it was made in */
+static struct { char theme[32], file[96]; } s_wallpaper_choices[8];
+
+static int wallpaper_choice_slot(const char *theme, bool make) {
+    int free_slot = -1;
+    for (int i = 0; i < (int)(sizeof(s_wallpaper_choices) / sizeof(s_wallpaper_choices[0])); i++) {
+        if (!strcmp(s_wallpaper_choices[i].theme, theme)) return i;
+        if (free_slot < 0 && !s_wallpaper_choices[i].theme[0]) free_slot = i;
+    }
+    return make ? free_slot : -1;
+}
+
+const char *theme_wallpaper_choice(const char *theme) {
+    int i = theme && theme[0] ? wallpaper_choice_slot(theme, false) : -1;
+    return i >= 0 ? s_wallpaper_choices[i].file : NULL;
+}
+
+void theme_wallpaper_choose(const char *theme, const char *file) {
+    if (!theme || !theme[0] || !file || strlen(theme) >= sizeof(s_wallpaper_choices[0].theme) ||
+        strlen(file) >= sizeof(s_wallpaper_choices[0].file) || strchr(file, '\n') || strchr(theme, '=')) return;
+    if (!file[0]) {   /* back to the theme's own */
+        int k = wallpaper_choice_slot(theme, false);
+        if (k >= 0) memset(&s_wallpaper_choices[k], 0, sizeof(s_wallpaper_choices[k]));
+        if (!strcmp(theme, g_theme.name)) theme_wallpaper_apply();
+        return;
+    }
+    int i = wallpaper_choice_slot(theme, true);
+    if (i < 0) i = 0;   /* full: the oldest slot goes */
+    snprintf(s_wallpaper_choices[i].theme, sizeof(s_wallpaper_choices[i].theme), "%s", theme);
+    snprintf(s_wallpaper_choices[i].file, sizeof(s_wallpaper_choices[i].file), "%s", file);
+    if (!strcmp(theme, g_theme.name)) theme_wallpaper_apply();
+}
+
+void theme_wallpaper_choices_clear(void) {
+    memset(s_wallpaper_choices, 0, sizeof(s_wallpaper_choices));
+}
+
+int theme_wallpaper_current(void) {
+    for (int i = 0; i < g_theme.wallpaper_count; i++)
+        if (!strcmp(g_theme.wallpapers[i].path, g_theme.wallpaper)) return i;
+    return -1;
+}
+
+void theme_wallpaper_apply(void) {
+    const char *choice = theme_wallpaper_choice(g_theme.name);
+    const char *use = g_theme.wallpaper_default;
+    if (choice && (choice[0] == '/' || !strcmp(choice, "none"))) {
+        use = choice;   /* any wallpaper on the remote, or none (Wallpaper Off) */
+    } else if (choice) {
+        for (int i = 0; i < g_theme.wallpaper_count; i++)   /* a file of the theme's own list */
+            if (!strcmp(g_theme.wallpapers[i].file, choice)) use = g_theme.wallpapers[i].path;
+    }
+    if (use != g_theme.wallpaper) snprintf(g_theme.wallpaper, sizeof(g_theme.wallpaper), "%s", use);
+    /* Glass keys are drawn only on a theme's own plain background */
+    g_theme.glass_controls = g_theme.glass_requested && !strcmp(g_theme.wallpaper, "none");
+}
+
+int theme_wallpapers_of(const char *theme, char names[][24], char paths[][96], int max) {
+    if (!theme || !theme[0] || strchr(theme, '/') || !strcmp(theme, "classic")) return 0;
+    char path[160];
+    snprintf(path, sizeof(path), THEME_DIR "/%s/theme.json", theme);
+    char *json = read_file(path, NULL);
+    cJSON *root = json ? cJSON_Parse(json) : NULL;
+    free(json);
+    if (!cJSON_IsObject(root)) { cJSON_Delete(root); return 0; }
+    char label[24];
+    theme_label(root, theme, label, sizeof(label));
+    int n = 0;
+    const cJSON *list = cJSON_GetObjectItem(root, "wallpapers"), *wp;
+    if (!cJSON_IsArray(list)) list = NULL;
+    cJSON_ArrayForEach(wp, list) {
+        if (n == max) break;
+        const cJSON *wn = cJSON_GetObjectItem(wp, "name"), *wf = cJSON_GetObjectItem(wp, "file");
+        if (!cJSON_IsString(wn) || !cJSON_IsString(wf) || !wf->valuestring[0] || strstr(wf->valuestring, "..")) continue;
+        snprintf(names[n], 24, "%s", wn->valuestring);
+        if (snprintf(paths[n], 96, THEME_DIR "/%s/%s", theme, wf->valuestring) >= 96) continue;
+        n++;
+    }
+    const cJSON *one = cJSON_GetObjectItem(root, "wallpaper");
+    if (n == 0 && max > 0 && cJSON_IsString(one) && one->valuestring[0] && strcmp(one->valuestring, "none") &&
+        !strstr(one->valuestring, "..")) {
+        snprintf(names[0], 24, "%s", label);
+        if (snprintf(paths[0], 96, THEME_DIR "/%s/%s", theme, one->valuestring) < 96) n = 1;
+    }
+    cJSON_Delete(root);
+    return n;
+}
+
+int theme_wallpaper_choices_format(char *out, size_t len) {
+    size_t n = 0;
+    for (size_t i = 0; i < sizeof(s_wallpaper_choices) / sizeof(s_wallpaper_choices[0]); i++) {
+        if (!s_wallpaper_choices[i].theme[0]) continue;
+        int k = snprintf(out + n, len - n, "wallpaper_%s=%s\n", s_wallpaper_choices[i].theme, s_wallpaper_choices[i].file);
+        if (k < 0 || (size_t)k >= len - n) break;
+        n += (size_t)k;
+    }
+    return (int)n;
 }
 
 bool theme_available(const char *name) {

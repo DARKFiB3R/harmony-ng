@@ -445,8 +445,8 @@ Tap the page heading, swipe left to right or press Back to return to the categor
 
 #### Day and night themes
 
-Display > Themes opens a page with Colour themes, Graphic themes, Theme schedule and Icon
-priority. The row of the current theme's kind shows its name.
+Display > Themes opens a page with Wallpaper, Colour themes, Graphic themes, Theme schedule and
+Icon priority. The row of the current theme's kind shows its name.
 
 - **Colour themes**: the palette themes as swatches, two to a row. Each swatch samples the
   theme's status bar, accent, text and background; every name is drawn at the same size.
@@ -456,6 +456,22 @@ priority. The row of the current theme's kind shows its name.
 The check mark shows the saved choice. Tap a theme to use it now and turn off Auto switch, or
 go Back to leave everything unchanged. Both lists scroll when more themes are installed than
 fit.
+
+A theme can offer several wallpapers. It lists them in `theme.json` as `"wallpapers":
+[{"name": "Flat grid", "file": "backgrounds/neon-2.png"}, ...]`; its `"wallpaper"` is the one used
+until a choice is made. Picking such a theme in Colour themes or Graphic themes (or picking the one
+in use again) then shows its own wallpapers as portrait previews, the one in use first: tap one to
+use it, or go Back to keep the current one. One theme with several wallpapers replaces separate packages that differ
+only in their wallpaper.
+
+**Wallpaper** shows every wallpaper on the remote for mixing and matching. Both wallpaper pages
+start with a **Wallpaper** On/Off switch (Off: the theme's plain background), then the wallpaper in
+use, highlighted, then the rest of the current theme's own under its name; this page then lists
+each other installed theme's and Logitech's stock backgrounds. Tap one to use it. The choice is kept
+for each theme (`wallpaper_<theme>=<path>`, or `none` when switched off, in
+`/data/remote_settings.conf`), so a day/night switch keeps both themes' choices. Switching a
+wallpaper back on uses the theme's own. A theme drawn with glass keys on a plain background
+(Light) uses flat keys while it has a wallpaper.
 
 **Theme schedule** has Auto switch (off by default), Day theme, Night theme, Night starts and
 Night ends. Pick **Day theme** and **Night theme** separately (each lists every theme, colour
