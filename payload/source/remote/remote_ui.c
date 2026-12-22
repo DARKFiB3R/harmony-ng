@@ -1231,7 +1231,10 @@ void render_screen(void) {
     uint64_t t1 = get_monotonic_us();
     bool flipped = false;
     if (transition != TRANSITION_NONE) flipped = transition_play(transition);
-    else flipped = fb_present(g_backbuffer, ui_scroll_active());
+    /* Scroll frames (grid drags, flings) are shown as soon as they are drawn: a grid frame
+       takes 22-35 ms to draw on the 950, so waiting for a refresh only added lag (measured
+       2026-12-22: ~37 fps unpaced against ~34.5 paced, and no tearing on the grid) */
+    else flipped = fb_present(g_backbuffer, false);
     uint64_t t2 = get_monotonic_us();
     if (frame_timing_enabled()) {
         frame_timing_t t = { screen_name(), g_theme.name, home_layout_name(),

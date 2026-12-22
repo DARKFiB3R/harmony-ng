@@ -24,11 +24,11 @@ static int s_pages = 1;  /* pages to flip between; 1 = copy into every page */
 static int s_shown = 0;  /* page the display shows */
 static uint64_t s_last_paced_us = 0;
 
-/* Animation frames are shown at a refresh of the 72 Hz display, at most one per refresh: wait
-   for refreshes until 12 ms have passed since the last paced frame. Cheap frames (page slides)
-   then run at 72 per second; a frame that takes longer to draw waits only for the next refresh.
-   (Upstream waits 25 ms, every second refresh, which held slides to 36 per second.) */
-#define PACED_FRAME_MIN_US 12000
+/* Animation frames are shown at a refresh of the 72 Hz display, at least 25 ms after the last
+   paced frame: every second refresh, 36 per second. Measured on the 950 (2026-12-22): showing a
+   new page every refresh (72 per second) makes page slides tear on its DA8xx display, even with
+   three pages and a page never drawn into while it might be read; every second refresh doesn't. */
+#define PACED_FRAME_MIN_US 25000
 
 static void wait_for_paced_refresh(void) {
     for (int i = 0; i < 3; i++) {

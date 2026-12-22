@@ -59,7 +59,7 @@ static void present(int colour, bool flip) {
     assert(fb_present(frame, true) == flip);
     assert(wakes == count + 1);
     assert(!memcmp(display + shown * FB_WIDTH * FB_HEIGHT, frame, FB_SIZE));
-    if (count) assert(clock_us - start >= 12000 && clock_us - start < 28000); /* one refresh */
+    if (count) assert(clock_us - start >= 25000 && clock_us - start < 42000); /* two refreshes */
 }
 
 int main(void) {
