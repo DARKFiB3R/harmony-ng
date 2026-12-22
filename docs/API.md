@@ -149,7 +149,8 @@ use it to decide whether an install or update fits.
     the exported devices, the commands with the fixed values of bindings, their state, the bridge
     status and forget), `sleep_timer_actions` (the `get_sleep_timer` and `sleep_timer` actions of the
     WebSocket and the MQTT `<base>/cmd`, 10.6e and 8.1; a firmware with `sleep_timer` but without this
-    flag answers both `400` "unknown action").
+    flag answers both `400` "unknown action"), `device_state_media` (optional media metadata fields
+    `title`, `artist`, `album`, `elapsed`, `elapsedAt` and `duration` on `device_state` entries, 13.4 and 13.5).
   - `legacy_enabled`, `mdns_enabled`: mirror the settings of the Logitech protocol shim (default
     off) and the mDNS responder (default on), see 1.9.
   - `ir_capture`: whether the IR capture mode (5.5) is on; `false` at every start, never stored.
@@ -1214,7 +1215,8 @@ Returns all registered devices and basic commands from `/data/harmony/config/dev
   - Bluetooth (`type` `BT`, `BTHID` or a type that contains `Bluetooth`): no `controlPort`,
     commands without `port` and `repeats`; instead `bdaddr`, `btAutoReconnect`,
     `btReconnectDurationSec`, `btReconnectDelaySec`, and `btTriggerDeviceId` and
-    `btTriggerCommandName` when set. A device of another kind that was linked to a Bluetooth host
+    `btTriggerCommandName` when set; `btVendorId`, `btProductId` and `btName` when set (3.2). A
+    device of another kind that was linked to a Bluetooth host
     (`POST /api/bt-link-device`, 6.5) has `bdaddr` too;
   - MQTT (`type` `MQTT`, or `mqttEnabled` true, see 8.1 "MQTT-type devices"): no `controlPort`,
     commands without `port` and `repeats`; instead `"mqttEnabled": true`, `mqttTopic` and
@@ -1251,7 +1253,28 @@ still list it), `powerOnSequence`, `powerOffSequence`, and for a Bluetooth devic
 (older name `btHost`), `btAutoReconnect` (default on), `btReconnectDurationSec`,
 `btReconnectDelaySec`, `btTriggerDeviceId` and `btTriggerCommandName`. The MQTT pulse length is
 `mqttPulseMs` (milliseconds, default 1000); only `POST /api/device-mqtt-test` also takes `mqttPulse`.
-Other aliases of this route: `POST /api/new-device`, `/ir/new-device`, `/ir/device-mqtt`,
+A Bluetooth host can also carry its own advertised identity (6.2, `hub_btstack` reads it by
+`bdaddr` from `devices.json` before it connects to the host):
+
+- `btVendorId` and `btProductId`: the vendor and product of the Device ID SDP record served to that
+  host, 0 to 65535 as a number or as a string (`"0x000D"`, 1 to 4 hex digits with `0x`, or decimal
+  digits); stored as numbers. Defaults are Logitech's `0x046D` and `0xC52B`.
+- `btName`: the Bluetooth name advertised to that host in the GAP name and the HID SDP record, 1 to
+  63 bytes of printable text (outer spaces trimmed); the default is `Harmony Keyboard`, or the
+  name the last pairing named the Hub with (`POST /api/bt-pairing`). In the web app's pairing form
+  a device's `btName` is offered as the pairing name.
+
+`null` or `""` on `btName` removes it, so the default applies again; `null` or `""` on
+`btVendorId` or `btProductId` does the same for its default. A value that cannot be used answers
+`400`. A device template sends these fields through its `bt.settings` (`vendor_id`, `product_id`,
+`name`, harmony-ng-plugins `devices/README.md`); the Hub checks them like any save. A host usually keeps the SDP records it
+read while pairing: after changing them, pair the host again (or make it read the records again).
+The per-host identity is registered when the Hub connects to the host; when the host starts the
+connection itself (a reconnect after the Hub's link dropped), it reads the records registered at
+that moment, which are the defaults.
+`btName` is not used while pairing (the host's address is not known yet): the name in
+`POST /api/bt-pairing` is advertised then (`btVendorId` and `btProductId` are the defaults during
+pairing). Other aliases of this route: `POST /api/new-device`, `/ir/new-device`, `/ir/device-mqtt`,
 `/ir/device-power` (it stores the device; `POST /api/device-power`, 4.4b, powers it).
 
 Without `deviceId` (also accepted as `id`) the Hub creates a device and gives it the lowest free
@@ -1428,6 +1451,25 @@ it). The command fields are saved with `POST /api/command-save` (3.5) or a `comm
 - **Response `413`**: `{"ok": false, "error": "..."}` when `devices.json` would grow to
   1,000,000 bytes or more (3.6); the stored devices are kept.
 
+#### `POST /api/devices-reorder`
+Changes the order of the devices in `devices.json`, which is the order both web UIs list them in
+and the order the Hub pushes them to the remotes (no sorting). A slot map's `deviceOrder` (7.6)
+gives one remote an order of its own, in front of this one. Admin only: a `user` account is
+refused, as for `POST /api/device-save`.
+- **Request Body**: `{"order": ["3", "1", "2"]}`: the complete list of every device id in
+  `devices.json`, in the desired new order, including devices with `hideInDevicesTab` and hidden
+  devices. Ids may be strings or numbers; both match a stored id given as a string or a number.
+  A device that is left out, an id that is not there, a duplicate id, a missing `order`, a
+  non-array `order` or an empty `order` is refused with `400` and nothing is changed: the
+  client reloads `GET /api/devices` and sends the whole list again.
+- **Response `200 OK`**: `{"ok": true}`.
+- **Response `400`**: `{"ok": false, "error": "..."}` when `order` is missing, not an array,
+  empty, has a duplicate id, or does not list every device exactly once.
+- **Response `409`**: `{"ok": false, "error": "catalog being applied"}` while a Home Assistant
+  catalog is applied (12.1); nothing is changed.
+- **Response `500`** / **`413`**: `{"ok": false, "error": "..."}` when `devices.json` could not
+  be written, or would still be 1,000,000 bytes or more (3.6); the stored order is kept.
+
 ### 3.3 Delete Device
 #### `POST /api/device-delete` or `POST /ir/delete-device`
 Deletes a device that nothing uses any more. A `HomeAssistant` device that is exported is refused
@@ -1441,7 +1483,7 @@ map page) named is removed with it (12.3). References are not removed: while an 
 changes. An activity's `numpadDevice` (7.6), the device its number keys go to, counts as such a
 binding. Not counted, so a device never becomes impossible to delete: the map's own page for the
 device (`devices/<id>`, removed from the maps together with the device, so a new device given the
-same id starts without it), map sections of activities and pages of devices that no longer exist, key layers (`layers/<name>`:
+same id starts without it), the maps' `deviceOrder` lists (7.6), map sections of activities and pages of devices that no longer exist, key layers (`layers/<name>`:
 no editor shows them yet, so a device a layer binds can still be deleted; the binding then sends nothing),
 and the map of a touchscreen slot that has no remote: a slot counts when `hub_rf` reports it active
 (`GET /api/rf/status`, asked for at most 1.5 s), or, not active, when its
@@ -1942,8 +1984,11 @@ Switches to or starts the target activity sequence.
   the whole plan; when it cannot, it answers `500` (`"Could not build the plan"`, or `"The plan is
   too large to list"` past about 400 KB, which no configuration reaches), never an empty `steps`.
 - **Error `400`**: `{"ok": false, "error": "Missing activity parameter"}` without `activity`.
-- **Error `500`**: unknown activity (nothing is queued for it either), or the transition could not
-  be built: `{"ok": false, "error": "Could not build the transition"}`. Errors of this route and of
+- **Error `404`**: `{"ok": false, "error": "Activity not found"}` when no activity has that id.
+  Nothing is sent, and nothing is queued for it either. The WebSocket and MQTT `start_activity`
+  answer the same (10.4). A dry run does not check the id.
+- **Error `500`**: the transition could not be built:
+  `{"ok": false, "error": "Could not build the transition"}`. Errors of this route and of
   4.4 have this `ok` / `error` form. A success has `"ok": true` too, and `success` for older
   clients.
 
@@ -3330,6 +3375,11 @@ button mappings. See [setup and limitations](../README.md#type-with-a-ble-keyboa
 `activities` holds each activity's keys by activity id, with `-1` for no activity running: a key an
 activity does not bind is looked up there.
 
+A BLE remote or keyboard button is named by its Consumer usage: the names `parse_button()` in
+`bt_remote.c` gives (`home`, `back`, `select`, `vol_up`, ...), or `consumer_0x00ab` (four lower-case
+hex digits) for a usage it has no name for. A binding saved under one name also answers to the
+other (a usage that later gets a name keeps its maps saved as `consumer_0xXXXX`).
+
 **Key layers.** The map may hold `layers` beside `activities`, with the bindings and the rules of an
 RF slot's mapping (7.6): `layers` → `<activity id>` is the activity's own layer, `layers` →
 `<name>` a named one, and a key bound as `layer_toggle` turns a layer on and off. `"layer"` in the
@@ -3892,6 +3942,24 @@ Returns physical button and screen mappings for the remote in the slot (1 to 6).
   remote's Confirm Switch setting covers only taps on its activity list: a key asks only with its
   own `confirm`.
 - **Per-device screen buttons (`devices.<id>.screen_buttons`)**: an optional array of `{label, deviceId, command, icon}` objects that customizes the device's page on touchscreen remotes for that slot. When absent, the Hub pushes all commands from `devices.json` and dispatches presses against `devices.json`. When present, the Hub pushes those entries and dispatches presses only against them (no fallback to `devices.json` if a press matches no entry); an empty array `[]` produces an empty device page.
+- **Device order on the remote (`deviceOrder`)**, touchscreen remotes only, sent with the next
+  config push; no remote software change is needed:
+  - A top-level `"deviceOrder": ["3", "1"]` is the order of the remote's device list: the devices it
+    names first, in its order, then every other device in the order of `devices.json` (3.2). So the
+    remote can list the devices in another order than the web UIs, and another order than the
+    other remotes. A device the Hub gains later, or one no longer hidden from the remote, is not
+    named by the list, so it joins at the end, after every device the list names, not at its place
+    in `devices.json`. A remote that keeps 16 devices (`RF_CAP_ACT_UI_OPTS` not reported, HARMONY_RF_PROTOCOL.md)
+    gets the first 16 of this order. The remote still gets at most the first 32 devices of
+    `devices.json` (`RF_MAX_DEVICES`): the order arranges those.
+  - An activity's `"deviceOrder"` (`activities.<id>.deviceOrder`) is the order of the devices its
+    card shows on the remote: the ones it names first, then the rest of the activity's `deviceIds`
+    in their order. It changes only what the remote shows: `deviceIds` stays the order the devices
+    are powered on and off in.
+  - Ids are strings or numbers. An id that names no device (a deleted one), that the activity does
+    not use, or that comes twice is skipped, so a list never has to be complete. An empty list or
+    none is the default order. A `deviceOrder` does not count as a use of a device (3.3): a device
+    in it can still be deleted.
 
 #### `POST /api/rf-mapping-save?slot={1..6}`
 Saves button assignments for the specified slot. The body must be one JSON object of less than 262144 bytes (256 KB): `400` otherwise, `413` when larger; the stored mapping is then kept. A binding of a Home Assistant `slider` or `select` command (a key, its long or double press, a layer, a screen button, a favourite, at any depth) carries its fixed `value` next to the command (12.4 "Fixed values in bindings"): `{"action": "device_cmd", "deviceId": "23", "command": "Input", "value": "HDMI 2"}`. A device page's bindings (`devices.<id>.<key>`, `devices.<id>.screen_buttons[]`) take the device from the section key when they name none, as `hub_rf` reads them. A value the command does not take answers `400` "value out of range: <binding> (device <id>, command <name>)", naming the binding (`activities.100.screen_buttons[2]`); a `select` option the current catalog does not offer is saved when a catalog could offer it (12.4); a binding without a value is saved.
@@ -3985,8 +4053,9 @@ Copies a remote slot's button mappings, its remote settings, or both, to another
   `targetHasScreen` (true or false; left out, `hub_rf` decides: a slot whose `GET /api/rf/status`
   entry has `has_screen` false, a Companion or Smart Control, has none).
 - To a destination without a screen, the mappings lose what only a screen remote uses (each
-  activity's `screen_buttons`, `favorites`, `favoritesEnabled`, `favoritesIconOnly`, the gesture
-  keys `SwipeUp`..`Tap` and `icon`, and the `devices` pages), and no settings are copied.
+  activity's `screen_buttons`, `favorites`, `favoritesEnabled`, `favoritesIconOnly`, `deviceOrder`,
+  the gesture keys `SwipeUp`..`Tap` and `icon`, the `devices` pages and the top-level
+  `deviceOrder`), and no settings are copied.
 - A source slot without a mapping file is copied as the empty mapping `{"activities":{},"devices":{}}`. The destination slot is marked as waiting for a push (`sync_pending`, 7.1).
 - **Response `413`**: the copy would be 262144 bytes or more. The copy for a destination without a screen is printed again, compact (a number written short in the source, such as `1e9`, can come out longer). Nothing is written.
 - **Response `200 OK`**:
@@ -4637,8 +4706,8 @@ a `value` while a job runs is queued behind it and acked at once (`"state": "que
 ```
 `activity` names the activity (`id` is taken only when there is no `activity` and it names a
 configured activity; as the request id it is then also echoed in the reply). `state` is `queued`
-while another transition runs (REST 4.3). Errors: `400` `activity required`, `500`
-`could not build the transition` for an unknown activity.
+while another transition runs (REST 4.3). Errors: `400` `activity required`, `404`
+`Activity not found` for an unknown activity, `500` `could not build the transition`.
 
 #### 10.5 Stop Activity / Power Off
 ```json
@@ -5150,7 +5219,7 @@ above 65535 bytes uses the 64-bit length form of RFC 6455).
   "type": "snapshot",
   "msgId": 8,
   "hub": {"hub_name": "Living Room Hub", "hub_id": "20140101120000-000001", "version": "2.2.0",
-          "api_version": 2, "capabilities": ["events", "snapshot", "ws_auth", "ws_keepalive", "ir_raw", "ir_capture", "mdns", "legacy", "mqtt_v2", "rf_wake", "update_state", "sleep_timer", "device_state", "device_state_reports", "input_switching", "plugin_reply", "plugin_state", "bt_ack", "device_inputs", "device_power", "activity_keys", "favorites", "ha_bridge", "sleep_timer_actions"],
+          "api_version": 2, "capabilities": ["events", "snapshot", "ws_auth", "ws_keepalive", "ir_raw", "ir_capture", "mdns", "legacy", "mqtt_v2", "rf_wake", "update_state", "sleep_timer", "device_state", "device_state_reports", "input_switching", "plugin_reply", "plugin_state", "bt_ack", "device_inputs", "device_power", "activity_keys", "favorites", "ha_bridge", "sleep_timer_actions", "device_state_media"],
           "legacy_enabled": false, "mdns_enabled": true, "boot_time": 1762352379, "ir_capture": false,
           "updating": false, "update_state": "idle", "auth_enabled": false, "uptime_sec": 34821},
   "activity_state": {"type": "activity_state", "activity": "-1", "state": 0, "stateName": "idle", "busy": false, "sending": false, "queued": null, "seq": 3, "ts": 1762387100},
@@ -6125,7 +6194,7 @@ MQTT the retained topic `<base>/ha_bridge`:
 - Every role sees this object and the exported devices in the inventory (the registry ids in
   `ha.key`, `area`, `group`, the instance id and name). None of it is secret.
 
-`POST /api/ha-bridge/forget` (admin; a button in the web app comes with the bridge card):
+`POST /api/ha-bridge/forget` (admin; the web app's Home Assistant bridge card under Settings, Integrations has a button for it):
 forgets the stored instance, closes the bridge's connection if there is one, and treats every
 `HomeAssistant` device as an entry that left the export (12.3): those nothing refers to are
 removed at once, the others stay with `exported: false` until their references are gone. When
@@ -6306,7 +6375,8 @@ A reporter sends the state of every device it reports in one object:
 {"reporter": "ha", "session": 1764769912000, "seq": 17,
  "states": [
    {"device": "3", "available": true, "power": "on", "input": "HDMI 2",
-    "volume": 0.35, "muted": false, "playing": "playing", "app": "Netflix"},
+    "volume": 0.35, "muted": false, "playing": "playing", "app": "Netflix",
+    "title": "Pilot", "artist": null, "album": null, "elapsed": 42, "duration": 2700},
    {"device": "12", "available": true, "power": "on", "level": 0.5}
  ]}
 ```
@@ -6321,9 +6391,11 @@ A reporter sends the state of every device it reports in one object:
 | `power` | `on`, `off` or `unknown`; required. A device with no power state, such as a cover, reports `unknown` |
 | `input` | 1 to 63 bytes, or null: an input name of the device as configured on the Hub; for a `HomeAssistant` device, one of the `options` of its input `select` (12.2: the first exported `select` of class `input`, or without a class with `stateField` `input`). When the device has an input list (its own `inputs`, 3.2, or a `HomeAssistant` device's view, capability `device_inputs`), `input` must be one of its names, from either reporter (`ha`, or a plugin's state datagram), compared without case for ASCII letters (the exact name first). Another name is dropped: the entry is applied with `input` null, `available`, `power` and the display fields as reported, and the answer names the device in `inputs_dropped` with `"error": "input is not one of the device's inputs"` (below). An `input` that breaks the rule above (empty, longer than 63 bytes, not a string, not UTF-8 text) still rejects the entry, list or not. A name equal to one of the list only without case is stored, and given out, as the list spells it (a report of `"hdmi 1"` is read back as `"HDMI 1"`). When the list changes, a stored input follows it: given out as the list now spells it (a `device_state` event; `since` stays, the input is the same), or `null` (a `device_state` event; `since` moves) when the list no longer has the name; the rest of the state is kept until the next report. A read right after the save (`GET /api/device-state`, the snapshot, the MQTT list) already gives the input that way. A device without a list takes any text that keeps the rule above: there is nothing to compare it with |
 | `volume`, `muted`, `playing`, `app` | 0 to 1, bool, `playing` / `paused` / `idle`, string up to 32 bytes; each may be null or left out |
+| `title`, `artist`, `album` | string up to 127 bytes each (capability `device_state_media`), UTF-8 text without control characters; each may be null or left out |
+| `elapsed`, `duration` | integer seconds from 0 to 2147483647 (capability `device_state_media`); each may be null or left out. `elapsed` is stored with the Hub's wall-clock timestamp `elapsedAt` (ms, output only, null when `elapsed` is null or the Hub clock is unset) so clients extrapolate `elapsed + (now - elapsedAt) / 1000` while `playing` is `playing`. A report whose only change is smooth `elapsed` progression updates the stored value without sending a `device_state` event or republishing retained MQTT; a jump of more than 2 s from the extrapolated position (or a `playing` / track / presence change) sends an event. `duration` may be null for live streams or radio, and `elapsed` is not restricted against `duration` |
 | `level` | 0 to 1 (brightness, position or speed); may be null or left out |
 
-`input` and `app` are UTF-8 text without control characters (U+0000 to U+001F, U+007F to
+`input`, `app`, `title`, `artist` and `album` are UTF-8 text without control characters (U+0000 to U+001F, U+007F to
 U+009F): they go out unchanged in every reader's JSON, and a WebSocket text frame that is not
 valid UTF-8 makes a browser close the connection. Markup such as `<` is text; the reader escapes
 it.
@@ -6364,7 +6436,7 @@ Answer: `{"ok": true, "accepted": 2, "rejected": [{"device": "9", "error": "stat
 An entry is rejected when the device does not exist, its `stateSource` does not match the
 reporter (`ha` takes reports from `ha` only, `plugin` from that device's plugin only; a device
 the loader runs as `assumed`, 13.1, gives `"state source is assumed"`), or a value is out of range
-or missing (`available` and `power`), or `input` or `app` is not UTF-8 text without control
+or missing (`available` and `power`), or `input`, `app`, `title`, `artist` or `album` is not UTF-8 text without control
 characters; the other entries are applied. The first reason found is given. A device of the
 reporter whose entry is rejected is not applied: like a device left out it goes to `unknown`
 (rule 1). `age` (13.5) counts from the last report that applied an entry of that device.
@@ -6427,8 +6499,9 @@ Rules (design section 5.2):
 7. **One reporter per device.** The device's `stateSource` names the only reporter it takes
    (13.1). Two Home Assistant instances reporting the same device are not supported; the bridge
    already takes one instance (12.1).
-8. **Display fields do not drive anything.** `volume`, `muted`, `playing`, `app` and `level` are
-   for the interfaces; only `available`, `power` and `input` will be used by the activity engine.
+8. **Display fields do not drive anything.** `volume`, `muted`, `playing`, `app`, `level`, `title`,
+   `artist`, `album`, `elapsed`, `elapsedAt` and `duration` are for the interfaces; only `available`, `power`
+   and `input` will be used by the activity engine.
 
 The reporter maps its own vocabulary to these fields (for a Home Assistant media player,
 `standby` is `off`; `idle`, `playing` and `paused` are `on`). The Hub does not read entity ids,
@@ -6443,6 +6516,7 @@ platforms or service names.
 {"ok": true, "devices": [
   {"device": "3", "source": "ha", "available": true, "power": "on", "input": "HDMI 2",
    "volume": 0.35, "muted": false, "playing": "playing", "app": "Netflix", "level": null,
+   "title": "Pilot", "artist": null, "album": null, "elapsed": 42, "elapsedAt": 1764770004000, "duration": 2700,
    "since": 1764770000, "age": 4},
   {"device": "5", "source": "bt_link", "available": true, "power": "off", "input": null,
    "since": 1764768800, "age": 1210}
@@ -6458,7 +6532,7 @@ platforms or service names.
   on its monotonic clock: `since` is the same at every read until the entry changes, and moves
   only when the Hub clock steps by more than a second. It goes from null to a number when the
   clock is set; that alone sends no event.
-- Display fields are present for `ha` and `plugin` sources only, always all five (null when the
+- Display fields are present for `ha` and `plugin` sources only, always all eleven (null when the
   reporter did not send them).
 
 The event `device_state` on the bus carries the entries that changed, each whole, with the same
@@ -6469,6 +6543,7 @@ because it did not change, and null means not known.
 {"type": "device_state", "seq": 91, "ts": 1764770004,
  "devices": [{"device": "3", "source": "ha", "available": true, "power": "off", "input": null,
               "volume": null, "muted": null, "playing": null, "app": null, "level": null,
+              "title": null, "artist": null, "album": null, "elapsed": null, "elapsedAt": null, "duration": null,
               "since": 1764770004, "age": 0}]}
 ```
 
@@ -6501,6 +6576,9 @@ source), 8.1 (`<base>/device_state`), 9.2 (the loader's checks after an import),
 bullet: the `device_state` action is admin only), 12.5, and `docs/PLUGINS.md` (the reserved id
 `ha`). The plugin state datagram (capability `plugin_state`) changed 1.2 and 10.14 (the
 capability) and `docs/PLUGINS.md` (the state datagram to `HARMONY_HUB_SOCKET` and its rules).
+Optional media metadata fields (capability `device_state_media`) extended 1.2, 10.14, 13.4, 13.5,
+`docs/PLUGINS.md` and `docs/openapi.yaml` with `title`, `artist`, `album`, `elapsed`, `elapsedAt` (output only)
+and `duration` on `device_state` entries.
 
 ## 14. Device commands (proposed, roadmap 3.7)
 

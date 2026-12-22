@@ -164,6 +164,11 @@ const de: Catalog = {
       one: '{shown} von {count} Befehl',
       other: '{shown} von {count} Befehlen',
     },
+    hidden_on_remote: 'Auf der Fernbedienung ausgeblendet',
+    more: 'Mehr zu {name}',
+    move_up: 'Nach oben',
+    move_down: 'Nach unten',
+    move_failed: '{name} konnte nicht verschoben werden: {error}',
   },
   ha_value: {
     level: 'Wert (%)',
@@ -922,6 +927,17 @@ const de: Catalog = {
     preview_label:
       'Der Bildschirm der Fernbedienung, wie sie ihn mit dieser Tastenbelegung zeichnet',
     preview_unavailable: 'Die Bildschirmvorschau konnte nicht vom Hub geladen werden.',
+    device_order: 'Geräteliste auf dieser Fernbedienung',
+    device_order_help:
+      'Die Reihenfolge der Geräte auf dieser Fernbedienung. Wird ein Gerät verschoben, erhält diese Fernbedienung eine eigene Reihenfolge; die Web-App und die anderen Fernbedienungen behalten die Reihenfolge des Tabs Geräte.',
+    device_order_reset: 'Reihenfolge des Tabs Geräte verwenden',
+    device_order_none: 'An diese Fernbedienung wird kein Gerät gesendet.',
+    activity_devices: 'Geräte auf der Aktivitätskarte',
+    activity_devices_help:
+      'Die Reihenfolge der Geräte dieser Aktivität auf der Aktivitätskarte der Fernbedienung. Die Reihenfolge, in der sie eingeschaltet werden, bleibt die der Aktivität.',
+    activity_devices_reset: 'Reihenfolge der Aktivität verwenden',
+    activity_devices_none:
+      'Diese Aktivität verwendet kein Gerät, das auf der Fernbedienung angezeigt wird.',
     view_bar: 'Angezeigter Bildschirm',
     view_activities: 'Aktivitäten',
     view_buttons: 'Tasten',
@@ -2037,6 +2053,16 @@ const de: Catalog = {
     bt_auto_reconnect: 'Selbst neu verbinden',
     bt_auto_reconnect_detail:
       'Der Hub verbindet sich wieder mit dem Host, wenn ein Befehl ihn weckt.',
+    bt_identity: 'Angezeigte Identität',
+    bt_identity_help:
+      'Was der Hub dem Host zeigt, wenn er sich als Tastatur verbindet: sein Bluetooth-Name sowie Hersteller- und Produkt-ID seines SDP-Device-ID-Eintrags. Lassen Sie ein Feld leer für die Voreinstellung des Hubs. Ändern Sie sie, bevor Sie einen Host mit dem Gerät koppeln oder verbinden.',
+    bt_name: 'Bluetooth-Name',
+    bt_name_hint: 'Voreinstellung: Harmony Keyboard',
+    bt_vendor_id: 'Hersteller-ID',
+    bt_product_id: 'Produkt-ID',
+    bt_id_hint: 'Hexadezimal, 0x0000 bis 0xFFFF',
+    bt_name_invalid: 'Der Bluetooth-Name muss 1 bis 63 Zeichen lang sein, ohne Steuerzeichen.',
+    bt_id_invalid: 'Eine Hersteller- oder Produkt-ID hat 1 bis 4 Hexadezimalziffern, etwa 0x000D.',
     bt_trigger: 'Neu verbinden nach',
     bt_trigger_hint:
       'Der Befehl, der den Host weckt, etwa PowerOn der smarten Steckdose, an der er hängt.',
@@ -2780,6 +2806,35 @@ const de: Catalog = {
     rediscover_action: 'Veröffentlichen',
     rediscover_sent: 'Der Hub wurde gebeten, seine Entitäten erneut zu veröffentlichen.',
     rediscover_failed: 'Nicht gesendet: {error}',
+  },
+  ha_bridge: {
+    title: 'Home-Assistant-Bridge',
+    state: 'Bridge',
+    connected: 'Verbunden',
+    disconnected: 'Nicht verbunden',
+    connected_since: 'Verbunden seit {time}',
+    left_at: 'Getrennt am {time}',
+    instance: 'Instanz',
+    none_linked: 'Keine verknüpft',
+    link_hint:
+      'Keine Home-Assistant-Instanz ist verknüpft. Schalte die Anmeldung ein, erstelle unter Benutzer und Zugriff ein Zugriffstoken mit der Rolle Administrator und füge die Integration Harmony-NG in Home Assistant hinzu.',
+    copy_id: 'Instanz-ID kopieren',
+    devices: 'Geräte',
+    devices_count: {
+      one: '{count} Gerät',
+      other: '{count} Geräte',
+    },
+    not_exported: {
+      one: '{count} nicht mehr exportiert',
+      other: '{count} nicht mehr exportiert',
+    },
+    load_failed: 'Der Hub hat den Bridge-Status nicht gesendet: {error}',
+    forget: 'Instanz vergessen',
+    forget_title: 'Home-Assistant-Instanz vergessen?',
+    forget_message:
+      'Die gespeicherte Instanz wird vergessen und die Bridge getrennt. Nicht verwendete Geräte werden entfernt; die anderen bleiben als nicht mehr exportiert erhalten, bis ihre Verweise weg sind.',
+    forgotten: 'Instanz vergessen: {removed} entfernt, {kept} behalten.',
+    forget_failed: 'Nicht vergessen: {error}',
   },
   logitech: {
     title: 'Logitech-kompatibler Modus',
