@@ -595,7 +595,7 @@ bool remote_deep_standby_due(uint64_t standby_s) {
 /* The stock firmware also holds the screen on while pairing is open or an activity starts: a
  * remote that sleeps stops its pairing requests, and wakes into a locked switch overlay */
 bool remote_suspend_blocked(void) {
-    return g_pairing_state == 1 || g_is_switching_activity || g_is_syncing_config || g_is_ota_updating ||
+    return g_input_automation_active || g_pairing_state == 1 || g_is_switching_activity || g_is_syncing_config || g_is_ota_updating ||
            remote_key_held() || gestures_key_held();
 }
 

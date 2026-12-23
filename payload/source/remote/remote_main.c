@@ -8,6 +8,7 @@
 #include "remote_rf_ota.h"
 #include "remote_ui.h"
 #include "remote_input.h"
+#include "remote_automation.h"
 #include "remote_present.h"
 #include "remote_transition.h"
 #include "remote_ui_scroll.h"
@@ -257,9 +258,39 @@ static int touch_scale(int v, int max, int out) {
 static bool s_touch_swallowed = false;
 static bool s_page_drag;
 
+/* If the automation controller disappears mid-action, discard any pending
+ * tap and end held commands before the input service resets its kernel state. */
+static void automation_cancel_input(bool touch, int code) {
+    if (touch) {
+        g_touch_is_down = false;
+        g_touch_need_down_latch = false;
+        s_touch_swallowed = false;
+        s_page_drag = false;
+        ui_press_cancel();
+        screen_btn_touch_up();
+        gestures_screen_off_lift();
+        home_scroll_cancel();
+        list_scroll_cancel();
+        transition_drag(0);
+    } else {
+        if (code == 364) {
+            g_act_key_down_ms = 0;
+            g_act_key_long_fired = false;
+        }
+        if (s_nav_hold_code == code) s_nav_hold_code = 0;
+        pair_combo_key_event(code, 0);
+        key_set_swallowed(code, false);
+        remote_release_held_rf_key(code);
+        remote_key_held_reset();
+    }
+    g_screen_dirty = true;
+}
+
 /* The end of a touch: the gesture screen's (a swipe's key released, a tap sent), a drag of the home
  * pages or a list that settles, anything else is a tap or swipe */
 static void touch_released(void) {
+    remote_automation_touch_up(g_touch_cur_x, g_touch_cur_y,
+                               !s_touch_swallowed && !g_touch_need_down_latch);
     /* An evdev read burst can include movement and lift. Present the
      * newest pending position while the finger still owns the page. */
     if (s_page_drag && g_screen_dirty) render_screen();
@@ -654,6 +685,7 @@ int main(int argc, char **argv) {
     render_screen();
 
     remote_wdt_init();
+    remote_automation_init(automation_cancel_input);
 
     uint64_t last_sync_query_ms = 0;
     while (g_running) {
@@ -710,6 +742,7 @@ int main(int argc, char **argv) {
             tv.tv_sec = (!is_docked && in_deep) ? 30 : 2;
             tv.tv_usec = 0;
         }
+        remote_automation_select(&rfds, &max_fd, &tv);
         int sel = select(max_fd + 1, &rfds, NULL, NULL, &tv);
         if (sel < 0) {
             if (errno == EINTR) continue;
@@ -1047,7 +1080,11 @@ int main(int argc, char **argv) {
                     remote_key_wake_screen();
                     continue;
                 }
+                if (ev.type == EV_SYN && ev.code == SYN_DROPPED) remote_automation_input_lost();
                 if (ev.type == EV_KEY) {
+                    if (!remote_automation_key(ev.code, ev.value, false,
+                        g_screen_on && !g_screen_fading_out && !g_is_switching_activity &&
+                        !g_is_syncing_config && !g_is_ota_updating)) continue;
                     if (!g_screen_on && (ev.value == 1 || key_woke)) {
                         /* A press with the screen off: the key first. Only the idle timer and the
                          * radio now, then the key is handled below as with the screen on, and the
@@ -1129,6 +1166,11 @@ int main(int argc, char **argv) {
         if (g_touch_fd >= 0 && FD_ISSET(g_touch_fd, &rfds)) {
             struct input_event ev;
             while (read(g_touch_fd, &ev, sizeof(ev)) == sizeof(ev)) {
+                if (ev.type == EV_KEY && (ev.code == 102 || ev.code == 364))
+                    remote_automation_key(ev.code, ev.value, true,
+                        g_screen_on && !g_screen_fading_out && g_cap_buttons_enabled &&
+                        !g_is_switching_activity && !g_is_syncing_config && !g_is_ota_updating);
+                if (ev.type == EV_SYN && ev.code == SYN_DROPPED) remote_automation_input_lost();
                 if (ev.type == EV_KEY && ev.value == 0 && (ev.code == 102 || ev.code == 364)) remote_key_held_reset();
                 if (!g_screen_on) {
                     bool should_wake = false;
@@ -1214,6 +1256,8 @@ int main(int argc, char **argv) {
                         s_page_drag = false;
                         g_touch_need_down_latch = false;
                         printf("[*] Touch DOWN latched on SYN at (%d, %d)\n", g_touch_down_x, g_touch_down_y);
+                        if (ev.code == SYN_REPORT)
+                            remote_automation_touch_down(g_touch_down_x, g_touch_down_y);
                         ui_press_begin();
                         /* The gesture screen and the activity screen's handle take their touches
                          * whole: no list or page scrolls under them */
@@ -1223,9 +1267,11 @@ int main(int argc, char **argv) {
                             screen_btn_touch_down(g_touch_down_x, g_touch_down_y, g_touch_down_ms);
                         }
                     } else if (g_touch_is_down && gestures_touch_active()) {
+                        if (ev.code == SYN_REPORT) remote_automation_touch_move();
                         /* a swipe goes to the Hub while the finger moves, not when it lifts */
                         gestures_touch_move(g_touch_cur_x, g_touch_cur_y);
                     } else if (g_touch_is_down) {
+                        if (ev.code == SYN_REPORT) remote_automation_touch_move();
                         uint64_t ms = get_monotonic_ms();
                         if (abs(g_touch_cur_x - g_touch_down_x) > touch_tap_slop() ||
                             abs(g_touch_cur_y - g_touch_down_y) > touch_tap_slop()) ui_press_cancel();
@@ -1254,8 +1300,10 @@ int main(int argc, char **argv) {
                 reset_idle_timer(); /* wakes and redraws; no second fb_set_blank(false) */
             }
         }
+        remote_automation_poll(&rfds, get_monotonic_ms());
     }
 
+    remote_automation_shutdown();
     flightlog_event("EXIT", "clean=1");
     remote_hardware_cleanup();  /* init.sh stop sends SIGTERM first, which ends the main loop */
 

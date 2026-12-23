@@ -432,6 +432,7 @@ extern bool g_touch_is_down;
 /* Set by the main loop while a finger is down, a list or page scrolls, or a transition runs:
  * background work (RF polls, USB and battery reads, log rotation) waits until it ends */
 extern volatile bool g_ui_interacting;
+extern volatile bool g_input_automation_active;
 extern bool g_touch_need_down_latch;
 extern uint64_t g_touch_down_ms;
 

@@ -2,6 +2,14 @@
 
 . "$SCRIPT_DIR/remote_test_srcs.sh"
 
+# AI input automation: real local socket, mocked evdev grants, verified event receipts,
+# context-aware RF permission, rollback of partial grabs and connection/lease cleanup.
+build_test -Wall -O2 -I"$REPO_ROOT/payload/source" -I"$REPO_ROOT/payload/source/remote" \
+    -o "$BUILD_DIR/test_remote_automation" "$SCRIPT_DIR/test_remote_automation.c" \
+    "$REPO_ROOT/payload/source/remote/remote_automation.c" "${REMOTE_TEST_SRCS[@]}" \
+    -Wl,--wrap=ioctl,--wrap=getsockopt -lpthread -lm
+"$BUILD_DIR/test_remote_automation"
+
 # Suspend gates, the reboot decision after leaving the cradle, the last look before a suspend,
 # SIGUSR2 and a clock step (power thread on the mock; no helper, exec or clock change on the host)
 build_test -Wall -O2 -I"$REPO_ROOT/payload/source" -I"$REPO_ROOT/payload/source/remote" -o "$BUILD_DIR/test_remote_power_paths" \
