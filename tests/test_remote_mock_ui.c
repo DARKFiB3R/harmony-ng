@@ -866,7 +866,7 @@ int main(void) {
         assert(g_font_size == old_size);
         /* Row Height is row 5 of Activities: each tap makes list rows and screen buttons taller, then back */
         g_settings_subview = SETTINGS_VIEW_ACTIVITIES;
-        assert(get_settings_sub_count() == 7); /* Active label is row 6 */
+        assert(get_settings_sub_count() == 7); /* Breadcrumbs is row 6 */
         {
             int list_h = ui_list_row_h(), btn_h = ui_screen_btn_row_h();
             assert(g_row_size == ROW_SIZE_NORMAL);
@@ -1948,20 +1948,20 @@ int main(void) {
     /* Active label: row 6 of CONFIG, off by default, saved and loaded; off, the running activity
        has no "Active" text in the list or grid, and its name gets the room */
     {
-        g_settings_subview = SETTINGS_VIEW_ACTIVITIES;
+        g_settings_subview = SETTINGS_VIEW_THEME_SCHEDULE;   /* Display > Themes */
         FILE *conf = fopen("/data/remote_settings.conf", "w");   /* a file without the key */
         assert(conf);
         fclose(conf);
         g_show_active_label = true;
         load_settings_conf();
         assert(!g_show_active_label);
-        assert(get_settings_sub_count() == 7);
-        execute_settings_action(6);
+        assert(get_settings_sub_count() == SETTINGS_THEME_COUNT);
+        execute_settings_action(SETTINGS_ACTIVE_LABEL);
         assert(g_show_active_label);
         g_show_active_label = false;
         load_settings_conf();
         assert(g_show_active_label);
-        execute_settings_action(6);
+        execute_settings_action(SETTINGS_ACTIVE_LABEL);
         g_show_active_label = true;
         load_settings_conf();
         assert(!g_show_active_label);
@@ -1970,6 +1970,34 @@ int main(void) {
         assert(!strcmp(active_label("Active"), "Active"));
         save_settings_conf();
         printf("[+] Active label setting toggles and persists\n");
+    }
+
+    /* Breadcrumbs: row 6 of Preferences, off by default; on, the row chosen on each page survives a restart */
+    {
+        FILE *conf = fopen("/data/remote_settings.conf", "w");   /* a file without the keys */
+        assert(conf);
+        fclose(conf);
+        g_breadcrumbs = true;
+        g_settings_crumbs[SETTINGS_VIEW_DISPLAY] = 3;
+        load_settings_conf();
+        assert(!g_breadcrumbs && settings_crumb(SETTINGS_VIEW_DISPLAY) == -1);
+        g_settings_subview = SETTINGS_VIEW_ACTIVITIES;
+        execute_settings_action(6);                         /* turning it on is itself a chosen row */
+        assert(g_breadcrumbs && settings_crumb(SETTINGS_VIEW_ACTIVITIES) == 6);
+        g_settings_subview = SETTINGS_VIEW_CATEGORIES;
+        execute_settings_action(2);                         /* opens Controls */
+        assert(g_settings_subview == SETTINGS_VIEW_TOUCH);
+        g_breadcrumbs = false;
+        memset(g_settings_crumbs, 0, sizeof(g_settings_crumbs));
+        load_settings_conf();
+        assert(g_breadcrumbs && settings_crumb(SETTINGS_VIEW_ACTIVITIES) == 6 &&
+               settings_crumb(SETTINGS_VIEW_CATEGORIES) == 2);
+        g_settings_subview = SETTINGS_VIEW_ACTIVITIES;
+        execute_settings_action(6);
+        assert(!g_breadcrumbs);
+        memset(g_settings_crumbs, 0, sizeof(g_settings_crumbs));
+        save_settings_conf();
+        printf("[+] Breadcrumbs setting toggles and its trail persists\n");
     }
 
     /* Swipe pages: row 6 of TOUCH, Activity by default, saved and loaded */

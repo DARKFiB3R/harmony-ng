@@ -530,6 +530,8 @@ static const char * const g_remote_strings[STR_COUNT][REMOTE_LANG_COUNT] = {
     { "All pages", "Alle Seiten", "Toutes", "Alle pagina's", "Todas", "Tutte", "כל הדפים" },
     /* STR_ACTIVE_LABEL: the "Active" word under the running activity */
     { "Active label", "Aktiv-Hinweis", "Mention Actif", "Label Actief", "Etiqueta Activo", "Etichetta Attivo", "תווית פעיל" },
+    /* STR_BREADCRUMBS: Settings pages keep the row last chosen on them lit */
+    { "Breadcrumbs", "Brotkrumen", "Fil d'Ariane", "Kruimelpad", "Migas de pan", "Briciole", "פירורי לחם" },
     /* STR_COLOUR_THEMES */
     { "Colour themes", "Farbdesigns", "Themes couleur", "Kleurthema's", "Temas de color", "Temi colore", "ערכות צבע" },
     /* STR_GRAPHIC_THEMES */

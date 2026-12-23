@@ -360,9 +360,16 @@ int settings_item_at(int x, int y) {
 
 /* A thin selection edge leaves the full width for names and values.
  * The row rectangle is also the tap target, including for physical navigation. */
-static void setting_row(int y, int h, bool selected, bool last) {
+static void setting_row(int y, int h, bool lit, bool last) {
     bool down = ui_pressed(0, y, FB_WIDTH, h);
-    ui_row(8, y, FB_WIDTH - 16, h, selected && ui_local_focus(), down, !last);
+    ui_row(8, y, FB_WIDTH - 16, h, lit, down, !last);
+}
+
+/* A row is lit by the keys' or swipes' focus while it shows, else with Breadcrumbs
+ * when it is the row last chosen on its page. A touch hides the focus, not the trail. */
+static bool settings_row_lit(settings_subview_t page, int i, bool selected) {
+    if (ui_local_focus()) return selected;
+    return g_breadcrumbs && i == settings_crumb(page);
 }
 
 /* Theme symbols describe the setting (language, order, haptics, etc.).
@@ -416,7 +423,8 @@ void render_settings_categories(void) {
     bool ota = g_update_ota_available && harmony_version_compare(g_hub_ota_version, HARMONY_REMOTE_VERSION) > 0;
     for (int i = 0; i < 6; i++) {
         int y = SETTINGS_CAT_Y + i * (card_h + SETTINGS_CAT_GAP);
-        setting_row(y, card_h, i == g_selected_category, i == 5 || g_theme.glass_controls);
+        setting_row(y, card_h, settings_row_lit(SETTINGS_VIEW_CATEGORIES, i, i == g_selected_category),
+                    i == 5 || g_theme.glass_controls);
         bool large = g_theme.glass_controls &&
                      setting_icon(rtl ? FB_WIDTH - 40 : 12, y + (card_h - 28)/2, 28,
                                   (setting_icon_t){art[i], NULL});
@@ -659,7 +667,7 @@ static void render_settings_items(settings_subview_t page, int selected, const c
         int cy = y + card_h / 2;
         if (i && settings_group(page, i) != settings_group(page, i - 1))
             fb_fill_rect(14, y - SETTINGS_GROUP_GAP / 2 - 1, FB_WIDTH - 28, 1, RGB_DIVIDER);
-        setting_row(y, card_h, i == selected, true);
+        setting_row(y, card_h, settings_row_lit(page, i, i == selected), true);
         bool icon = icons && setting_icon(rtl ? FB_WIDTH - 34 : 14, y + (card_h - 20)/2, 20, icons[i]);
         int inset = icon ? (glass ? 42 : 38) : 14;
         int end = 14;
@@ -709,7 +717,7 @@ static void setting_action(int y, int h, int i) {
     if (g_theme.glass_controls) {
         ui_key(8, y, FB_WIDTH - 16, h, i == g_selected_sub_item && ui_local_focus(),
                ui_pressed(0, y, FB_WIDTH, h));
-    } else setting_row(y, h, i == g_selected_sub_item, i == 1);
+    } else setting_row(y, h, i == g_selected_sub_item && ui_local_focus(), i == 1);
 }
 
 /* Keep a warning to four short lines. Use the largest face that fits the
@@ -811,7 +819,7 @@ static void render_settings_view(settings_subview_t page, int selected) {
             break;
         case SETTINGS_VIEW_ACTIVITIES: {
             const char *labels[7] = { tr(STR_CONFIRM_SWITCH), tr(STR_LANGUAGE), tr(STR_SYNC_CONFIG_HUB), tr(STR_ACTIVITY_ORDER), tr(STR_NUMPAD_ENABLE), tr(STR_ROW_SIZE),
-                                      tr(STR_ACTIVE_LABEL) };
+                                      tr(STR_BREADCRUMBS) };
             const char *row_val = (g_row_size == ROW_SIZE_LARGE) ? tr(STR_FONT_LARGE)
                                 : (g_row_size == ROW_SIZE_XLARGE ? tr(STR_FONT_XLARGE) : tr(STR_FONT_NORMAL));
             char values[7][32];
@@ -821,7 +829,7 @@ static void render_settings_view(settings_subview_t page, int selected) {
             snprintf(values[3], sizeof(values[0]), "%s", g_activity_order == ACTIVITY_ORDER_MOST_USED ? tr(STR_DETAIL_MOST_USED) : tr(STR_DETAIL_YOURS));
             snprintf(values[4], sizeof(values[0]), "%s", g_numpad_enabled ? tr(STR_DETAIL_ON) : tr(STR_DETAIL_OFF));
             snprintf(values[5], sizeof(values[0]), "%s", row_val);
-            snprintf(values[6], sizeof(values[0]), "%s", g_show_active_label ? tr(STR_DETAIL_ON) : tr(STR_DETAIL_OFF));
+            snprintf(values[6], sizeof(values[0]), "%s", g_breadcrumbs ? tr(STR_DETAIL_ON) : tr(STR_DETAIL_OFF));
             uint16_t cols[7] = {
                 g_confirm_activity ? RGB_GREEN : RGB_TEXT_MUTED,
                 RGB_TEAL,
@@ -829,7 +837,7 @@ static void render_settings_view(settings_subview_t page, int selected) {
                 RGB_TEAL,
                 g_numpad_enabled ? RGB_GREEN : RGB_RED,
                 RGB_TEAL,
-                g_show_active_label ? RGB_GREEN : RGB_RED
+                g_breadcrumbs ? RGB_GREEN : RGB_RED
             };
             static const setting_icon_t icons[7] = {
                 { NULL, "settings/checkmark" },
@@ -841,7 +849,7 @@ static void render_settings_view(settings_subview_t page, int selected) {
                 { NULL, "settings/checkmark" },
             };
             const setting_control_t controls[7] = {
-                [4] = toggle(g_numpad_enabled), [6] = toggle(g_show_active_label)
+                [4] = toggle(g_numpad_enabled), [6] = toggle(g_breadcrumbs)
             };
             render_settings_items(page, selected, tr(STR_CAT_CONFIG), 7, labels, values, cols, icons, controls);
             break;
@@ -851,7 +859,8 @@ static void render_settings_view(settings_subview_t page, int selected) {
             break;
         case SETTINGS_VIEW_THEME_SCHEDULE: {   /* Display > Themes */
             const char *labels[SETTINGS_THEME_COUNT] = { tr(STR_WALLPAPER), tr(STR_COLOUR_THEMES),
-                tr(STR_GRAPHIC_THEMES), tr(STR_THEME_SCHEDULE), tr(STR_ICON_PRIORITY), tr(STR_TILE_HIGHLIGHT) };
+                tr(STR_GRAPHIC_THEMES), tr(STR_THEME_SCHEDULE), tr(STR_ICON_PRIORITY), tr(STR_TILE_HIGHLIGHT),
+                tr(STR_ACTIVE_LABEL) };
             char values[SETTINGS_THEME_COUNT][32] = {{0}};
             /* The row of the current theme's kind shows its name */
             fb_fit_text_aa(values[g_theme.textured_grid ? SETTINGS_GRAPHIC : SETTINGS_COLOUR], 32, g_theme.label,
@@ -866,13 +875,16 @@ static void render_settings_view(settings_subview_t page, int selected) {
                            tr(g_prefer_theme_icons ? STR_ICON_THEME : STR_ICON_SYNCED));
             static const remote_str_id_t highlights[TILE_HIGHLIGHT_COUNT] = { STR_ICON_THEME, STR_HIGHLIGHT_GLOW };
             schedule_label(values[SETTINGS_TILE_HIGHLIGHT], tr(highlights[g_tile_highlight]));
+            snprintf(values[SETTINGS_ACTIVE_LABEL], sizeof(values[0]), "%s", tr(g_show_active_label ? STR_DETAIL_ON : STR_DETAIL_OFF));
             static const setting_icon_t icons[SETTINGS_THEME_COUNT] = {
                 { NULL, "hue/brightness" }, { "settings/theme", "hue/color" }, { "settings/theme", "hue/color" },
-                { "settings/sunrise", "clock_small" }, { NULL, "footer/menu" }, { NULL, "hue/brightness" }
+                { "settings/sunrise", "clock_small" }, { NULL, "footer/menu" }, { NULL, "hue/brightness" },
+                { NULL, "settings/checkmark" }
             };
             const setting_control_t controls[SETTINGS_THEME_COUNT] = {
                 [SETTINGS_COLOUR] = SUBPAGE, [SETTINGS_GRAPHIC] = SUBPAGE,
-                [SETTINGS_WALLPAPER] = SUBPAGE, [SETTINGS_SCHEDULE] = SUBPAGE
+                [SETTINGS_WALLPAPER] = SUBPAGE, [SETTINGS_SCHEDULE] = SUBPAGE,
+                [SETTINGS_ACTIVE_LABEL] = toggle(g_show_active_label)
             };
             render_settings_items(page, selected, tr(STR_DISPLAY_THEME), SETTINGS_THEME_COUNT, labels, values, NULL,
                                   g_theme.glass_controls ? icons : NULL, controls);

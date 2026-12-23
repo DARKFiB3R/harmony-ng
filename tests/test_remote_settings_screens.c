@@ -23,6 +23,7 @@
 #include "remote/remote_fb.h"
 #include "remote/remote_input.h"
 #include "remote/remote_i18n.h"
+#include "remote/remote_config.h"
 
 static int s_fail;
 
@@ -46,24 +47,25 @@ void __wrap_fb_draw_text_aa(int x, int y, const char *text, uint16_t fg, const f
 
 /* ---- cards ---- */
 #define MAX_CARDS 32
-static struct { int y, h; } s_card[MAX_CARDS];
+static struct { int y, h; bool lit; } s_card[MAX_CARDS];
 static int s_cards;
 
-static void record_target(int x, int y, int w, int h) {
+static void record_target(int x, int y, int w, int h, bool lit) {
     if (x == 8 && w == FB_WIDTH - 16 && s_cards < MAX_CARDS) {
         s_card[s_cards].y = y;
         s_card[s_cards].h = h;
+        s_card[s_cards].lit = lit;
         s_cards++;
     }
 }
 void __real_ui_key(int x, int y, int w, int h, bool focus, bool press);
 void __wrap_ui_key(int x, int y, int w, int h, bool focus, bool press) {
-    record_target(x, y, w, h);
+    record_target(x, y, w, h, focus);
     __real_ui_key(x, y, w, h, focus, press);
 }
 void __real_ui_row(int x, int y, int w, int h, bool focus, bool press, bool rule);
 void __wrap_ui_row(int x, int y, int w, int h, bool focus, bool press, bool rule) {
-    record_target(x, y, w, h);
+    record_target(x, y, w, h, focus);
     __real_ui_row(x, y, w, h, focus, press, rule);
 }
 
@@ -289,6 +291,111 @@ static void check_return(settings_subview_t parent, int item, settings_subview_t
     }
 }
 
+/* ---- swipes and Breadcrumbs ---- */
+static void swipe(int dy) {   /* dy < 0 is a swipe up */
+    g_touch_down_x = 120;
+    g_touch_down_y = 180;
+    handle_screen_touch_tap(120, 180 + dy);
+}
+
+static void hide_focus(void) {   /* a touch hides the keys' focus */
+    ui_press_begin();
+    ui_press_cancel();
+}
+
+/* The one lit row on the drawn page, -1 for none, -2 for more than one */
+static int lit_row(void) {
+    s_cards = 0;
+    render_settings_screen();
+    int lit = -1;
+    for (int i = 0; i < s_cards; i++)
+        if (s_card[i].lit) lit = lit == -1 ? i : -2;
+    return lit;
+}
+
+static void expect_eq(const char *what, int got, int want) {
+    if (got != want) {
+        printf("[-] %s: %d, expected %d\n", what, got, want);
+        s_fail = 1;
+    }
+}
+
+static void check_swipes_and_crumbs(void) {
+    g_current_view = VIEW_SETTINGS;
+    g_settings_subview = SETTINGS_VIEW_ACTIVITIES;
+    int count = get_settings_sub_count();
+    memset(g_settings_crumbs, 0, sizeof(g_settings_crumbs));
+    g_breadcrumbs = false;
+
+    /* 1. With nothing lit and nothing chosen, a swipe down lights the first row, a swipe up the last */
+    g_selected_sub_item = 3;
+    hide_focus();
+    expect_eq("lit row, nothing touched", lit_row(), -1);
+    swipe(-60);
+    expect_eq("first swipe up", g_selected_sub_item, count - 1);
+    expect_eq("lit row after the first swipe up", lit_row(), count - 1);
+    hide_focus();
+    swipe(60);
+    expect_eq("first swipe down", g_selected_sub_item, 0);
+
+    /* 2. With the focus shown, up moves up and down moves down, both wrapping */
+    swipe(60);
+    expect_eq("swipe down", g_selected_sub_item, 1);
+    swipe(-60);
+    swipe(-60);
+    expect_eq("swipe up past the top wraps to the bottom", g_selected_sub_item, count - 1);
+    swipe(60);
+    expect_eq("swipe down past the bottom wraps to the top", g_selected_sub_item, 0);
+
+    /* 3. Choosing a row remembers it; the first swipe then lights it without moving */
+    bool numpad = g_numpad_enabled;
+    __real_execute_settings_action(4);
+    __real_execute_settings_action(4);
+    expect_eq("numpad row toggled twice", g_numpad_enabled, numpad);
+    expect_eq("remembered row", settings_crumb(SETTINGS_VIEW_ACTIVITIES), 4);
+    g_selected_sub_item = 0;
+    hide_focus();
+    swipe(-60);
+    expect_eq("first swipe up with a remembered row", g_selected_sub_item, 4);
+    hide_focus();
+    swipe(60);
+    expect_eq("first swipe down with a remembered row", g_selected_sub_item, 4);
+
+    /* 4. Off, a touch leaves nothing lit; Breadcrumbs keeps the chosen row lit, on every page */
+    hide_focus();
+    expect_eq("lit row after a touch, Breadcrumbs off", lit_row(), -1);
+    g_breadcrumbs = true;
+    expect_eq("lit row after a touch, Breadcrumbs on", lit_row(), 4);
+    g_settings_crumbs[SETTINGS_VIEW_CATEGORIES] = 3 + 1;
+    g_settings_subview = SETTINGS_VIEW_CATEGORIES;
+    expect_eq("Categories trail", lit_row(), 3);
+    g_settings_subview = SETTINGS_VIEW_DISPLAY;
+    expect_eq("a page with no chosen row", lit_row(), -1);
+    g_settings_subview = SETTINGS_VIEW_REBOOT;
+    g_settings_crumbs[SETTINGS_VIEW_REBOOT] = 1;
+    expect_eq("confirmation pages keep no trail", lit_row(), -1);
+    /* The keys' focus wins over the trail while it shows */
+    g_settings_subview = SETTINGS_VIEW_ACTIVITIES;
+    g_selected_sub_item = 2;
+    ui_local_key_used();
+    expect_eq("focus over the trail", lit_row(), 2);
+
+    /* 5. The trail is saved as one number per page and read back */
+    char saved[SETTINGS_PAGE_COUNT * 4 + 1];
+    settings_crumbs_format(saved, sizeof(saved));
+    memset(g_settings_crumbs, 0, sizeof(g_settings_crumbs));
+    settings_crumbs_parse(saved);
+    expect_eq("Preferences after reading back", settings_crumb(SETTINGS_VIEW_ACTIVITIES), 4);
+    expect_eq("Categories after reading back", settings_crumb(SETTINGS_VIEW_CATEGORIES), 3);
+    expect_eq("Reboot is never read back", settings_crumb(SETTINGS_VIEW_REBOOT), -1);
+    settings_crumbs_parse("x,9999,-3");
+    expect_eq("a damaged line is ignored", settings_crumb(SETTINGS_VIEW_CATEGORIES), -1);
+
+    g_breadcrumbs = false;
+    memset(g_settings_crumbs, 0, sizeof(g_settings_crumbs));
+    if (!s_fail) printf("[+] Settings swipes: up and down follow the finger, the first lights the chosen row; Breadcrumbs keeps it lit\n");
+}
+
 int main(void) {
     g_swipe_all_pages = true; /* upstream's page order: Swipe pages "All pages" */
     g_fb_size = FB_SIZE;
@@ -323,6 +430,8 @@ int main(void) {
         check_return(SETTINGS_VIEW_SYSTEM, SETTINGS_SYSTEM_RESET, SETTINGS_VIEW_FACTORY_RESET);
     }
     if (!s_fail) printf("[+] Settings pages: Cancel and Back restore focus and clear pending actions\n");
+
+    check_swipes_and_crumbs();
 
     /* 4. Turning Physical Button Nav on names the keys that drive the screen; turning it off does not */
     bool keys_fit = true;

@@ -120,6 +120,7 @@ typedef enum {
     SETTINGS_VIEW_THEME_PICKER,
     SETTINGS_VIEW_THEME_TIMES    /* Themes > Theme schedule: Auto switch, Day, Night and the night hours */
 } settings_subview_t;
+#define SETTINGS_PAGE_COUNT (SETTINGS_VIEW_THEME_TIMES + 1)
 
 
 /* Activity item */
@@ -362,6 +363,9 @@ extern bool g_confirm_activity;
 /* Config > "Active" label (off by default): the word under the running activity in the list, the
  * grid and its card. Off, the name and icon get its room; the running activity stays lit. */
 extern bool g_show_active_label;
+/* Breadcrumbs: each Settings page keeps the row last chosen on it lit (remote_ui_settings_actions.c) */
+extern bool g_breadcrumbs;
+extern signed char g_settings_crumbs[SETTINGS_PAGE_COUNT];   /* the row + 1, 0 for none */
 static inline const char *active_label(const char *text) { return g_show_active_label ? text : NULL; }
 extern int g_home_layout;            /* HOME_LAYOUT_*: the theme's, or the user's choice */
 extern int g_activity_order;         /* ACTIVITY_ORDER_*: the web UI's order, or most used first */

@@ -505,6 +505,7 @@ void handle_screen_touch_tap(int x, int y) {
     }
 
     if (!is_tap && abs(dy) >= v_thresh && abs(dy) >= (abs(dx) * 3 / 2)) {
+        bool focus_shown = ui_local_focus();
         if (g_current_view == VIEW_SETTINGS) ui_local_key_used();
         /* The theme pickers scroll with the list scroller; a fast flick lands here and does nothing */
         if (g_current_view == VIEW_SETTINGS && g_settings_subview == SETTINGS_VIEW_THEME_PICKER) return;
@@ -516,12 +517,7 @@ void handle_screen_touch_tap(int x, int y) {
                 if ((cur_page + 1) * page_size < activity_list_count()) g_selected_activity = (cur_page + 1) * page_size;
                 else if (activity_list_count() > 0) g_selected_activity = activity_list_count() - 1;
             } else if (g_current_view == VIEW_SETTINGS) {
-                if (g_settings_subview == SETTINGS_VIEW_CATEGORIES) {
-                    g_selected_category = (g_selected_category + 1) % 6;
-                } else {
-                    int count = get_settings_sub_count();
-                    if (count > 0) g_selected_sub_item = (g_selected_sub_item + 1) % count;
-                }
+                settings_focus_step(-1, focus_shown);   /* the focus follows the finger up */
             } else if (g_current_view == VIEW_PAIRING) {
                 g_selected_pair_opt = (g_selected_pair_opt + 1) % pair_opt_count();
             }
@@ -533,12 +529,7 @@ void handle_screen_touch_tap(int x, int y) {
                 if (cur_page > 0) g_selected_activity = (cur_page - 1) * page_size;
                 else g_selected_activity = 0;
             } else if (g_current_view == VIEW_SETTINGS) {
-                if (g_settings_subview == SETTINGS_VIEW_CATEGORIES) {
-                    g_selected_category = (g_selected_category + 5) % 6;
-                } else {
-                    int count = get_settings_sub_count();
-                    if (count > 0) g_selected_sub_item = (g_selected_sub_item + count - 1) % count;
-                }
+                settings_focus_step(1, focus_shown);
             } else if (g_current_view == VIEW_PAIRING) {
                 g_selected_pair_opt = (g_selected_pair_opt + pair_opt_count() - 1) % pair_opt_count();
             }

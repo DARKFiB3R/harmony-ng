@@ -334,6 +334,8 @@ void ui_clear_activity_confirm(void);
 bool ui_open_running_activity(void);
 void execute_active_dev_cmd(int idx);
 void execute_settings_action(int idx);
+int settings_crumb(settings_subview_t page);
+void settings_focus_step(int step, bool shown);
 bool settings_go_back(void);
 #define PAIR_ACTION_H SETTINGS_ACTION_H
 int pair_opt_y(int idx);
@@ -366,7 +368,7 @@ enum {
 /* Display > Themes */
 enum {
     SETTINGS_WALLPAPER, SETTINGS_COLOUR, SETTINGS_GRAPHIC, SETTINGS_SCHEDULE, SETTINGS_ICON_PRIORITY,
-    SETTINGS_TILE_HIGHLIGHT, SETTINGS_THEME_COUNT
+    SETTINGS_TILE_HIGHLIGHT, SETTINGS_ACTIVE_LABEL, SETTINGS_THEME_COUNT
 };
 /* Themes > Theme schedule */
 enum {

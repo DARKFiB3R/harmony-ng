@@ -1116,6 +1116,8 @@ void load_settings_conf(void) {
     g_home_key_activities = false;
     g_swipe_all_pages = false;
     g_show_active_label = false;
+    g_breadcrumbs = false;
+    settings_crumbs_parse(NULL);
     theme_wallpaper_choices_clear();
     g_theme_auto = false;
     g_prefer_theme_icons = false;
@@ -1161,6 +1163,8 @@ void load_settings_conf(void) {
             else if (strcmp(key, "screen") == 0) g_screen_on = (val != 0);
             else if (strcmp(key, "confirm_act") == 0 || strcmp(key, "confirm") == 0) g_confirm_activity = (val != 0);
             else if (strcmp(key, "active_label") == 0) g_show_active_label = (val == 1);
+            else if (strcmp(key, "breadcrumbs") == 0) g_breadcrumbs = (val == 1);
+            else if (strcmp(key, "settings_crumbs") == 0) settings_crumbs_parse(sval);
             else if (strcmp(key, "no_screen") == 0) g_no_screen_mode = (val != 0);
             else if (strcmp(key, "log_level") == 0) g_log_level = (val >= LOG_LEVEL_ERR && val <= LOG_LEVEL_DEBUG) ? val : LOG_LEVEL_INFO;
             else if (strcmp(key, "key_hint") == 0) g_key_hint_pending = (val != 0);
@@ -1236,6 +1240,8 @@ static pthread_mutex_t s_settings_save_lock = PTHREAD_MUTEX_INITIALIZER;
 void save_settings_conf(void) {
     pthread_mutex_lock(&s_settings_save_lock);
     char buf[3072];   /* with room for the wallpaper choices */
+    char crumbs[SETTINGS_PAGE_COUNT * 4 + 1];
+    settings_crumbs_format(crumbs, sizeof(crumbs));
     int n = snprintf(buf, sizeof(buf),
         "touch=%d\n"
         "physical_nav=%d\n"
@@ -1263,6 +1269,8 @@ void save_settings_conf(void) {
         "key_hint=%d\n"
         "confirm_act=%d\n"
         "active_label=%d\n"
+        "breadcrumbs=%d\n"
+        "settings_crumbs=%s\n"
         "slot=%d\n"
         "language=%s\n"
         "theme=%s\n"
@@ -1304,6 +1312,8 @@ void save_settings_conf(void) {
         g_key_hint_pending ? 1 : 0,
         g_confirm_activity ? 1 : 0,
         g_show_active_label ? 1 : 0,
+        g_breadcrumbs ? 1 : 0,
+        crumbs,
         g_remote_slot,
         remote_lang_code(g_language),
         g_theme_manual,

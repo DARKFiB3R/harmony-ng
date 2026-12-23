@@ -1,4 +1,5 @@
 /* Sets up the firmware's state for a render and draws tool-only screens. */
+#include <string.h>
 #include "render_state.h"
 #include "remote_fb.h"
 #include "remote_config.h"
@@ -182,6 +183,10 @@ void render_load(const render_options_t *o) {
     g_battery_info.charging = o->charging ? 1 : 0;
     g_physical_nav_enabled = o->physical_nav;
     g_show_active_label = o->show_active;
+    g_breadcrumbs = o->breadcrumbs;
+    memset(g_settings_crumbs, 0, sizeof(g_settings_crumbs));
+    if (o->breadcrumbs && o->settings_page >= 0 && o->settings_page < SETTINGS_PAGE_COUNT && o->select >= 0)
+        g_settings_crumbs[o->settings_page] = (signed char)(o->select + 1);
     g_tile_highlight = o->tile_highlight ? tile_highlight_from_key(o->tile_highlight) : TILE_HIGHLIGHT_THEME;
     snprintf(g_battery_info.powersource, sizeof(g_battery_info.powersource), "%s", o->usb ? "usb" : "battery");
     g_active_activity_id[0] = '\0';

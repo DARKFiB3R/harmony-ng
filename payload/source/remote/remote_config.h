@@ -9,6 +9,9 @@ extern "C" {
 
 void load_settings_conf(void);
 void save_settings_conf(void);
+/* Breadcrumbs: the row last chosen on each Settings page, as saved in remote_settings.conf */
+void settings_crumbs_format(char *buf, size_t size);
+void settings_crumbs_parse(const char *s);
 /* The accelerometer rates the Settings screen and the web UI offer: 10, 25, 50, 100 Hz */
 void load_rf_config(void);
 /* Builds the home screen's activity list and icon paths from the received RF config */

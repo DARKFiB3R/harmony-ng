@@ -50,7 +50,8 @@ static void usage(void) {
         "  --usb             show USB power\n"
         "  --charging        show the battery charging\n"
         "  --physical-nav    Physical Button Nav on: the --select item shows key focus\n"
-        "  --show-active     Config > Active label on: \"Active\" under the running activity\n"
+        "  --show-active     Themes > Active label on: \"Active\" under the running activity\n"
+        "  --breadcrumbs     Preferences > Breadcrumbs on: the Settings page keeps its --select row lit\n"
         "  --tile-highlight S  Display > Themes > Tile highlight: theme (default) or glow\n"
         "  --wallpaper FILE  the theme's wallpaper choice, a file its theme.json \"wallpapers\" lists\n"
         "  --no-hub          show the RF link as lost\n"
@@ -281,6 +282,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(a, "--charging")) { o.charging = true; }
         else if (!strcmp(a, "--physical-nav")) { o.physical_nav = true; }
         else if (!strcmp(a, "--show-active")) { o.show_active = true; }
+        else if (!strcmp(a, "--breadcrumbs")) { o.breadcrumbs = true; }
         else if (!strcmp(a, "--tile-highlight")) { TAKE(); o.tile_highlight = v; }
         else if (!strcmp(a, "--wallpaper")) { TAKE(); o.wallpaper = v; }
         else if (!strcmp(a, "--no-hub")) { o.no_hub = true; }

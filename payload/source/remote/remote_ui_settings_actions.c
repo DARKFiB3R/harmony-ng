@@ -106,7 +106,63 @@ bool settings_go_back(void) {
     return true;
 }
 
+/* Pages whose rows are remembered: not the theme pickers' scrolling lists or the
+ * two-button confirmation pages */
+static bool crumb_page(settings_subview_t page) {
+    return page < SETTINGS_PAGE_COUNT && page != SETTINGS_VIEW_THEME_PICKER && page != SETTINGS_VIEW_UPDATE &&
+           page != SETTINGS_VIEW_FACTORY_RESET && page != SETTINGS_VIEW_REBOOT && page != SETTINGS_VIEW_SUSPEND;
+}
+
+/* The row last chosen on a page, or -1 */
+int settings_crumb(settings_subview_t page) {
+    return crumb_page(page) ? g_settings_crumbs[page] - 1 : -1;
+}
+
+/* Remembers the chosen row. With Breadcrumbs on the trail survives a restart, so a
+ * different row is saved; choosing the same row again writes nothing. */
+static void settings_crumb_chosen(settings_subview_t page, int idx) {
+    if (!crumb_page(page) || idx < 0 || idx > 100 || g_settings_crumbs[page] == idx + 1) return;
+    g_settings_crumbs[page] = (signed char)(idx + 1);
+    if (g_breadcrumbs) save_settings_conf();
+}
+
+/* settings_crumbs=a,b,... one number per page, the row + 1 */
+void settings_crumbs_format(char *buf, size_t size) {
+    size_t n = 0;
+    if (size) buf[0] = 0;
+    for (int i = 0; i < SETTINGS_PAGE_COUNT && n < size; i++)
+        n += (size_t)snprintf(buf + n, size - n, i ? ",%d" : "%d", g_settings_crumbs[i]);
+}
+
+void settings_crumbs_parse(const char *s) {
+    memset(g_settings_crumbs, 0, sizeof(g_settings_crumbs));
+    for (int i = 0; i < SETTINGS_PAGE_COUNT && s && *s; i++) {
+        char *end;
+        long v = strtol(s, &end, 10);
+        if (end == s) break;
+        if (v >= 0 && v <= 100 && crumb_page((settings_subview_t)i)) g_settings_crumbs[i] = (signed char)v;
+        s = *end == ',' ? end + 1 : end;
+    }
+}
+
+/* A swipe on a Settings page moves the focus a row: up (step -1) or down (+1), wrapping.
+ * When no focus was shown, the first swipe only lights a row: the one last chosen
+ * there, else the first row for a swipe down and the last for a swipe up. */
+void settings_focus_step(int step, bool shown) {
+    bool cats = g_settings_subview == SETTINGS_VIEW_CATEGORIES;
+    int count = cats ? 6 : get_settings_sub_count();
+    if (count <= 0) return;
+    int *sel = cats ? &g_selected_category : &g_selected_sub_item;
+    if (!shown) {
+        int crumb = settings_crumb(g_settings_subview);
+        *sel = crumb >= 0 && crumb < count ? crumb : step > 0 ? 0 : count - 1;
+        return;
+    }
+    *sel = ((*sel + step) % count + count) % count;
+}
+
 void execute_settings_action(int idx) {
+    settings_crumb_chosen(g_settings_subview, idx);
     if (g_settings_subview == SETTINGS_VIEW_CATEGORIES) {
         if (idx >= 0 && idx < 6) {
             g_selected_category = idx;
@@ -152,7 +208,7 @@ void execute_settings_action(int idx) {
                 save_settings_conf();
                 break;
             case 6:
-                g_show_active_label = !g_show_active_label;
+                g_breadcrumbs = !g_breadcrumbs;
                 save_settings_conf();
                 break;
             default: break;
@@ -280,6 +336,9 @@ void execute_settings_action(int idx) {
                 break;
             case SETTINGS_TILE_HIGHLIGHT:
                 g_tile_highlight = (g_tile_highlight + 1) % TILE_HIGHLIGHT_COUNT;
+                break;
+            case SETTINGS_ACTIVE_LABEL:
+                g_show_active_label = !g_show_active_label;
                 break;
             default: return;
         }

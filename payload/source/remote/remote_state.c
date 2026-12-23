@@ -133,6 +133,8 @@ int g_timeout_seconds = 10;
 int g_brightness_val = 2; /* 1..5 */
 bool g_confirm_activity = true;
 bool g_show_active_label = false;  /* handset default: off */
+bool g_breadcrumbs = false;
+signed char g_settings_crumbs[SETTINGS_PAGE_COUNT];
 int g_home_layout = HOME_LAYOUT_THEME;
 int g_activity_order = ACTIVITY_ORDER_YOURS;
 int g_font_size = RF_FONT_NORMAL;
