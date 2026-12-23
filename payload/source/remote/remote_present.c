@@ -27,10 +27,17 @@ static uint64_t s_last_paced_us = 0;
 /* Animation frames are shown at a refresh of the 72 Hz display, at least 25 ms after the last
    paced frame: every second refresh, 36 per second. Measured on the 950 (2026-12-22): showing a
    new page every refresh (72 per second) makes page slides tear on its DA8xx display, even with
-   three pages and a page never drawn into while it might be read; every second refresh doesn't. */
+   three pages and a page never drawn into while it might be read; every second refresh doesn't.
+   With page flipping, a frame that took longer than 25 ms to draw is shown at once, without
+   waiting for another refresh: it was drawn into a hidden page. A copy goes into the page being
+   shown (one page, or after a failed pan), so it always starts right after a refresh. */
 #define PACED_FRAME_MIN_US 25000
 
 static void wait_for_paced_refresh(void) {
+    if (s_pages >= 2 && s_last_paced_us && get_monotonic_us() - s_last_paced_us >= PACED_FRAME_MIN_US) {
+        s_last_paced_us = get_monotonic_us();
+        return;
+    }
     for (int i = 0; i < 3; i++) {
         uint32_t crtc = 0;
         if (ioctl(g_fb_fd, FBIO_WAITFORVSYNC, &crtc) != 0) {
