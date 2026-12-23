@@ -1,0 +1,4 @@
+# Built by build_helper.sh; 950ui.py looks for it next to itself
+ui_inject.armv5
+# Screen captures from 950ui.py shot
+shots/
