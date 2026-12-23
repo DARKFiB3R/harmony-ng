@@ -505,7 +505,7 @@ void handle_screen_touch_tap(int x, int y) {
     }
 
     if (!is_tap && abs(dy) >= v_thresh && abs(dy) >= (abs(dx) * 3 / 2)) {
-        bool focus_shown = ui_local_focus();
+        bool focus_shown = ui_local_focus_at_touch();
         if (g_current_view == VIEW_SETTINGS) ui_local_key_used();
         /* The theme pickers scroll with the list scroller; a fast flick lands here and does nothing */
         if (g_current_view == VIEW_SETTINGS && g_settings_subview == SETTINGS_VIEW_THEME_PICKER) return;

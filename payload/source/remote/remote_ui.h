@@ -54,6 +54,7 @@ bool ui_key_focus(void);
 void ui_scrim(void);
 void ui_local_key_used(void);
 bool ui_local_focus(void);
+bool ui_local_focus_at_touch(void);
 void ui_clear_panel(void);
 void ui_empty(const char *title, const char *hint, const char *detail);
 /* The press highlight waits this long with the finger still before it shows */

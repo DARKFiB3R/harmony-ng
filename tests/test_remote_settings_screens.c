@@ -292,7 +292,8 @@ static void check_return(settings_subview_t parent, int item, settings_subview_t
 }
 
 /* ---- swipes and Breadcrumbs ---- */
-static void swipe(int dy) {   /* dy < 0 is a swipe up */
+static void swipe(int dy) {   /* dy < 0 is a swipe up; the finger comes down first, as on the remote */
+    ui_press_begin();
     g_touch_down_x = 120;
     g_touch_down_y = 180;
     handle_screen_touch_tap(120, 180 + dy);
@@ -341,6 +342,13 @@ static void check_swipes_and_crumbs(void) {
     /* 2. With the focus shown, up moves up and down moves down, both wrapping */
     swipe(60);
     expect_eq("swipe down", g_selected_sub_item, 1);
+    expect_eq("lit row after a swipe", lit_row(), 1);
+    swipe(60);
+    swipe(60);
+    expect_eq("swipes keep stepping down", g_selected_sub_item, 3);
+    swipe(-60);
+    expect_eq("swipe up steps up", g_selected_sub_item, 2);
+    swipe(-60);
     swipe(-60);
     swipe(-60);
     expect_eq("swipe up past the top wraps to the bottom", g_selected_sub_item, count - 1);

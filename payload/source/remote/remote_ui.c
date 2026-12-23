@@ -43,7 +43,13 @@ bool ui_key_focus(void) {
 void ui_local_key_used(void) { s_local_keys = true; }
 bool ui_local_focus(void) { return s_local_keys || ui_key_focus(); }
 
+/* A touch hides the focus as the finger comes down, so a swipe asks whether it
+ * showed just before (a Settings swipe steps from it, else only lights a row) */
+static bool s_focus_at_touch;
+bool ui_local_focus_at_touch(void) { return s_focus_at_touch || ui_key_focus(); }
+
 void ui_press_begin(void) {
+    s_focus_at_touch = s_local_keys;
     s_local_keys = false;
     s_press = true;
     s_press_shown = false;
