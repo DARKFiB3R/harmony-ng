@@ -130,6 +130,16 @@ static int rf_local_get_json(const char *path, cJSON **out) {
     return status;
 }
 
+static long long media_mono_ms(void);
+static void media_ensure_init_locked(void);
+static void overlay_hold_on_state(cJSON *state, const np_hold_t *h);
+static int calc_position(int playing, int has_elapsed, int elapsed, long long elapsed_mono_ms,
+                         int has_duration, int duration, long long now_ms);
+static int read_active_activity(char *act_id, size_t act_sz,
+                                char *media_dev, size_t md_sz,
+                                char dev_ids[][64], const char *dev_ptrs[], int max_ids, int *n_devs);
+static void build_hold_overlay_locked(ds_np_hold_t *out);
+
 static void *rf_np_worker(void *arg) {
     rf_np_job_t *job = (rf_np_job_t *)arg;
     int watch_ok = 1;

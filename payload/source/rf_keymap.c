@@ -2030,7 +2030,7 @@ emit_screen:
             /* once per press and named as the button: a tap, as no release follows */
             const char *name = label_buf[0] ? label_buf : seq_id_buf;
             if (send_key_event_ex(slot, name, "tap", NULL, NULL, NULL, NULL, NULL, NULL,
-                                  seq_id_buf, ts_ms, 1, NULL, btn_idx) != 0)
+                                  seq_id_buf, ts_ms, 1, NULL, btn_idx, 0) != 0)
                 post_sequence_run(slot, seq_id_buf, name);
         }
     } else if (is_press && (strcmp(act_type_buf, "activity_start") == 0 || strcmp(act_type_buf, "change_activity") == 0) && target_act_id_buf[0]) {
