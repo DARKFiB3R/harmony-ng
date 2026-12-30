@@ -10,6 +10,7 @@
 #include "rf_help.h"
 #include "rf_sleep.h"
 #include "rf_receiver.h"
+#include "rf_now_playing.h"
 #include "rf_cmdstate.h"
 #include "rf_ha.h"
 #include "rf_fix.h"
@@ -165,6 +166,7 @@ static void handle_rf_frame_body(const rf_frame_t *f) {
         case RF_MSG_ACK: {
             ota_note_chunk_ack(f->dev_slot, f->payload);
             push_note_stream_ack(f->dev_slot, f->payload);
+            rf_now_playing_note_stream_ack(f->dev_slot, f->payload);
             /* a stream ACK belongs to the streamed push only: its 4-bit index would complete
              * another thread's acked send to the same remote */
             if (f->payload[4] != RF_PUSH_STREAMED)
@@ -204,6 +206,7 @@ static void handle_rf_frame_body(const rf_frame_t *f) {
                 rf_cmdstate_remote_heard(slot, 0);
             }
             rf_receiver_remote_heard(slot, 0);
+            rf_now_playing_on_key(slot);
             rf_ha_heard(slot); /* awake: the Home Assistant states it missed */
 
             static uint32_t s_last_sync_ms = 0;
@@ -250,6 +253,10 @@ static void handle_rf_frame_body(const rf_frame_t *f) {
             }
             break;
         }
+
+        case RF_MSG_MEDIA_CONTROL:
+            rf_now_playing_handle_control(f);
+            break;
 
         case RF_MSG_HELP_REQUEST:
             rf_help_request(f);
@@ -362,6 +369,7 @@ static void handle_rf_frame_body(const rf_frame_t *f) {
             rf_send_hub_activity_query_reply(f->seq, slot);
             rf_sleep_remote_heard(slot, 0);
             rf_receiver_remote_heard(slot, 0);
+            rf_now_playing_on_sync_request(slot);
             rf_cmdstate_remote_heard(slot, 0);
             rf_ha_heard(slot & 0x0F); /* awake: the Home Assistant states it missed */
 
@@ -478,6 +486,7 @@ static void handle_rf_frame_body(const rf_frame_t *f) {
                    g_remote_versions[idx].sw_version, cfg_ver, (unsigned)caps, caps9, caps13, g_remote_versions[idx].libc);
             if (!is_ota_busy()) rf_sleep_remote_heard(slot, 1);
             rf_receiver_remote_heard(slot, 1);
+            rf_now_playing_on_version_report(slot);
             /* also while another remote is updated: it draws nothing now, and the hold sends after that */
             rf_cmdstate_remote_heard(slot, 1);
             if (caps_changed && cfg_ver == g_config_version) {
@@ -529,6 +538,7 @@ static void handle_rf_frame_body(const rf_frame_t *f) {
                 rf_ha_states_lost(slot); /* it was: remote_ui may have started */
                 rf_ha_heard(slot);
                 rf_receiver_remote_heard(slot, 1);
+                rf_now_playing_on_version_report(slot);
                 rf_cmdstate_remote_heard(slot, 1);
             }
             rf_frame_t ack;

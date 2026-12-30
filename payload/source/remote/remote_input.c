@@ -68,7 +68,8 @@ bool remote_release_held_rf_key(int code) {
 const activity_trigger_btn_t *remote_key_trigger(uint16_t rf_code) {
     for (int t = 0; t < g_act_trigger_count; t++) {
         /* A Help or Sleep Timer key counts in its own activity; elsewhere the Hub maps the key */
-        if ((g_act_triggers[t].atype == 0x04 || g_act_triggers[t].atype == RF_ATYPE_SLEEP_MENU) &&
+        if ((g_act_triggers[t].atype == 0x04 || g_act_triggers[t].atype == RF_ATYPE_SLEEP_MENU ||
+             g_act_triggers[t].atype == RF_ATYPE_NOW_PLAYING) &&
             strcmp(g_act_triggers[t].target_act_id, g_active_activity_id) != 0) continue;
         if ((g_act_triggers[t].rf_key_code != 0 && g_act_triggers[t].rf_key_code == rf_code) ||
             strcasecmp(g_act_triggers[t].button_name, rf_short_button_name(rf_code)) == 0) {
@@ -130,6 +131,11 @@ void remote_key_trigger_press(const activity_trigger_btn_t *trig, uint16_t rf_co
     }
     if (trig->atype == RF_ATYPE_SLEEP_MENU) {
         ui_sleep_open();
+        g_screen_dirty = true;
+        return;
+    }
+    if (trig->atype == RF_ATYPE_NOW_PLAYING) {
+        ui_now_playing_open();
         g_screen_dirty = true;
         return;
     }
@@ -432,6 +438,16 @@ void handle_screen_touch_tap(int x, int y) {
         if (is_tap) ui_apps_handle_tap(x, y);
         return;
     }
+    if (ui_now_playing_active()) {
+        if (is_tap) ui_now_playing_tap(x, y);
+        else if (ui_now_playing_touch_up(x, y)) {
+            /* seek completed */
+        } else if (dx >= h_thresh && dx >= (abs(dy) * 3 / 2)) {
+            ui_now_playing_close();
+            render_screen();
+        }
+        return;
+    }
     if (ui_sleep_active()) {
         if (is_tap) ui_sleep_handle_tap(x, y);
         else if (dx >= h_thresh && dx >= (abs(dy) * 3 / 2)) { /* left to right goes back, as elsewhere */
@@ -636,6 +652,12 @@ void handle_screen_touch_tap(int x, int y) {
         }
         return;
     } else if (receiver_strip_hit(x, y) && receiver_strip_hit(g_touch_down_x, g_touch_down_y)) {
+        if (np_has_session()) {
+            remote_haptic_tap();
+            ui_now_playing_open();
+            render_screen();
+            return;
+        }
         for (int i = 0; i < g_rf_device_count; i++) {
             if (!receiver_row_is(g_rf_devices[i].id)) continue;
             remote_haptic_tap();
@@ -657,6 +679,10 @@ void handle_screen_touch_tap(int x, int y) {
             int dev = act ? activity_card_device_at(act, activity_screen_bottom(), y) : -1;
             if (dev >= 0) {
                 open_device_from_card(dev);
+                render_screen();
+            } else if (np_has_session() && y >= UI_CONTENT_Y) {
+                remote_haptic_tap();
+                ui_now_playing_open();
                 render_screen();
             }
         }

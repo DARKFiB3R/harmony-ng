@@ -4,11 +4,10 @@
 /*
  * Now Playing and Media Sources (docs/NOW_PLAYING_DESIGN.md).
  *
- * Per Section 10 (Phasing), PR 1 and PR 2 merge with this feature switched off at build time so a
- * release cut before PR 3 ships nothing of it. Tests and PR 3 compile with -DHARMONY_NOW_PLAYING_V2=1.
+ * Per Section 10 (Phasing), PR 3 switches the feature on by default.
  */
 #ifndef HARMONY_NOW_PLAYING_V2
-#define HARMONY_NOW_PLAYING_V2 0
+#define HARMONY_NOW_PLAYING_V2 1
 #endif
 
 #include <stdint.h>

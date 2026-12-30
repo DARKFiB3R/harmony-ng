@@ -1219,12 +1219,13 @@ static void bt_send_binding(bt_input_t *in, const char *btn, const cJSON *btn_ob
  * when it sent a device command, that command as "deviceId" and "command", as hub_rf posts an RF
  * remote's: a listener can tell a layer_toggle that sent "off" from one that sent "on". A key
  * with a long or double press has not sent anything yet when it goes down. */
-static void bt_button_event(const char *btn, int is_press, const cJSON *binding) {
+static void bt_button_event_ex(const char *btn, int is_press, const cJSON *binding, int unbound) {
     cJSON *ev = cJSON_CreateObject();
     if (!ev) return;
     cJSON_AddStringToObject(ev, "button", btn);
     cJSON_AddStringToObject(ev, "action", is_press == 1 ? "press" : (is_press == 2 ? "hold" : "release"));
     cJSON_AddStringToObject(ev, "source", "bt_remote");
+    if (unbound) cJSON_AddBoolToObject(ev, "unbound", 1);
     const cJSON *j_act = cJSON_GetObjectItemCaseSensitive(binding, "action");
     if (!j_act) j_act = cJSON_GetObjectItemCaseSensitive(binding, "type");
     const char *action = cJSON_IsString(j_act) ? j_act->valuestring : "";
@@ -1240,6 +1241,10 @@ static void bt_button_event(const char *btn, int is_press, const cJSON *binding)
     cJSON_Delete(ev);
     if (body) trigger_http_post("/api/button-press", body);
     cJSON_free(body);
+}
+
+static void bt_button_event(const char *btn, int is_press, const cJSON *binding) {
+    bt_button_event_ex(btn, is_press, binding, 0);
 }
 
 /* One step of a key (key_disambig.h). down: the key whose press this call is, its bus event not
@@ -1506,7 +1511,7 @@ static void dispatch_input(bt_input_t *in, const char *btn, int is_press, bool b
     }
     cJSON *btn_obj = map ? bt_resolve_btn_obj(btn, ctx) : NULL;
     if (!btn_obj) {
-        bt_button_event(btn, 1, NULL);
+        bt_button_event_ex(btn, 1, NULL, 1);
         if (!map) {
             log_msg("Mapping file not available or invalid JSON");
             return;

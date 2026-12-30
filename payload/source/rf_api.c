@@ -8,6 +8,7 @@
 #include "rf_pairing.h"
 #include "rf_config_push.h"
 #include "rf_ha.h"
+#include "rf_now_playing.h"
 #include "rf_plugin.h"
 #include "atomic_file.h"
 #include "hub_log.h"
@@ -901,6 +902,19 @@ void *api_server_worker(void *arg) {
                         write(cli, res, rlen);
                     }
                 }
+            } else if (route_is(buf, "POST /api/rf/now-playing")) {
+                char *body_start = strstr(buf, "\r\n\r\n");
+                cJSON *root = body_start ? cJSON_Parse(body_start + 4) : NULL;
+                int rc = root ? rf_now_playing_set_json(root) : -1;
+                cJSON_Delete(root);
+                const char *res = (rc == 0)
+                    ? "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{\"ok\":true}"
+                    : "HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{\"ok\":false,\"error\":\"invalid now-playing JSON\"}";
+                write(cli, res, strlen(res));
+            } else if (route_is(buf, "GET /api/rf/media-watch")) {
+                cJSON *o = rf_now_playing_media_watch_json();
+                rf_api_write_json(cli, o);
+                cJSON_Delete(o);
             } else if (route_is(buf, "POST /api/rf/ha-state")) {
                 /* hub_daemon: Home Assistant devices whose state changed (HARMONY_RF_PROTOCOL.md
                  * 5.3, RF_MSG_HA_STATE): {"devices": [...]} as GET /api/device-state lists them,

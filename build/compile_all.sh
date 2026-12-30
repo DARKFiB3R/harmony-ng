@@ -246,7 +246,7 @@ build_fetch() {
     check_needed "$BIN/hub_fetch" "$BEARSSL_SONAME $LIBC_SO "
 }
 
-# hub_cover: short-lived Now Playing cover decoder/resizer (no TLS; only enabled with HARMONY_NOW_PLAYING_V2=1)
+# hub_cover: short-lived Now Playing cover decoder/resizer (no TLS; enabled by default in PR 3)
 build_cover() {
     echo "[-] Building hub_cover..."
     "$CC" -Wall -Os -s -DNDEBUG -ffunction-sections -fdata-sections -Wl,--gc-sections $NOPIE \
@@ -396,7 +396,7 @@ build_sync() {
 
 build_rf() {
     echo "[-] Building hub_rf..."
-    RF_SRCS="payload/source/rf_state.c payload/source/rf_spi.c payload/source/rf_keymap.c payload/source/rf_ota.c payload/source/rf_sync.c payload/source/rf_pairing.c payload/source/rf_config_push.c payload/source/rf_button_list.c payload/source/rf_push_queue.c payload/source/rf_pending.c payload/source/rf_help.c payload/source/rf_sleep.c payload/source/rf_receiver.c payload/source/rf_cmdstate.c payload/source/rf_step_state.c payload/source/rf_fix.c payload/source/rf_ha.c payload/source/rf_ha_page.c payload/source/rf_plugin_controls.c payload/source/rf_ir_push.c payload/source/rf_blob.c payload/source/rf_plugin.c payload/source/ir_tables.c payload/source/ir_tables_builtin.c payload/source/rf_api.c payload/source/rf_main.c payload/source/harmony_limits.c payload/source/remote_stock_icons.c payload/source/custom_icon_registry.c payload/source/icon_pack.c payload/source/timezone_db.c payload/source/sha256.c payload/source/ota_verify.c payload/source/tweetnacl.c"
+    RF_SRCS="payload/source/rf_state.c payload/source/rf_spi.c payload/source/rf_keymap.c payload/source/rf_ota.c payload/source/rf_sync.c payload/source/rf_pairing.c payload/source/rf_config_push.c payload/source/rf_button_list.c payload/source/rf_push_queue.c payload/source/rf_pending.c payload/source/rf_help.c payload/source/rf_sleep.c payload/source/rf_receiver.c payload/source/rf_now_playing.c payload/source/rf_cmdstate.c payload/source/rf_step_state.c payload/source/rf_fix.c payload/source/rf_ha.c payload/source/rf_ha_page.c payload/source/rf_plugin_controls.c payload/source/rf_ir_push.c payload/source/rf_blob.c payload/source/rf_plugin.c payload/source/ir_tables.c payload/source/ir_tables_builtin.c payload/source/rf_api.c payload/source/rf_main.c payload/source/harmony_limits.c payload/source/remote_stock_icons.c payload/source/custom_icon_registry.c payload/source/icon_pack.c payload/source/timezone_db.c payload/source/sha256.c payload/source/ota_verify.c payload/source/tweetnacl.c"
     "$CC" $CFLAGS $OTA_KEY_CFLAGS -Ipayload/source -o "$BIN/hub_rf" $RF_SRCS payload/source/cJSON.c payload/source/uclibc_static_locks.c $COMPAT_SRC -lpthread -lm
 }
 
@@ -584,14 +584,14 @@ case "$TARGET" in
         build_daemon
         build_fetch
         build_rf
-        if [ "${HARMONY_NOW_PLAYING_V2:-0}" = "1" ]; then build_cover; fi
+        if [ "${HARMONY_NOW_PLAYING_V2:-1}" = "1" ]; then build_cover; fi
         ;;
     host)
         build_daemon
         build_fetch
         build_rf
         build_btstack
-        if [ "${HARMONY_NOW_PLAYING_V2:-0}" = "1" ]; then build_cover; fi
+        if [ "${HARMONY_NOW_PLAYING_V2:-1}" = "1" ]; then build_cover; fi
         ;;
     all)
         build_util
@@ -599,7 +599,7 @@ case "$TARGET" in
         build_fetch
         build_rf
         build_btstack
-        if [ "${HARMONY_NOW_PLAYING_V2:-0}" = "1" ]; then build_cover; fi
+        if [ "${HARMONY_NOW_PLAYING_V2:-1}" = "1" ]; then build_cover; fi
         ;;
     *)
         echo "Unknown target: $TARGET"

@@ -9,14 +9,18 @@
 #include "ha_catalog.h"
 #include "ha_command.h"
 #include "http_util.h"
+#include "hub_cmd.h"
 #include "hw_action.h"
 #include "media_cover.h"
 #include "media_now_playing.h"
 #include "orchestrator.h"
 #include "plugin_mgr.h"
+#include "rf_state.h"
 
+#include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <netinet/in.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -53,6 +57,336 @@ static char g_last_watch_devs[512];
 static char g_last_seek_dev[64];
 static long long g_last_seek_ms;
 static int g_last_seek_pos;
+
+/* hub_rf sync (docs/NOW_PLAYING_DESIGN.md sections 5 & 7):
+ * - pulls GET /api/rf/media-watch once at start (and clears slots when hub_rf is down)
+ * - pushes POST /api/rf/now-playing on change (at most once/sec) and once at start */
+static int g_rf_np_inflight;
+static int g_rf_np_need_watch = 1;
+static int g_rf_np_need_push = 1;
+static int g_rf_np_last_playing;
+static int g_rf_np_last_has_pos;
+static int g_rf_np_last_pos;
+static long long g_rf_np_last_pos_ms;
+static long long g_rf_np_last_push_ms;
+static long long g_rf_np_next_retry_ms;
+static char *g_rf_np_last_sig;
+
+static int rf_np_port(void) {
+#ifdef TEST_HARNESS
+    const char *p = getenv("HARMONY_TEST_RF_PORT");
+    if (p && atoi(p) > 0) return atoi(p);
+#endif
+    return RF_API_PORT;
+}
+
+typedef struct {
+    int do_watch;
+    char *push_body;
+    char *push_sig;
+    int push_playing;
+    int push_has_pos;
+    int push_pos;
+    long long push_ms;
+} rf_np_job_t;
+
+static int rf_local_get_json(const char *path, cJSON **out) {
+    if (out) *out = NULL;
+    int s = socket(AF_INET, SOCK_STREAM, 0);
+    if (s < 0) return -1;
+    struct timeval tv = { .tv_sec = 0, .tv_usec = 300000 };
+    setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+    struct sockaddr_in sin;
+    memset(&sin, 0, sizeof(sin));
+    sin.sin_family = AF_INET;
+    sin.sin_port = htons((uint16_t)rf_np_port());
+    sin.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    if (connect(s, (struct sockaddr *)&sin, sizeof(sin)) != 0) {
+        close(s);
+        return -1;
+    }
+    char req[256];
+    int rl = snprintf(req, sizeof(req),
+                      "GET %s HTTP/1.1\r\nHost: 127.0.0.1:%d\r\nConnection: close\r\n\r\n",
+                      path, rf_np_port());
+    if (rl <= 0 || send(s, req, (size_t)rl, MSG_NOSIGNAL) <= 0) {
+        close(s);
+        return -1;
+    }
+    char buf[2048];
+    size_t got = 0;
+    while (got + 1 < sizeof(buf)) {
+        ssize_t n = recv(s, buf + got, sizeof(buf) - 1 - got, 0);
+        if (n <= 0) break;
+        got += (size_t)n;
+    }
+    close(s);
+    buf[got] = '\0';
+    int status = -1;
+    if (strncmp(buf, "HTTP/1.", 7) == 0) status = atoi(buf + 9);
+    char *body = strstr(buf, "\r\n\r\n");
+    if (out && body && body[4]) *out = cJSON_Parse(body + 4);
+    return status;
+}
+
+static void *rf_np_worker(void *arg) {
+    rf_np_job_t *job = (rf_np_job_t *)arg;
+    int watch_ok = 1;
+    int push_ok = 1;
+
+    if (job->do_watch) {
+        cJSON *w = NULL;
+        int st = rf_local_get_json("/api/rf/media-watch", &w);
+        if (st == 200 && cJSON_IsObject(w)) {
+            int slots[NP_MAX_SLOTS];
+            int ns = 0;
+            const cJSON *arr = cJSON_GetObjectItemCaseSensitive(w, "slots");
+            const cJSON *it = NULL;
+            cJSON_ArrayForEach(it, arr) {
+                if (cJSON_IsNumber(it) && it->valueint >= 1 && it->valueint <= NP_MAX_SLOTS && ns < NP_MAX_SLOTS) {
+                    slots[ns++] = it->valueint;
+                }
+            }
+            pthread_mutex_lock(&g_media_lock);
+            media_ensure_init_locked();
+            np_watch_set_slots(&g_watch, slots, ns);
+            pthread_mutex_unlock(&g_media_lock);
+            watch_ok = 1;
+        } else {
+            pthread_mutex_lock(&g_media_lock);
+            media_ensure_init_locked();
+            np_watch_set_slots(&g_watch, NULL, 0);
+            pthread_mutex_unlock(&g_media_lock);
+            watch_ok = 0;
+        }
+        cJSON_Delete(w);
+    }
+
+    if (job->push_body) {
+        int st = hub_rf_request("POST", "/api/rf/now-playing", job->push_body);
+        push_ok = (st == 200);
+        if (!push_ok) {
+            pthread_mutex_lock(&g_media_lock);
+            media_ensure_init_locked();
+            np_watch_set_slots(&g_watch, NULL, 0);
+            pthread_mutex_unlock(&g_media_lock);
+        }
+    }
+
+    long long done_ms = media_mono_ms();
+    pthread_mutex_lock(&g_media_lock);
+    if (job->do_watch) {
+        g_rf_np_need_watch = !watch_ok;
+        if (!watch_ok) g_rf_np_next_retry_ms = done_ms + 5000LL;
+    }
+    if (job->push_body) {
+        if (push_ok) {
+            g_rf_np_need_push = 0;
+            g_rf_np_last_push_ms = job->push_ms;
+            g_rf_np_last_playing = job->push_playing;
+            g_rf_np_last_has_pos = job->push_has_pos;
+            g_rf_np_last_pos = job->push_pos;
+            g_rf_np_last_pos_ms = job->push_ms;
+            free(g_rf_np_last_sig);
+            g_rf_np_last_sig = job->push_sig;
+            job->push_sig = NULL;
+        } else {
+            g_rf_np_need_push = 1;
+            g_rf_np_next_retry_ms = done_ms + 5000LL;
+        }
+    }
+    g_rf_np_inflight = 0;
+    pthread_mutex_unlock(&g_media_lock);
+
+    free(job->push_body);
+    free(job->push_sig);
+    free(job);
+    return NULL;
+}
+
+static cJSON *build_now_playing_json(long long now, int *out_playing,
+                                     int *out_has_pos, int *out_pos,
+                                     char **out_sig) {
+    char aid[64], mdev[64], dids[32][64];
+    const char *dptrs[32];
+    int nd = 0;
+    int running = read_active_activity(aid, sizeof(aid), mdev, sizeof(mdev), dids, dptrs, 32, &nd);
+
+    if (out_playing) *out_playing = 0;
+    if (out_has_pos) *out_has_pos = 0;
+    if (out_pos) *out_pos = 0;
+    if (out_sig) *out_sig = NULL;
+
+    cJSON *resp = cJSON_CreateObject();
+    if (!resp) return NULL;
+    cJSON_AddBoolToObject(resp, "ok", 1);
+    if (running && aid[0]) cJSON_AddStringToObject(resp, "activity", aid);
+    else cJSON_AddNullToObject(resp, "activity");
+
+    int selected = 0;
+    if (running && strcmp(mdev, "none") != 0) {
+        ds_np_hold_t ov;
+        np_hold_t hold_copy;
+        pthread_mutex_lock(&g_media_lock);
+        media_ensure_init_locked();
+        build_hold_overlay_locked(&ov);
+        hold_copy = g_hold;
+        pthread_mutex_unlock(&g_media_lock);
+
+        ds_np_sel_t sel;
+        if (device_state_select_now_playing(mdev, dptrs, nd, &ov, &sel)) {
+            cJSON *arr = device_state_entries(sel.device);
+            cJSON *entry = (arr && cJSON_GetArraySize(arr) > 0) ? cJSON_DetachItemFromArray(arr, 0) : NULL;
+            cJSON_Delete(arr);
+            if (entry) {
+                selected = 1;
+                cJSON_AddStringToObject(resp, "device", sel.device);
+                int is_held = sel.from_hold && hold_copy.active && strcmp(hold_copy.device, sel.device) == 0;
+                if (is_held) {
+                    overlay_hold_on_state(entry, &hold_copy);
+                    cJSON_AddBoolToObject(resp, "held", 1);
+                    if (out_playing) *out_playing = hold_copy.playing;
+                    if (hold_copy.has_elapsed) {
+                        int pos = calc_position(hold_copy.playing, 1, hold_copy.elapsed,
+                                                hold_copy.elapsed_ms, hold_copy.has_duration,
+                                                hold_copy.duration, now);
+                        cJSON_AddNumberToObject(resp, "position", (double)pos);
+                        if (out_has_pos) *out_has_pos = 1;
+                        if (out_pos) *out_pos = pos;
+                    } else {
+                        cJSON_AddNullToObject(resp, "position");
+                    }
+                } else {
+                    ds_media_view_t mv;
+                    if (device_state_get_media_view(sel.device, &mv)) {
+                        if (out_playing) *out_playing = mv.playing;
+                        if (mv.has_elapsed) {
+                            int pos = calc_position(mv.playing, 1, mv.elapsed, mv.elapsed_mono_ms,
+                                                    mv.has_duration, mv.duration, now);
+                            cJSON_AddNumberToObject(resp, "position", (double)pos);
+                            if (out_has_pos) *out_has_pos = 1;
+                            if (out_pos) *out_pos = pos;
+                        } else {
+                            cJSON_AddNullToObject(resp, "position");
+                        }
+                    } else {
+                        cJSON_AddNullToObject(resp, "position");
+                    }
+                }
+                cJSON_AddItemToObject(resp, "state", entry);
+            }
+        }
+    }
+    if (!selected) {
+        cJSON_AddNullToObject(resp, "device");
+        cJSON_AddNullToObject(resp, "position");
+        cJSON_AddNullToObject(resp, "state");
+    }
+    if (out_sig) {
+        cJSON *sig_obj = cJSON_Duplicate(resp, 1);
+        if (sig_obj) {
+            cJSON_DeleteItemFromObjectCaseSensitive(sig_obj, "position");
+            cJSON *st = cJSON_GetObjectItemCaseSensitive(sig_obj, "state");
+            if (cJSON_IsObject(st)) {
+                cJSON_DeleteItemFromObjectCaseSensitive(st, "elapsed");
+                cJSON_DeleteItemFromObjectCaseSensitive(st, "elapsedAt");
+            }
+            *out_sig = cJSON_PrintUnformatted(sig_obj);
+            cJSON_Delete(sig_obj);
+        }
+    }
+    return resp;
+}
+
+static void maybe_sync_hub_rf(long long now) {
+    int need_watch = 0, need_push = 0, inflight = 0;
+    long long last_push = 0, next_retry = 0;
+    pthread_mutex_lock(&g_media_lock);
+    inflight = g_rf_np_inflight;
+    need_watch = g_rf_np_need_watch;
+    need_push = g_rf_np_need_push;
+    last_push = g_rf_np_last_push_ms;
+    next_retry = g_rf_np_next_retry_ms;
+    pthread_mutex_unlock(&g_media_lock);
+    if (inflight) return;
+    if (next_retry > 0 && now < next_retry) return;
+
+    int do_push = 0;
+    char *push_body = NULL;
+    char *push_sig = NULL;
+    int playing = 0, has_pos = 0, pos = 0;
+
+    if (need_push || now - last_push >= 1000LL) {
+        cJSON *snap = build_now_playing_json(now, &playing, &has_pos, &pos, &push_sig);
+        if (snap) {
+            int changed = need_push;
+            pthread_mutex_lock(&g_media_lock);
+            if (!g_rf_np_last_sig || !push_sig || strcmp(g_rf_np_last_sig, push_sig) != 0) {
+                changed = 1;
+            } else if (playing != g_rf_np_last_playing || has_pos != g_rf_np_last_has_pos) {
+                changed = 1;
+            } else if (has_pos) {
+                int exp_pos = g_rf_np_last_pos;
+                if (g_rf_np_last_playing == 1 && now > g_rf_np_last_pos_ms) {
+                    exp_pos += (int)((now - g_rf_np_last_pos_ms) / 1000LL);
+                }
+                int diff = pos - exp_pos;
+                if (diff < 0) diff = -diff;
+                if (diff > 2) changed = 1;
+            }
+            pthread_mutex_unlock(&g_media_lock);
+            if (changed) {
+                push_body = cJSON_PrintUnformatted(snap);
+                if (push_body) do_push = 1;
+            }
+            cJSON_Delete(snap);
+        }
+    }
+
+    if (!need_watch && !do_push) {
+        free(push_sig);
+        return;
+    }
+
+    rf_np_job_t *job = (rf_np_job_t *)calloc(1, sizeof(*job));
+    if (!job) {
+        free(push_body);
+        free(push_sig);
+        return;
+    }
+    job->do_watch = need_watch;
+    job->push_body = do_push ? push_body : NULL;
+    job->push_sig = do_push ? push_sig : NULL;
+    job->push_playing = playing;
+    job->push_has_pos = has_pos;
+    job->push_pos = pos;
+    job->push_ms = now;
+    if (!do_push) {
+        free(push_body);
+        free(push_sig);
+    }
+
+    pthread_mutex_lock(&g_media_lock);
+    g_rf_np_inflight = 1;
+    pthread_mutex_unlock(&g_media_lock);
+
+    pthread_t th;
+    pthread_attr_t attr;
+    pthread_attr_init(&attr);
+    pthread_attr_setstacksize(&attr, 128 * 1024);
+    pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+    if (pthread_create(&th, &attr, rf_np_worker, job) != 0) {
+        pthread_mutex_lock(&g_media_lock);
+        g_rf_np_inflight = 0;
+        g_rf_np_next_retry_ms = now + 5000LL;
+        pthread_mutex_unlock(&g_media_lock);
+        free(job->push_body);
+        free(job->push_sig);
+        free(job);
+    }
+    pthread_attr_destroy(&attr);
+}
 
 #define NP_MAX_HELD_KEYS 16
 #define NP_HELD_KEY_TTL_MS 60000LL
@@ -721,72 +1055,12 @@ int http_api_media_handle(int client_fd, const char *method, const char *clean_p
     (void)req;
 
     if (strcmp(clean_path, "/api/media/now-playing") == 0 && strcmp(method, "GET") == 0) {
-        /* Fix 5: {"ok": true, "activity": ..., "device": ..., "position": ..., "state": ...}
-         * with full device_state entry, plus "held": true only when held. */
-        char aid[64], mdev[64], dids[32][64];
-        const char *dptrs[32];
-        int nd = 0;
-        int running = read_active_activity(aid, sizeof(aid), mdev, sizeof(mdev), dids, dptrs, 32, &nd);
         long long now = media_mono_ms();
-
-        cJSON *resp = cJSON_CreateObject();
+        cJSON *resp = build_now_playing_json(now, NULL, NULL, NULL, NULL);
         if (!resp) {
             send_json_error(client_fd, 500, "out of memory");
             close(client_fd);
             return 1;
-        }
-        cJSON_AddBoolToObject(resp, "ok", 1);
-        if (running && aid[0]) cJSON_AddStringToObject(resp, "activity", aid);
-        else cJSON_AddNullToObject(resp, "activity");
-
-        int selected = 0;
-        if (running && strcmp(mdev, "none") != 0) {
-            ds_np_hold_t ov;
-            np_hold_t hold_copy;
-            pthread_mutex_lock(&g_media_lock);
-            media_ensure_init_locked();
-            build_hold_overlay_locked(&ov);
-            hold_copy = g_hold;
-            pthread_mutex_unlock(&g_media_lock);
-
-            ds_np_sel_t sel;
-            if (device_state_select_now_playing(mdev, dptrs, nd, &ov, &sel)) {
-                cJSON *arr = device_state_entries(sel.device);
-                cJSON *entry = (arr && cJSON_GetArraySize(arr) > 0) ? cJSON_DetachItemFromArray(arr, 0) : NULL;
-                cJSON_Delete(arr);
-                if (entry) {
-                    selected = 1;
-                    cJSON_AddStringToObject(resp, "device", sel.device);
-                    int is_held = sel.from_hold && hold_copy.active && strcmp(hold_copy.device, sel.device) == 0;
-                    if (is_held) {
-                        overlay_hold_on_state(entry, &hold_copy);
-                        cJSON_AddBoolToObject(resp, "held", 1);
-                        if (hold_copy.has_elapsed) {
-                            int pos = calc_position(hold_copy.playing, 1, hold_copy.elapsed,
-                                                    hold_copy.elapsed_ms, hold_copy.has_duration,
-                                                    hold_copy.duration, now);
-                            cJSON_AddNumberToObject(resp, "position", (double)pos);
-                        } else {
-                            cJSON_AddNullToObject(resp, "position");
-                        }
-                    } else {
-                        ds_media_view_t mv;
-                        if (device_state_get_media_view(sel.device, &mv) && mv.has_elapsed) {
-                            int pos = calc_position(mv.playing, 1, mv.elapsed, mv.elapsed_mono_ms,
-                                                    mv.has_duration, mv.duration, now);
-                            cJSON_AddNumberToObject(resp, "position", (double)pos);
-                        } else {
-                            cJSON_AddNullToObject(resp, "position");
-                        }
-                    }
-                    cJSON_AddItemToObject(resp, "state", entry);
-                }
-            }
-        }
-        if (!selected) {
-            cJSON_AddNullToObject(resp, "device");
-            cJSON_AddNullToObject(resp, "position");
-            cJSON_AddNullToObject(resp, "state");
         }
         send_cjson_resp(client_fd, 200, resp);
         cJSON_Delete(resp);
@@ -1562,6 +1836,7 @@ void http_api_media_tick(void) {
         send_watch_datagrams(watch_active, watch_devs, nw);
     }
     media_cover_tick(watch_active, watch_devs, nw, hold_hash);
+    maybe_sync_hub_rf(now);
 
     if (async_done) {
         if (fire_ctl >= 0 && fire_dev[0]) {

@@ -251,7 +251,8 @@ static int cmd_font(const char *ttf, float px, int height, int baseline, const c
 int main(int argc, char **argv) {
     if (argc < 2) usage();
     const char *cmd = argv[1];
-    render_options_t o = { .battery = 80, .minutes = 21 * 60 + 30 };
+    render_options_t o = { .battery = 80, .minutes = 21 * 60 + 30,
+                           .np_elapsed = -1, .np_duration = -1, .np_volume = -1, .np_shuffle = -1 };
     const char *out = NULL, *svg = NULL, *color = NULL, *title = NULL, *ttf = NULL, *chars = NULL;
     float px = 0;
     int height = 0, baseline = 0;
@@ -292,6 +293,19 @@ int main(int argc, char **argv) {
         else if (!strcmp(a, "--link-loss")) { TAKE(); o.link_loss = atoi(v); }
         else if (!strcmp(a, "--hub-silent")) { o.hub_silent = true; }
         else if (!strcmp(a, "--receiver")) { TAKE(); o.receiver = v; }
+        else if (!strcmp(a, "--np-state")) { TAKE(); o.np_state = v; }
+        else if (!strcmp(a, "--np-device")) { TAKE(); o.np_device = v; }
+        else if (!strcmp(a, "--np-title")) { TAKE(); o.np_title = v; }
+        else if (!strcmp(a, "--np-artist")) { TAKE(); o.np_artist = v; }
+        else if (!strcmp(a, "--np-app")) { TAKE(); o.np_app = v; }
+        else if (!strcmp(a, "--np-elapsed")) { TAKE(); o.np_elapsed = atoi(v); }
+        else if (!strcmp(a, "--np-duration")) { TAKE(); o.np_duration = atoi(v); }
+        else if (!strcmp(a, "--np-volume")) { TAKE(); o.np_volume = atoi(v); }
+        else if (!strcmp(a, "--np-muted")) { o.np_muted = true; }
+        else if (!strcmp(a, "--np-shuffle")) { TAKE(); o.np_shuffle = strcmp(v, "on") == 0 || strcmp(v, "1") == 0 ? 1 : 0; }
+        else if (!strcmp(a, "--np-repeat")) { TAKE(); o.np_repeat = v; }
+        else if (!strcmp(a, "--np-controls")) { TAKE(); o.np_controls = v; }
+        else if (!strcmp(a, "--np-cover")) { TAKE(); o.np_cover = v; }
         else if (!strcmp(a, "--sync")) { TAKE(); if (sscanf(v, "%d/%d", &o.sync_done, &o.sync_total) != 2) usage(); }
         else if (!strcmp(a, "--set")) { TAKE(); if (set_count < 16) sets[set_count++] = v; }
         else if (!strcmp(a, "--scale")) { TAKE(); scale = atoi(v) > 0 ? atoi(v) : 1; }

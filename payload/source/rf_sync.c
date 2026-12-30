@@ -4,6 +4,7 @@
 #include "rf_config_push.h"
 #include "rf_sleep.h"
 #include "rf_receiver.h"
+#include "rf_now_playing.h"
 #include "rf_cmdstate.h"
 #include "rf_step_state.h"
 #include "rf_spi.h"
@@ -825,6 +826,7 @@ void *activity_sync_worker(void *arg) {
             }
             rf_sleep_poll(); /* the sleep timer icon on the remotes */
             rf_receiver_poll(); /* the volume and sound mode on the remotes */
+            rf_now_playing_poll(); /* Now Playing state, media_watch, and streamed covers */
             rf_cmdstate_poll(); /* the reported state of commands on the remotes' buttons */
         }
         usleep(200000);

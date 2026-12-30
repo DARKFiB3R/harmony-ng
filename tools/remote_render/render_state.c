@@ -1,5 +1,6 @@
 /* Sets up the firmware's state for a render and draws tool-only screens. */
 #include "render_state.h"
+#include "media_control.h"
 #include "remote_fb.h"
 #include "remote_config.h"
 #include "remote_link.h"
@@ -388,6 +389,72 @@ void render_load(const render_options_t *o) {
         if (shown >= 0) x = from + HA_TRACK_W * (600 - shown) / RF_HA_SLIDER_SCALE;
         ha_slider_touch_down(from, y + 4);
         ha_slider_touch_move(x, y + 6);
+    }
+
+    if (o->np_state && o->np_state[0]) {
+        memset(&g_now_playing, 0, sizeof(g_now_playing));
+        if (strcmp(o->np_state, "playing") == 0) g_now_playing.state = RF_NP_PLAYING;
+        else if (strcmp(o->np_state, "paused") == 0) g_now_playing.state = RF_NP_PAUSED;
+        else g_now_playing.state = RF_NP_STOPPED;
+        if (o->np_device) snprintf(g_now_playing.device_id, sizeof(g_now_playing.device_id), "%.*s", RF_NP_ID_LEN, o->np_device);
+        if (o->np_title) rf_np_fold_text(g_now_playing.title, sizeof(g_now_playing.title), o->np_title);
+        if (o->np_artist) rf_np_fold_text(g_now_playing.artist, sizeof(g_now_playing.artist), o->np_artist);
+        if (o->np_app) rf_np_fold_text(g_now_playing.app, sizeof(g_now_playing.app), o->np_app);
+        if (o->np_elapsed >= 0) {
+            g_now_playing.flags |= RF_NP_F_ELAPSED;
+            g_now_playing.elapsed_s = (uint32_t)o->np_elapsed;
+            g_now_playing.updated_ms = get_monotonic_ms();
+        }
+        if (o->np_duration >= 0) {
+            g_now_playing.flags |= RF_NP_F_DURATION;
+            g_now_playing.duration_s = (uint32_t)o->np_duration;
+        }
+        if (o->np_volume >= 0) {
+            g_now_playing.flags |= RF_NP_F_VOLUME;
+            g_now_playing.volume = (uint8_t)(o->np_volume > 100 ? 100 : o->np_volume);
+        }
+        if (o->np_muted) g_now_playing.flags |= RF_NP_F_MUTED;
+        if (o->np_shuffle >= 0) {
+            g_now_playing.flags |= RF_NP_F_SHUFFLE_KNOWN;
+            if (o->np_shuffle > 0) g_now_playing.flags |= RF_NP_F_SHUFFLE_ON;
+        }
+        if (o->np_repeat) {
+            if (strcmp(o->np_repeat, "off") == 0) g_now_playing.repeat = RF_NP_REPEAT_OFF;
+            else if (strcmp(o->np_repeat, "one") == 0) g_now_playing.repeat = RF_NP_REPEAT_ONE;
+            else if (strcmp(o->np_repeat, "all") == 0) g_now_playing.repeat = RF_NP_REPEAT_ALL;
+        }
+        if (o->np_controls && o->np_controls[0]) {
+            char buf[256];
+            snprintf(buf, sizeof(buf), "%s", o->np_controls);
+            for (char *tok = strtok(buf, ","); tok; tok = strtok(NULL, ",")) {
+                int c = media_control_from_name(tok);
+                if (c >= 0 && c < 16) g_now_playing.controls |= (uint16_t)(1u << c);
+            }
+        }
+        if (o->np_cover && o->np_cover[0]) {
+            char dir[256], dst[320];
+            snprintf(dir, sizeof(dir), "%s/tmp", o->root ? o->root : "");
+            mkdir(dir, 0755);
+            snprintf(dir, sizeof(dir), "%s/tmp/media_covers", o->root ? o->root : "");
+            mkdir(dir, 0755);
+            const char *fake_hex = "0123456789abcdef";
+            snprintf(dst, sizeof(dst), "%s/%s.png", dir, fake_hex);
+            FILE *in = fopen(o->np_cover, "rb");
+            FILE *out = in ? fopen(dst, "wb") : NULL;
+            if (in && out) {
+                char copy[4096];
+                size_t n;
+                while ((n = fread(copy, 1, sizeof(copy), in)) > 0) fwrite(copy, 1, n, out);
+                g_now_playing.flags |= RF_NP_F_COVER;
+                memcpy(g_now_playing.cover_hex, fake_hex, 17);
+            }
+            if (in) fclose(in);
+            if (out) fclose(out);
+        }
+    }
+    if (o->view && strcmp(o->view, "now-playing") == 0) {
+        g_current_view = VIEW_DEVICES;
+        ui_now_playing_open();
     }
 }
 

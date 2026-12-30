@@ -42,6 +42,12 @@ static int is_sleep_menu(const cJSON *b) {
     return cJSON_IsString(ja) && strcmp(ja->valuestring, "sleep_timer") == 0 && rf_sleep_binding_minutes(b) < 0;
 }
 
+/* {"action": "now_playing"}: opens the remote's Now Playing screen */
+static int is_now_playing(const cJSON *b) {
+    const cJSON *ja = cJSON_GetObjectItemCaseSensitive(b, "action");
+    return cJSON_IsString(ja) && strcmp(ja->valuestring, "now_playing") == 0;
+}
+
 /* What a hard key of an activity's map does, as dispatch_remote_button() reads it: 0x02 start
  * (target: the activity started), 0x03 stop (target "-1"), 0x04 Help (target: the activity it is
  * in), 0 anything else. The spellings it accepts for the same key (rf_keymap.c): change_activity /
@@ -170,6 +176,11 @@ int rf_build_button_list_ex(const cJSON *map, rf_button_entry_t *out, int max, i
 
 int rf_build_button_list_opts(const cJSON *map, rf_button_entry_t *out, int max, int help_keys, int sleep_menu,
                               int favorites_cap, const char *const *act_ids, int n_act_ids) {
+    return rf_build_button_list_np(map, out, max, help_keys, sleep_menu, favorites_cap, 0, act_ids, n_act_ids);
+}
+
+int rf_build_button_list_np(const cJSON *map, rf_button_entry_t *out, int max, int help_keys, int sleep_menu,
+                            int favorites_cap, int now_playing, const char *const *act_ids, int n_act_ids) {
     if (!out || max <= 0) return 0;
     rf_button_entry_t trig[RF_BUTTON_TRIGGERS_MAX + RF_SLEEP_TRIGGERS_MAX + 1];
     int nt = 0, n = 0;
@@ -212,8 +223,8 @@ int rf_build_button_list_opts(const cJSON *map, rf_button_entry_t *out, int max,
             }
         }
 
-        /* Sleep Timer keys after the start/stop and Help keys, in a room of their own: one in the
-         * fallback layout takes a slot per activity, and must not push those keys out */
+        /* Sleep Timer and Now Playing keys share RF_SLEEP_TRIGGERS_MAX after the start/stop and
+         * Help keys; Sleep Timer keys go first, and any now_playing key with no room is logged. */
         const int sleep_end = nt + RF_SLEEP_TRIGGERS_MAX;
         if (sleep_menu) {
             const cJSON *sleep_fb = act_ids ? fallback_obj(acts) : NULL;
@@ -239,6 +250,39 @@ int rf_build_button_list_opts(const cJSON *map, rf_button_entry_t *out, int max,
                         }
                     } else if (nt < sleep_end) {
                         put(&trig[nt++], ctx, name, 0x00, RF_ATYPE_SLEEP_MENU, pos);
+                    }
+                }
+            }
+        }
+        if (now_playing) {
+            const cJSON *np_fb = act_ids ? fallback_obj(acts) : NULL;
+            cJSON_ArrayForEach(act, acts) {
+                if (!cJSON_IsObject(act) || is_map_section(map, acts, act->string)) continue;
+                const char *ctx = act->string ? act->string : "-1";
+                int hidx = 0;
+                const cJSON *b = NULL;
+                cJSON_ArrayForEach(b, act) {
+                    const char *name = b->string;
+                    if (!name || !cJSON_IsObject(b) || strcmp(name, "screen_buttons") == 0 ||
+                        strcmp(name, "favorites") == 0) continue;
+                    int pos = hidx++;
+                    if (!is_now_playing(b) || has_long_or_double(b)) continue;
+                    if (act == np_fb) {
+                        for (int i = 0; i < n_act_ids; i++) {
+                            const cJSON *own = cJSON_GetObjectItemCaseSensitive(acts, act_ids[i]);
+                            if (own && cJSON_GetObjectItemCaseSensitive(own, name)) continue;
+                            if (nt < sleep_end) {
+                                put(&trig[nt++], act_ids[i], name, 0x00, RF_ATYPE_NOW_PLAYING, pos);
+                            } else {
+                                printf("[-] RF trigger list full (%d): now_playing key %s for activity %s left out\n",
+                                       RF_SLEEP_TRIGGERS_MAX, name, act_ids[i]);
+                            }
+                        }
+                    } else if (nt < sleep_end) {
+                        put(&trig[nt++], ctx, name, 0x00, RF_ATYPE_NOW_PLAYING, pos);
+                    } else {
+                        printf("[-] RF trigger list full (%d): now_playing key %s for activity %s left out\n",
+                               RF_SLEEP_TRIGGERS_MAX, name, ctx);
                     }
                 }
             }
@@ -278,7 +322,8 @@ int rf_build_button_list_opts(const cJSON *map, rf_button_entry_t *out, int max,
                     uint8_t hl = cJSON_IsObject(cJSON_GetObjectItemCaseSensitive(b, "longPress")) ? 1 : 0;
                     uint8_t hd = cJSON_IsObject(cJSON_GetObjectItemCaseSensitive(b, "doublePress")) ? 1 : 0;
                     put(&out[n], ctx, cJSON_IsString(jl) ? jl->valuestring : "Button", RF_CTYPE_SCREEN_BTN,
-                        (sleep_menu && is_sleep_menu(b) && !hl && !hd) ? RF_ATYPE_SLEEP_MENU : 0x01, sidx++);
+                        (sleep_menu && is_sleep_menu(b) && !hl && !hd) ? RF_ATYPE_SLEEP_MENU :
+                        (now_playing && is_now_playing(b) && !hl && !hd) ? RF_ATYPE_NOW_PLAYING : 0x01, sidx++);
                     out[n].width = parse_btn_width(b);
                     out[n].icon_only = is_bool_true(b, "iconOnly", "icon_only");
                     out[n].confirm = is_bool_true(b, "confirm", NULL);
@@ -310,7 +355,8 @@ int rf_build_button_list_opts(const cJSON *map, rf_button_entry_t *out, int max,
                 uint8_t hl = cJSON_IsObject(cJSON_GetObjectItemCaseSensitive(b, "longPress")) ? 1 : 0;
                 uint8_t hd = cJSON_IsObject(cJSON_GetObjectItemCaseSensitive(b, "doublePress")) ? 1 : 0;
                 put(&out[n], ctx, cJSON_IsString(jl) ? jl->valuestring : "Favorite", RF_CTYPE_FAVORITE,
-                    (sleep_menu && is_sleep_menu(b) && !hl && !hd) ? RF_ATYPE_SLEEP_MENU : 0x01, fidx++);
+                    (sleep_menu && is_sleep_menu(b) && !hl && !hd) ? RF_ATYPE_SLEEP_MENU :
+                    (now_playing && is_now_playing(b) && !hl && !hd) ? RF_ATYPE_NOW_PLAYING : 0x01, fidx++);
                 out[n].width = RF_BTN_WIDTH_THIRD;
                 out[n].icon_only = (uint8_t)(fav_io || is_bool_true(b, "iconOnly", "icon_only"));
                 out[n].confirm = is_bool_true(b, "confirm", NULL);
