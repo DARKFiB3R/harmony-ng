@@ -3,6 +3,7 @@
 daemon with the plugin's side of the socket played here:
  - a slider's value reaches the plugin in its own unit on the nearest step, a select's as "option",
    each once as a tap, also from a held key
+ - a slider marked with "by" takes a step, which the plugin gets as "by"; the Hub does no sum
  - a value the manifest does not allow, or none, is refused and nothing is sent
  - the manifest counts, not a "range" an older version stored on the device
  - plain commands of the same plugin work as before
@@ -47,7 +48,8 @@ def manifest(modes):
         "display_name": "Test aircon", "default_commands": [
             {"name": "Power", "keyCode": code("Power")},
             {"name": "Level", "keyCode": code("Level"), "range": [0, 10]},
-            {"name": "Temperature", "kind": "slider", "range": [16, 30], "step": 0.5, "unit": "°C"},
+            {"name": "Temperature", "kind": "slider", "range": [16, 30], "step": 0.5, "unit": "°C",
+             "by": True},
             {"name": "Volume", "keyCode": code("Volume"), "kind": "slider", "stateField": "volume", "range": [0, 100]},
             {"name": "Mode", "keyCode": code("Mode"), "kind": "select", "stateField": "mode", "options": modes},
             {"name": "White", "kind": "slider", "stateField": "color_temp", "range": [2000, 6535]},
@@ -192,6 +194,70 @@ def test_sends(hub, plugin, dev):
     check(got == [("Temperature", "tap", 21.5, None), ("Mode", "tap", 0, "Auto")], "both good values arrived", got)
 
 
+def test_steps(hub, plugin, dev):
+    """A key that changes a slider by a step: the plugin gets "by" and adds it itself."""
+    print("[-] a slider changed by a step")
+
+    def send(command, **fields):
+        return hub.http_post("/api/ir-send", dict(fields, deviceId=dev, command=command))
+
+    def take(count):
+        """(command, action, value, by) of the datagrams"""
+        end = time.time() + 5.0
+        while len(plugin.got) < count and time.time() < end:
+            time.sleep(0.02)
+        time.sleep(0.2)
+        got, plugin.got = plugin.got, []
+        return [(m.get("command"), m.get("action"), m.get("value"), m.get("by")) for m in got]
+
+    for by, want in ((0.5, 0.5), (-1, -1), (1.3, 1.5), (-0.1, -0.5)):
+        st, res = send("Temperature", by=by)
+        got = take(1)
+        check(st == 200 and got == [("Temperature", "tap", 0, want)], "by %s arrives as %s" % (by, want), (st, res, got))
+    st, res = send("Temperature", value=21)
+    got = take(1)
+    check(st == 200 and got == [("Temperature", "tap", 21, None)], "a value brings no by", (st, res, got))
+
+    for name, text, command, fields in (
+            ("0", "by out of range", "Temperature", {"by": 0}),
+            ("a text", "by out of range", "Temperature", {"by": "1"}),
+            ("a value too", "by out of range", "Temperature", {"by": 1, "value": 20}),
+            ("a slider without the mark", "cannot be changed by a step", "Volume", {"by": 5}),
+            ("a select", "cannot be changed by a step", "Mode", {"by": 1})):
+        st, res = send(command, **fields)
+        got = take(0)
+        check(st == 400 and text in str(res) and got == [], "refused: " + name, (st, res, got))
+
+    for action in ("press", "repeat", "repeat", "release"):
+        send("Temperature", action=action, by=0.5, live=True)
+    got = take(1)
+    check(got == [("Temperature", "tap", 0, 0.5)], "a held key changes it once", got)
+    time.sleep(0.2)
+    for by in (0.5, 0.5, -0.5):
+        send("Temperature", by=by, live=True)
+    got = take(2)
+    # how close the first two are depends on the machine: the 90 ms filter may let both through
+    check([g[3] for g in got] in ([0.5, -0.5], [0.5, 0.5, -0.5]), "+ and - of one slider are two keys", got)
+
+    ws = hub.ws()
+    ws.send_json({"action": "send_command", "msgId": 8, "deviceId": dev, "command": "Temperature", "by": 2})
+    got = take(1)
+    check(got == [("Temperature", "tap", 0, 2)], "over the WebSocket", got)
+    ws.close()
+
+    def save(command, **fields):
+        binding = dict(fields, action="device_cmd", deviceId=dev, command=command)
+        return hub.http_post("/api/rf-mapping-save?slot=1", {"activities": {"-1": {"VolumeUp": binding}}})
+
+    for command in ("Temperature", "Volume"):
+        st, res = save(command, by=1)
+        check(st == 200, "a save does not ask for the mark: " + command, (st, res))
+    for name, command, fields in (("0", "Temperature", {"by": 0}), ("a value too", "Temperature", {"by": 1, "value": 20}),
+                                  ("a select", "Mode", {"by": 1})):
+        st, res = save(command, **fields)
+        check(st == 400, "a save refuses " + name, (st, res))
+
+
 def step(dev, command, value):
     return {"type": "Command", "deviceId": dev, "command": command, "value": value}
 
@@ -281,7 +347,7 @@ def test_mqtt(hub, plugin, dev):
     broker.close()
 
 
-CONTROL_FIELDS = {"kind", "stateField", "range", "step", "unit", "options"}
+CONTROL_FIELDS = {"kind", "stateField", "range", "step", "unit", "options", "by"}
 
 
 def stored_devices(hub):
@@ -387,6 +453,10 @@ def test_not_installed(hub, dev):
     print("[-] while the plugin is not installed")
     st, res = save_activity(hub, [step(dev, "Temperature", 21.5), step(dev, "Mode", "Cool")])
     check(st == 200 and saved_values(hub) == [21.5, "Cool"], "a save keeps both kinds of value", (st, res, saved_values(hub)))
+    for by, want in ((1, 200), (0, 400)):
+        binding = {"action": "device_cmd", "deviceId": dev, "command": "Temperature", "by": by}
+        st, res = hub.http_post("/api/rf-mapping-save?slot=1", {"activities": {"-1": {"VolumeUp": binding}}})
+        check(st == want, "a save with by %s: %d" % (by, want), (st, res))
     st, res = save_key(hub, dev, "Mode", "<b>")
     check(st == 400, "a text no select can have is still refused", (st, res))
     got = control_fields(commands_of(listed(hub), dev))
@@ -401,6 +471,7 @@ def main():
         try:
             st, res = hub.http_get("/api/status")
             check(st == 200 and "plugin_controls" in res.get("capabilities", []), "capability plugin_controls", res)
+            check("plugin_value_by" in res.get("capabilities", []), "capability plugin_value_by", res)
             st, res = hub.http_post("/ir/new-device", {
                 "name": "Aircon", "type": "plugin:" + PID, "plugin": PID, "config": json.dumps({"host": "192.0.2.90"}),
                 "commands": json.dumps([
@@ -416,6 +487,7 @@ def main():
             check(st == 200 and dev, "device saved", (st, res))
             wait_for_plugin(hub, plugin, dev)
             test_sends(hub, plugin, dev)
+            test_steps(hub, plugin, dev)
             test_saves(hub, plugin, dev)
             test_mqtt(hub, plugin, dev)
             combined = test_not_copied(hub)

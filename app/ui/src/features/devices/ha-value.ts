@@ -8,8 +8,8 @@ import { haCommand, haKind, pluginControl } from './devices';
  * 12.4): a number from 0 to 1 for a slider, which the editors show as a percentage or, for a
  * thermostat's target, in its degrees, or one of a select's `options`. Pure functions; the editors
  * keep the form's text. A binding can change a slider by a step instead (`by`), which an activity
- * step cannot. A plugin's slider or select (docs/PLUGINS.md) takes a fixed value too: its slider's is
- * the number in its own unit, 21.5 for 21.5 °C.
+ * step cannot. A plugin's slider or select (docs/PLUGINS.md) takes a fixed value or a step too: its
+ * slider's value is the number in its own unit, 21.5 for 21.5 °C.
  */
 
 /** The lowest and highest value of a slider with a unit, and its step (docs/API.md 12.2). */
@@ -44,7 +44,7 @@ export type HaValueSpec =
   | {
       kind: 'slider';
       range?: HaRange;
-      /** Present when the catalog says a key may change the slider by a step. */
+      /** Present when the catalog or the plugin's manifest says a key may change the slider by a step. */
       by?: HaStep;
       /** A plugin's slider: its value is stored in the unit of `range`, not as 0 to 1. */
       ownUnit?: true;
@@ -76,7 +76,7 @@ function pluginRange(command: DeviceCommand): HaRange {
   return rangeOf(command) ?? PLUGIN_PERCENT;
 }
 
-/** The steps of a slider the catalog marks with `by`; one with a range and no unit is in kelvin. */
+/** The steps of a slider marked with `by`; one with a range and no unit is in kelvin. */
 function stepOf(command: DeviceCommand | null | undefined): HaStep | undefined {
   if (command?.by !== true) return undefined;
   const range = rangeOf(command);
@@ -104,7 +104,8 @@ export function haValueSpec(
   const kind = haKind(device, command, devices);
   const plugin = pluginControl(device, command);
   if (kind === 'slider' && plugin) {
-    return { kind, range: pluginRange(plugin), ownUnit: true };
+    const by = stepOf(plugin);
+    return { kind, range: pluginRange(plugin), ownUnit: true, ...(by && { by }) };
   }
   if (kind === 'slider') {
     const target = haCommand(device, command, devices);
@@ -274,13 +275,10 @@ export function heldWith<Info extends { repeats: boolean }>(
   return { ...info, repeats: info.repeats && changeRepeats(spec) };
 }
 
-/**
- * The form's text for what a binding stores: its step, else its value ({@link valueText}). A plugin's
- * slider takes no step yet.
- */
+/** The form's text for what a binding stores: its step, else its value ({@link valueText}). */
 export function boundText(spec: HaValueSpec | null, stored: Stored | null | undefined): string {
   const { value, by } = stored ?? {};
-  return spec?.kind === 'slider' && !spec.ownUnit && typeof by === 'number'
+  return spec?.kind === 'slider' && typeof by === 'number'
     ? changeText({ sign: by < 0 ? '-' : '+', amount: String(Math.abs(by)) })
     : valueText(spec, value);
 }

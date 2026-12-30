@@ -208,8 +208,7 @@ const nn: Catalog = {
     amount_hint: 'I steg på {step}, opptil {max} {unit}, frå verdien eininga har då.',
     by_range:
       'Eit tal opptil {max} {unit}, større enn 0. Til då blir han lagra utan verdi, og huben sender ingenting.',
-    no_by:
-      'Home Assistant tilbyr ikkje steg for denne kommandoen no. Huben sender ingenting før det skjer.',
+    no_by: 'Denne kommandoen tilbyr ikkje steg no. Huben sender ingenting før det skjer.',
   },
   device_new: {
     add: 'Legg til eining',

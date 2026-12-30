@@ -201,6 +201,59 @@ static cmd_value_result_t take(const cJSON *controls, const char *code, const ch
     return result;
 }
 
+/* The step a slider of these fields sends for by is want; 0: it is refused with this result */
+static void steps(const char *fields, const char *by, double want, cmd_value_result_t result, const char *name) {
+    char text[256];
+    cmd_control_t control;
+    cmd_control_value_t out;
+    snprintf(text, sizeof(text), "{\"name\": \"T\", %s}", fields);
+    cJSON *entry = cJSON_Parse(text), *j_by = cJSON_Parse(by);
+    const char *why = cmd_control_read(entry, &control);
+    cmd_value_result_t got = cmd_control_take_by(&control, NULL, j_by, 0, &out);
+    if (got != result || out.by != want) printf("    got %d, %.17g (%s)\n", (int)got, out.by, why ? why : "read");
+    check(!why && got == result && out.by == want, name);
+    cJSON_Delete(entry);
+    cJSON_Delete(j_by);
+}
+
+static void test_by(void) {
+    printf("[-] changed by a step\n");
+    accepted("{" TEMP "\"range\": [16, 30], \"step\": 0.5, \"by\": true}", "", "a slider with a unit");
+    accepted("{\"name\": \"L\", \"kind\": \"slider\", \"by\": true}", "", "a percentage");
+    accepted("{" WHITE "\"range\": [2000, 6500], \"by\": true}", "", "a light's white");
+    accepted("{" COLOUR ", \"by\": false}", "", "false is allowed everywhere");
+    refused("{" COLOUR ", \"by\": true}", "", "by is only for a slider", "not a colour");
+    refused("{" MODE "\"options\": [\"A\"], \"by\": true}", "", "by is only for a slider", "not a select");
+    refused("{\"name\": \"L\", \"kind\": \"slider\", \"by\": 5}", "", "true or false", "a number is no mark");
+
+#define HALF "\"kind\": \"slider\", \"range\": [16, 30], \"step\": 0.5, \"unit\": \"C\""
+#define TENTH "\"kind\": \"slider\", \"range\": [16, 30], \"step\": 0.1, \"unit\": \"C\", \"by\": true"
+    steps(HALF ", \"by\": true", "1", 1, CMD_VALUE_OK, "up");
+    steps(HALF ", \"by\": true", "-1.3", -1.5, CMD_VALUE_OK, "down, to whole steps");
+    steps(HALF ", \"by\": true", "0.1", 0.5, CMD_VALUE_OK, "less than a step is one step");
+    steps(HALF ", \"by\": true", "-0.1", -0.5, CMD_VALUE_OK, "down too");
+    steps(HALF ", \"by\": true", "-100", -14, CMD_VALUE_OK, "more than the range is the range");
+    steps("\"kind\": \"slider\", \"range\": [0, 0.001], \"step\": 0.000001, \"unit\": \"C\", \"by\": true", "65535", 0.001,
+          CMD_VALUE_OK, "also with tiny steps");
+    steps(TENTH, "0.3", 0.3, CMD_VALUE_OK, "no rounding error");
+    steps("\"kind\": \"slider\", \"by\": true", "-5", -5, CMD_VALUE_OK, "percent");
+    steps(HALF ", \"by\": true", "0", 0, CMD_VALUE_BY_REFUSED, "0 changes nothing");
+    steps(HALF ", \"by\": true", "65536", 0, CMD_VALUE_BY_REFUSED, "too much");
+    steps(HALF ", \"by\": true", "\"1\"", 0, CMD_VALUE_BY_REFUSED, "a text");
+    steps(HALF, "1", 0, CMD_VALUE_NO_BY, "a slider without the mark");
+    steps("\"kind\": \"select\", \"options\": [\"A\"]", "1", 0, CMD_VALUE_NO_BY, "a select");
+    steps("\"range\": [0, 10]", "1", 0, CMD_VALUE_PLAIN, "a plain command");
+
+    cJSON *entry = cJSON_Parse("{\"name\": \"T\", " HALF "}"), *one = cJSON_CreateNumber(1);
+    cmd_control_t control;
+    cmd_control_value_t out;
+    cmd_control_read(entry, &control);
+    check(cmd_control_take_by(&control, NULL, one, 1, &out) == CMD_VALUE_OK, "a save does not ask for the mark");
+    check(cmd_control_take_by(&control, one, one, 1, &out) == CMD_VALUE_BY_REFUSED, "not together with a value");
+    cJSON_Delete(entry);
+    cJSON_Delete(one);
+}
+
 static void test_take(void) {
     cmd_control_value_t out;
     cJSON *manifest = cJSON_Parse(
@@ -239,6 +292,7 @@ int main(void) {
     test_unique();
     test_values();
     test_take();
+    test_by();
     printf(g_failed ? "%d FAILED\n" : "All passed\n", g_failed);
     return g_failed ? 1 : 0;
 }

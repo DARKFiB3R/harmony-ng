@@ -207,8 +207,7 @@ const nb: Catalog = {
     amount_hint: 'I trinn på {step}, opptil {max} {unit}, fra verdien enheten har da.',
     by_range:
       'Et tall opptil {max} {unit}, større enn 0. Til da lagres den uten verdi, og huben sender ingenting.',
-    no_by:
-      'Home Assistant tilbyr ikke trinn for denne kommandoen nå. Huben sender ingenting før det skjer.',
+    no_by: 'Denne kommandoen tilbyr ikke trinn nå. Huben sender ingenting før det skjer.',
   },
   device_new: {
     add: 'Legg til enhet',

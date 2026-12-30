@@ -210,8 +210,7 @@ const de: Catalog = {
       'In Schritten von {step}, bis {max} {unit}, ausgehend vom Wert, den das Gerät dann hat.',
     by_range:
       'Eine Zahl bis {max} {unit}, größer als 0. Bis dahin wird ohne Wert gespeichert, und der Hub sendet nichts.',
-    no_by:
-      'Home Assistant bietet für diesen Befehl gerade keine Schritte an. Der Hub sendet nichts, bis es das tut.',
+    no_by: 'Dieser Befehl bietet gerade keine Schritte an. Der Hub sendet nichts, bis er das tut.',
   },
   device_new: {
     add: 'Gerät hinzufügen',

@@ -870,17 +870,18 @@ static int meta_get(const char *id, plugin_meta_t *m) {
     return found || (!ready && meta_read_disk(id, m, NULL) == 0);
 }
 
-/* Checks value against the control with this keyCode, or says that there is none */
-static cmd_value_result_t controls_take(const cJSON *controls, const char *key_code, const cJSON *value, int at_save,
-                                        cmd_control_value_t *out) {
+/* Checks value, or "by", against the control with this keyCode, or says that there is none */
+static cmd_value_result_t controls_take(const cJSON *controls, const char *key_code, const cJSON *value,
+                                        const cJSON *by, int at_save, cmd_control_value_t *out) {
     cmd_control_t control;
     const cJSON *entry = cmd_controls_find(controls, key_code);
     if (!entry || cmd_control_read(entry, &control) != NULL) return CMD_VALUE_PLAIN;
+    if (by && !cJSON_IsNull(by)) return cmd_control_take_by(&control, value, by, at_save, out);
     return cmd_control_take(&control, value, at_save, out);
 }
 
 cmd_value_result_t plugin_mgr_control_value(const char *plugin_id, const char *key_code, const cJSON *value,
-                                            int at_save, cmd_control_value_t *out) {
+                                            const cJSON *by, int at_save, cmd_control_value_t *out) {
     cmd_value_result_t result = CMD_VALUE_NOT_INSTALLED;
     memset(out, 0, sizeof(*out));
     if (!plugin_id || !key_code || !is_safe_plugin_id(plugin_id)) return result;
@@ -889,7 +890,7 @@ cmd_value_result_t plugin_mgr_control_value(const char *plugin_id, const char *k
     int ready = s_meta_ready;
     for (int i = 0; i < MAX_PLUGIN_META && !found; i++) {
         if (strcmp(s_meta[i].id, plugin_id) != 0) continue;
-        result = controls_take(s_meta_controls[i], key_code, value, at_save, out);
+        result = controls_take(s_meta_controls[i], key_code, value, by, at_save, out);
         found = 1;
     }
     pthread_mutex_unlock(&s_meta_lock);
@@ -898,7 +899,8 @@ cmd_value_result_t plugin_mgr_control_value(const char *plugin_id, const char *k
     /* more plugins than the cache holds */
     plugin_meta_t m;
     cJSON *controls = NULL;
-    if (meta_read_disk(plugin_id, &m, &controls) == 0) result = controls_take(controls, key_code, value, at_save, out);
+    if (meta_read_disk(plugin_id, &m, &controls) == 0)
+        result = controls_take(controls, key_code, value, by, at_save, out);
     cJSON_Delete(controls);
     return result;
 }

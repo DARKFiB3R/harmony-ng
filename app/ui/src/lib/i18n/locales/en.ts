@@ -218,8 +218,7 @@ const en = {
     amount_hint: 'In steps of {step}, up to {max} {unit}, from the value the device has then.',
     by_range:
       'A number up to {max} {unit}, more than 0. Until then it is saved without a value, and the Hub sends nothing.',
-    no_by:
-      'Home Assistant does not offer steps for this command right now. The Hub sends nothing until it does.',
+    no_by: 'This command does not offer steps right now. The Hub sends nothing until it does.',
   },
   device_new: {
     add: 'Add device',

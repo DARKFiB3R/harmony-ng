@@ -53,7 +53,7 @@ use it to decide whether an install or update fits.
     "version": "2.2.0",
     "commit": "abc1234",
     "api_version": 2,
-    "capabilities": ["events", "snapshot", "ws_auth", "ws_keepalive", "ir_raw", "ir_capture", "mdns", "legacy", "mqtt_v2", "rf_wake", "update_state", "sleep_timer", "device_state", "device_state_reports", "device_state_commands", "input_switching", "plugin_reply", "plugin_state", "bt_ack", "device_inputs", "device_power", "activity_help_fix", "activity_keys", "favorites", "ha_bridge", "sleep_timer_actions", "fsm", "step_conditions", "plugin_events", "linked_devices", "activity_target", "activity_pages", "device_groups", "global_sequences", "open_app_key", "plugin_controls", "plugin_light_color"],
+    "capabilities": ["events", "snapshot", "ws_auth", "ws_keepalive", "ir_raw", "ir_capture", "mdns", "legacy", "mqtt_v2", "rf_wake", "update_state", "sleep_timer", "device_state", "device_state_reports", "device_state_commands", "input_switching", "plugin_reply", "plugin_state", "bt_ack", "device_inputs", "device_power", "activity_help_fix", "activity_keys", "favorites", "ha_bridge", "sleep_timer_actions", "fsm", "step_conditions", "plugin_events", "linked_devices", "activity_target", "activity_pages", "device_groups", "global_sequences", "open_app_key", "plugin_controls", "plugin_light_color", "plugin_value_by"],
     "ir_outputs": 3,
     "legacy_enabled": false,
     "mdns_enabled": true,
@@ -172,7 +172,8 @@ use it to decide whether an install or update fits.
     `plugin_controls` (sliders and selects of plugin devices: `kind` and its fields on their commands, 3.1, a
     `value` in the slider's unit or as an option, 5.1 and 12.4, and `assumed` on `device_state` entries, 13.4;
     `docs/PLUGINS.md`), `plugin_light_color` (a plugin's slider may be a light's white or colour: `stateField`
-    `color_temp` or `hue`, `docs/PLUGINS.md`), `backup_secrets` (exports leave the
+    `color_temp` or `hue`, `docs/PLUGINS.md`), `plugin_value_by` (a key may change a plugin's slider by a step,
+    for the sliders the manifest marks with `by`, 12.4 and `docs/PLUGINS.md`), `backup_secrets` (exports leave the
     passwords and keys out unless `?secrets=1` asks for them, and an import keeps the Hub's, 9.1 and 9.2),
     `fsm` (the steps of a sequence take `complete`, `verify` and `on_fail`, 4.6, and a command `class`, 3.5;
     the device state leaves steps out, 4.6b;
@@ -1493,9 +1494,10 @@ Returns all registered devices and basic commands from `/data/harmony/config/dev
   reads one format for every device. A device without a list has no `inputs` field.
   Any kind of device has `linkedDevices` when it is linked to others (3.12).
   Capability `plugin_controls` (#1246): a command of a plugin device whose manifest entry has a
-  `kind` (docs/PLUGINS.md, "Sliders and selects") gets its `kind`, `stateField`, `range`, `step`, `unit`
-  and `options` from the manifest here and in `GET /api/devices`, those the entry has. They are not stored:
-  a save that sends them back leaves them out, and while the plugin is not installed they are missing.
+  `kind` (docs/PLUGINS.md, "Sliders and selects") gets its `kind`, `stateField`, `range`, `step`, `unit`,
+  `options` and `by` (capability `plugin_value_by`) from the manifest here and in `GET /api/devices`, those
+  the entry has. They are not stored: a save that sends them back leaves them out, and while the plugin is
+  not installed they are missing.
 - **Response `404`**: `{"ok": false, "error": "DeviceList not found"}` when the list cannot be loaded.
 
 #### `GET /api/devices`
@@ -3761,7 +3763,8 @@ line that is no TEXT, KEY or WAIT step"`; WebSocket `send_command` answers the s
   colour, capability `plugin_light_color`), and the plugin gets the text of a select as the
   datagram's `option`. The Hub moves the number to the nearest step, for a percentage to a whole number.
   Outside the `range`, or not one of the `options`: `400` "value out of range"; without `value`: `400`
-  "value required". Such a command can be used by keys, screen buttons and activity steps. Its `range`
+  "value required". A `slider` the manifest marks with `by` takes `"by"` instead of `"value"` (12.4 "Steps",
+  capability `plugin_value_by`). Such a command can be used by keys, screen buttons and activity steps. Its `range`
   comes from the manifest alone: it is not copied to the device, and one stored there is ignored.
   *Note on `wait` (plugin commands, capability `plugin_reply` 1.2):* `"wait": true` (or a positive
   millisecond count, capped at `2000`) makes `POST /api/ir-send` wait up to 2 s for the plugin's
@@ -7181,7 +7184,7 @@ above 65535 bytes uses the 64-bit length form of RFC 6455).
   "type": "snapshot",
   "msgId": 8,
   "hub": {"hub_name": "Living Room Hub", "hub_id": "20140101120000-000001", "version": "2.2.0",
-          "api_version": 2, "capabilities": ["events", "snapshot", "ws_auth", "ws_keepalive", "ir_raw", "ir_capture", "mdns", "legacy", "mqtt_v2", "rf_wake", "update_state", "sleep_timer", "device_state", "device_state_reports", "device_state_commands", "input_switching", "plugin_reply", "plugin_state", "bt_ack", "device_inputs", "device_power", "activity_keys", "favorites", "ha_bridge", "sleep_timer_actions", "device_command", "device_state_audio", "device_state_media", "fsm", "step_conditions", "ha_light_color", "ha_climate", "plugin_events", "linked_devices", "activity_target", "ha_value_by", "activity_pages", "device_groups", "global_sequences", "open_app_key", "plugin_controls", "plugin_light_color"],
+          "api_version": 2, "capabilities": ["events", "snapshot", "ws_auth", "ws_keepalive", "ir_raw", "ir_capture", "mdns", "legacy", "mqtt_v2", "rf_wake", "update_state", "sleep_timer", "device_state", "device_state_reports", "device_state_commands", "input_switching", "plugin_reply", "plugin_state", "bt_ack", "device_inputs", "device_power", "activity_keys", "favorites", "ha_bridge", "sleep_timer_actions", "device_command", "device_state_audio", "device_state_media", "fsm", "step_conditions", "ha_light_color", "ha_climate", "plugin_events", "linked_devices", "activity_target", "ha_value_by", "activity_pages", "device_groups", "global_sequences", "open_app_key", "plugin_controls", "plugin_light_color", "plugin_value_by"],
           "legacy_enabled": false, "mdns_enabled": true, "boot_time": 1762352379, "ir_capture": false,
           "updating": false, "update_state": "idle", "update_available": false, "remote_version": "v2.2.0",
           "last_check": 1762380000, "auth_enabled": false, "uptime_sec": 34821},
@@ -8208,7 +8211,7 @@ on the main loop blocks at all:
   know the kind: it takes either and keeps the value. At a press the value is checked against the manifest;
   one it does not allow sends nothing and is logged "value out of range". Test Live (4.8) checks against
   the manifest too and answers `400`. The editors offer only what the manifest allows.
-  `by` ("Steps", next point) is not offered for these commands yet.
+  Capability `plugin_value_by`: a binding of a `slider` may carry `by` instead ("Steps", next point).
 - **Steps** (capability `ha_value_by`). A binding of a `slider` may carry `by` instead of `value`:
   how much each press changes it, `{"action": "device_cmd", "deviceId": "23", "command":
   "Brightness", "by": -5}`. It is in the slider's own unit: percent, or, for a slider with a `range`,
@@ -8232,6 +8235,10 @@ on the main loop blocks at all:
   - A held key goes on changing the slider, as a `step` command does ("Held keys", below). A slider
     with a `unit`, a thermostat's target, changes once for each press. Two `by` of one slider are two
     keys: each has its own hold, and only the same `by` twice within 90 ms is one press.
+  - Capability `plugin_value_by`: the same for a plugin's `slider` whose manifest entry has `"by": true`
+    (docs/PLUGINS.md, "Changed by a step"), with the same answers. Here the Hub rounds `by` to whole steps of
+    the slider, at least one, and the plugin does the sum: it gets the number as the datagram's `by`. A held
+    key changes the slider once for each press, also one without a `unit`.
   - The app's editors offer "Set to", "Increase by" and "Decrease by" for a slider marked with `by`,
     with the amount in its unit, on its steps. For a new key the pickers leave out the commands that did
     this with a fixed amount (`bright_up`, `bright_down`, `speed_up`, `speed_down`) when the device has
@@ -8880,7 +8887,7 @@ or failed.
 | `plugin` | the plugin id, with `transport` `plugin` only |
 | `action` | `tap`, `press` or `release`, as the sender asked (5.1, 10.3). Never `hold` (14.4) |
 | `value` | the value sent: an integer for a plugin command with a range (5.1), a number from 0 to 1 or an option for a `HomeAssistant` command (12.4); absent when none was sent |
-| `by` | instead of `value`: how much a `HomeAssistant` slider was asked to change, in its own unit (12.4 "Steps") |
+| `by` | instead of `value`: how much a `HomeAssistant` slider or a plugin's was asked to change, in its own unit (12.4 "Steps") |
 | `origin` | where the command came from (14.2), with the fields of that origin |
 | `result` | `sent`, `acked`, `verified`, `skipped` or `failed` (14.3) |
 | `reason` | a text for people, up to 127 bytes: why it was skipped or failed, or what is known beyond the result; absent when there is nothing to add |

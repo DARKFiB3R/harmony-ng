@@ -207,8 +207,7 @@ const es: Catalog = {
       'En pasos de {step}, hasta {max} {unit}, a partir del valor que tenga entonces el dispositivo.',
     by_range:
       'Un número de hasta {max} {unit}, mayor que 0. Mientras tanto se guarda sin valor y el Hub no envía nada.',
-    no_by:
-      'Home Assistant no ofrece pasos para este comando ahora. El Hub no envía nada hasta que los ofrezca.',
+    no_by: 'Este comando no ofrece pasos ahora. El Hub no envía nada hasta que los ofrezca.',
   },
   device_new: {
     add: 'Añadir dispositivo',

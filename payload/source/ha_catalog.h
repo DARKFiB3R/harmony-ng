@@ -36,6 +36,7 @@ extern "C" {
 #define HA_UNIT_MAX 15           /* the unit of a level's range (bytes) */
 #define HA_RANGE_MIN (-999)      /* and its ends */
 #define HA_RANGE_MAX 9999
+#define HA_BY_MAX 65535          /* the largest "by" either way: the whole range of a white, in kelvin (12.2) */
 #define HA_ERR_MAX 256
 #define HA_ID_MAX 2000000000L    /* higher device ids are not counted: max + 1 stays in a 32-bit long */
 
