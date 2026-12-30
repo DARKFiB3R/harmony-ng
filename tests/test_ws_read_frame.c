@@ -7,6 +7,8 @@
  */
 #include "ws_server.h"
 
+void http_api_media_ws_close(int fd) { (void)fd; }
+
 #include <stdio.h>
 #include <string.h>
 #include <sys/socket.h>
