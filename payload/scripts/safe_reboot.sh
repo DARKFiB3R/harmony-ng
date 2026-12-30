@@ -61,9 +61,97 @@ sleep 2
 # Allow JFFS2 eraseblock garbage collection and flash sector erasures to settle
 sleep 6
 
-# 4. Remount partitions read-only to commit clean JFFS2 superblocks
-mount -o remount,ro /data 2>/dev/null || true
-mount -o remount,ro /cache 2>/dev/null || true
+# 4. Remount overlay, jffs2 and ext4 filesystems read-only to commit clean superblocks.
+#    Hardcoded /data and /cache miss /mnt/data (stock 2.6.31), /overlay (Linux 6.18), and
+#    /flash or /usb (USB stick layouts). On Linux 6.18, / is an overlayfs backed by
+#    /overlay/upper that keeps /overlay and /cache (both mtd:data) EBUSY; stop the
+#    jffs2_gcd_mtdN kernel thread then (as hub_util.c restore_remount_ro / restore_stop_gc)
+#    so background GC erases cannot run right as reboot -f fires.
+mtd_num_of() {
+  case "$1" in
+    /dev/mtdblock[0-9]*) _n="${1#/dev/mtdblock}" ;;
+    mtd[0-9]*) _n="${1#mtd}" ;;
+    mtd:*)
+      _mname="${1#mtd:}"
+      _n=$(awk -v want="\"${_mname}\"" '$4 == want { n = $1; sub(/^mtd/, "", n); sub(/:$/, "", n); print n; exit }' /proc/mtd 2>/dev/null)
+      ;;
+    *) return 1 ;;
+  esac
+  case "$_n" in
+    ''|*[!0-9]*) return 1 ;;
+  esac
+  echo "$_n"
+}
+
+stop_jffs2_gc() {
+  _n=$(mtd_num_of "$1") || return 0
+  _gc="jffs2_gcd_mtd${_n}"
+  _gcpids=""
+  for _st in /proc/[0-9]*/stat; do
+    [ -r "$_st" ] || continue
+    _pid=${_st#/proc/}
+    _pid=${_pid%/stat}
+    case "$(cat "$_st" 2>/dev/null)" in
+      "$_pid ($_gc) Z "*) ;;
+      "$_pid ($_gc) "*) _gcpids="$_gcpids $_pid" ;;
+    esac
+  done
+  [ -n "$_gcpids" ] || return 0
+  for _p in $_gcpids; do
+    kill -9 "$_p" 2>/dev/null || true
+  done
+  _i=0
+  while [ "$_i" -lt 20 ]; do
+    _still=""
+    for _p in $_gcpids; do
+      case "$(cat "/proc/$_p/stat" 2>/dev/null)" in
+        "$_p ($_gc) Z "*|"") ;;
+        "$_p ($_gc) "*) _still=1 ;;
+      esac
+    done
+    [ -z "$_still" ] && break
+    sleep 0.1 2>/dev/null || sleep 1
+    _i=$((_i + 1))
+  done
+}
+
+_has_overlay=0
+_jffs2_rw=""
+_ext4_rw=""
+_mounts=$(cat /proc/mounts 2>/dev/null || true)
+while read -r _src _dir _type _opts _rest; do
+  [ -n "$_dir" ] || continue
+  case ",$_opts," in *,ro,*) continue ;; esac
+  case "$_type" in
+    overlay)
+      _has_overlay=1
+      mount -o remount,ro "$_dir" 2>/dev/null || true
+      ;;
+    jffs2)
+      _jffs2_rw="$_jffs2_rw
+$_src $_dir"
+      ;;
+    ext4)
+      _ext4_rw="$_ext4_rw
+$_dir"
+      ;;
+  esac
+done <<EOF
+$_mounts
+EOF
+
+while read -r _src _dir; do
+  [ -n "$_dir" ] || continue
+  if ! mount -o remount,ro "$_dir" 2>/dev/null && [ "$_has_overlay" = 1 ]; then
+    stop_jffs2_gc "$_src"
+  fi
+done <<EOF
+$_jffs2_rw
+EOF
+
+for _dir in $_ext4_rw; do
+  mount -o remount,ro "$_dir" 2>/dev/null || true
+done
 
 # 5. Final sync and reset
 sync 2>/dev/null || true

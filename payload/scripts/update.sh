@@ -2949,8 +2949,66 @@ do_apply() {
     sleep 1
     sync 2>/dev/null || true
     sleep 2
-    mount -o remount,ro /data 2>/dev/null || true
-    mount -o remount,ro /cache 2>/dev/null || true
+    _has_overlay=0
+    _jffs2_rw=""
+    _ext4_rw=""
+    _mounts=$(cat /proc/mounts 2>/dev/null || true)
+    while read -r _src _dir _type _opts _rest; do
+      [ -n "$_dir" ] || continue
+      case ",$_opts," in *,ro,*) continue ;; esac
+      case "$_type" in
+        overlay)
+          _has_overlay=1
+          mount -o remount,ro "$_dir" 2>/dev/null || true
+          ;;
+        jffs2)
+          _jffs2_rw="$_jffs2_rw
+$_src $_dir"
+          ;;
+        ext4)
+          _ext4_rw="$_ext4_rw
+$_dir"
+          ;;
+      esac
+    done <<EOF
+$_mounts
+EOF
+    while read -r _src _dir; do
+      [ -n "$_dir" ] || continue
+      if ! mount -o remount,ro "$_dir" 2>/dev/null && [ "$_has_overlay" = 1 ]; then
+        case "$_src" in
+          /dev/mtdblock[0-9]*) _n="${_src#/dev/mtdblock}" ;;
+          mtd[0-9]*) _n="${_src#mtd}" ;;
+          mtd:*)
+            _mname="${_src#mtd:}"
+            _n=$(awk -v want="\"${_mname}\"" '$4 == want { n = $1; sub(/^mtd/, "", n); sub(/:$/, "", n); print n; exit }' /proc/mtd 2>/dev/null)
+            ;;
+          *) _n="" ;;
+        esac
+        case "$_n" in ''|*[!0-9]*) _n="" ;; esac
+        if [ -n "$_n" ]; then
+          _gc="jffs2_gcd_mtd${_n}"
+          _gcpids=""
+          for _st in /proc/[0-9]*/stat; do
+            [ -r "$_st" ] || continue
+            _pid=${_st#/proc/}
+            _pid=${_pid%/stat}
+            case "$(cat "$_st" 2>/dev/null)" in
+              "$_pid ($_gc) Z "*) ;;
+              "$_pid ($_gc) "*) _gcpids="$_gcpids $_pid" ;;
+            esac
+          done
+          for _p in $_gcpids; do
+            kill -9 "$_p" 2>/dev/null || true
+          done
+        fi
+      fi
+    done <<EOF
+$_jffs2_rw
+EOF
+    for _dir in $_ext4_rw; do
+      mount -o remount,ro "$_dir" 2>/dev/null || true
+    done
     (sleep 1 && reboot -f) >/dev/null 2>&1 &
   fi
 }
