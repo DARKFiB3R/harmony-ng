@@ -418,6 +418,25 @@ cap_log() {
   fi
 }
 
+if [ -x /data/harmony/bin/hub_sup ] && [ ! -f /tmp/harmony_disable_hub_sup ]; then
+  if pidof hub_sup >/dev/null 2>&1; then
+    echo "$(date) hub_sup already running (PID $(pidof hub_sup)); init.sh setup complete." >> "$LOG"
+    exit 0
+  fi
+  echo "$(date) Starting C supervisor hub_sup (replaces resident init.sh, network monitor & busybox watchdog)..." >> "$LOG"
+  if [ -f /var/run/hub_net_monitor.pid ]; then
+    kill -9 "$(cat /var/run/hub_net_monitor.pid 2>/dev/null)" 2>/dev/null || true
+    rm -f /var/run/hub_net_monitor.pid
+  fi
+  for _wp in $(pidof busybox 2>/dev/null); do
+    grep -qa "watchdog" "/proc/$_wp/cmdline" 2>/dev/null && kill -9 "$_wp" 2>/dev/null || true
+  done
+  killall -9 watchdog 2>/dev/null || true
+  /data/harmony/bin/hub_sup >/dev/null 2>&1 &
+  echo "$!" > /tmp/harmony_supervisors.pid
+  exit 0
+fi
+
 (
   _started_usbwifi=0; _delay_usbwifi=0; _backoff_usbwifi=5; _pid_usbwifi=""
   _started_daemon=0;  _delay_daemon=0;  _backoff_daemon=5;  _pid_daemon=""

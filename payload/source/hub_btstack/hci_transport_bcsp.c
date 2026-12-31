@@ -1,0 +1,486 @@
+/*
+ * hci_transport_bcsp.c - Userspace CSR BlueCore Serial Protocol (BCSP) transport.
+ *
+ * Implements SLIP framing (0xC0 / 0xDB), 4-byte BCSP header with checksum,
+ * optional 16-bit CCITT CRC, Link Establishment (SYNC/SYNC_RESP/CONF/CONF_RESP),
+ * and reliable seq/ack delivery with retransmit timers for HCI CMD/EVT/ACL/SCO.
+ */
+#define BTSTACK_FILE__ "hci_transport_bcsp.c"
+
+#include "hci_transport_bcsp.h"
+
+#include <errno.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <termios.h>
+#include <unistd.h>
+
+#include "btstack_debug.h"
+#include "btstack_defines.h"
+#include "btstack_run_loop.h"
+#include "hci.h"
+
+#define BCSP_SLIP_END     0xC0
+#define BCSP_SLIP_ESC     0xDB
+#define BCSP_SLIP_ESC_END 0xDC
+#define BCSP_SLIP_ESC_ESC 0xDD
+
+#define BCSP_CH_ACK       0
+#define BCSP_CH_LE        1
+#define BCSP_CH_HCI_CMD   5
+#define BCSP_CH_HCI_ACL   6
+#define BCSP_CH_HCI_SCO   7
+
+#define BCSP_MAX_PAYLOAD  1032
+#define BCSP_TX_RAW_MAX   (2 * (4 + BCSP_MAX_PAYLOAD + 2) + 4)
+#define BCSP_RX_FRAME_MAX (4 + BCSP_MAX_PAYLOAD + 2)
+
+#define BCSP_SYNC_MS      250
+#define BCSP_RETX_MS      250
+
+static const uint8_t BCSP_MSG_SYNC[4]      = { 0xDA, 0xDC, 0xED, 0xED };
+static const uint8_t BCSP_MSG_SYNC_RESP[4] = { 0xAC, 0xAF, 0xEF, 0xEE };
+static const uint8_t BCSP_MSG_CONF[4]      = { 0xAD, 0xEF, 0xAC, 0xED };
+static const uint8_t BCSP_MSG_CONF_RESP[4] = { 0xDE, 0xAD, 0xD0, 0xD0 };
+
+typedef enum {
+    BCSP_LE_UNINIT = 0,
+    BCSP_LE_INIT,
+    BCSP_LE_ACTIVE
+} bcsp_le_state_t;
+
+static const hci_transport_config_bcsp_t *s_cfg = NULL;
+static void (*s_packet_handler)(uint8_t packet_type, uint8_t *packet, uint16_t size) = NULL;
+static int s_fd = -1;
+static btstack_data_source_t s_ds;
+static btstack_timer_source_t s_timer;
+
+static bcsp_le_state_t s_le_state = BCSP_LE_UNINIT;
+static uint8_t s_tx_seq = 0;   /* next seq to assign (0..7) */
+static uint8_t s_rx_seq = 0;   /* next seq expected from peer (0..7) */
+static int s_use_crc = 1;
+
+static int s_tx_pending = 0;
+static uint8_t s_tx_slip[BCSP_TX_RAW_MAX];
+static int s_tx_slip_len = 0;
+static uint8_t s_tx_seq_sent = 0;
+
+static uint8_t s_rx_buf[BCSP_RX_FRAME_MAX];
+static int s_rx_len = 0;
+static int s_rx_esc = 0;
+static int s_rx_synced = 0;
+
+static void bcsp_timer_handler(btstack_timer_source_t *ts);
+
+uint8_t bcsp_header_checksum(uint8_t h0, uint8_t h1, uint8_t h2) {
+    return (uint8_t)(~(h0 + h1 + h2));
+}
+
+/* Standard BCSP/H5 reversed CCITT CRC-16 (poly 0x1021 bit-reversed, big-endian wire order) */
+static uint16_t bcsp_crc_update(uint16_t crc, uint8_t b) {
+    static const uint16_t tbl[16] = {
+        0x0000, 0x1081, 0x2102, 0x3183, 0x4204, 0x5285, 0x6306, 0x7387,
+        0x8408, 0x9489, 0xa50a, 0xb58b, 0xc60c, 0xd68d, 0xe70e, 0xf78f
+    };
+    crc = (uint16_t)((crc >> 4) ^ tbl[(crc ^ b) & 0x0F]);
+    crc = (uint16_t)((crc >> 4) ^ tbl[(crc ^ (b >> 4)) & 0x0F]);
+    return crc;
+}
+
+static uint16_t bcsp_bitrev16(uint16_t x) {
+    x = (uint16_t)(((x & 0x5555u) << 1) | ((x >> 1) & 0x5555u));
+    x = (uint16_t)(((x & 0x3333u) << 2) | ((x >> 2) & 0x3333u));
+    x = (uint16_t)(((x & 0x0F0Fu) << 4) | ((x >> 4) & 0x0F0Fu));
+    return (uint16_t)((x << 8) | (x >> 8));
+}
+
+uint16_t bcsp_crc_ccitt(const uint8_t *data, int len) {
+    uint16_t crc = 0xFFFFu;
+    for (int i = 0; i < len; i++) crc = bcsp_crc_update(crc, data[i]);
+    return bcsp_bitrev16(crc);
+}
+
+static int slip_put(uint8_t *dst, int pos, int cap, uint8_t b) {
+    if (b == BCSP_SLIP_END) {
+        if (pos + 2 > cap) return -1;
+        dst[pos++] = BCSP_SLIP_ESC;
+        dst[pos++] = BCSP_SLIP_ESC_END;
+    } else if (b == BCSP_SLIP_ESC) {
+        if (pos + 2 > cap) return -1;
+        dst[pos++] = BCSP_SLIP_ESC;
+        dst[pos++] = BCSP_SLIP_ESC_ESC;
+    } else {
+        if (pos + 1 > cap) return -1;
+        dst[pos++] = b;
+    }
+    return pos;
+}
+
+static int bcsp_encode_frame(uint8_t *dst, int cap, uint8_t seq, uint8_t ack,
+                             int reliable, int use_crc, uint8_t channel,
+                             const uint8_t *payload, int len) {
+    if (len < 0 || len > BCSP_MAX_PAYLOAD) return -1;
+    uint8_t h[4];
+    h[0] = (uint8_t)((seq & 7u) | ((ack & 7u) << 3) | (use_crc ? 0x40u : 0u) | (reliable ? 0x80u : 0u));
+    h[1] = (uint8_t)((channel & 0x0Fu) | (((uint32_t)len & 0x0Fu) << 4));
+    h[2] = (uint8_t)(((uint32_t)len >> 4) & 0xFFu);
+    h[3] = bcsp_header_checksum(h[0], h[1], h[2]);
+
+    int pos = 0;
+    if (pos >= cap) return -1;
+    dst[pos++] = BCSP_SLIP_END;
+    for (int i = 0; i < 4; i++) {
+        pos = slip_put(dst, pos, cap, h[i]);
+        if (pos < 0) return -1;
+    }
+    for (int i = 0; i < len; i++) {
+        pos = slip_put(dst, pos, cap, payload[i]);
+        if (pos < 0) return -1;
+    }
+    if (use_crc) {
+        uint16_t crc = 0xFFFFu;
+        for (int i = 0; i < 4; i++) crc = bcsp_crc_update(crc, h[i]);
+        for (int i = 0; i < len; i++) crc = bcsp_crc_update(crc, payload[i]);
+        crc = bcsp_bitrev16(crc);
+        pos = slip_put(dst, pos, cap, (uint8_t)(crc >> 8));
+        if (pos < 0) return -1;
+        pos = slip_put(dst, pos, cap, (uint8_t)(crc & 0xFFu));
+        if (pos < 0) return -1;
+    }
+    if (pos >= cap) return -1;
+    dst[pos++] = BCSP_SLIP_END;
+    return pos;
+}
+
+static void raw_write_all(const uint8_t *buf, int len) {
+    if (s_fd < 0 || len <= 0) return;
+    int off = 0;
+    while (off < len) {
+        ssize_t w = write(s_fd, buf + off, (size_t)(len - off));
+        if (w < 0) {
+            if (errno == EINTR) continue;
+            if (errno == EAGAIN || errno == EWOULDBLOCK) break;
+            fprintf(stderr, "[hci_transport_bcsp] write error: %s\n", strerror(errno));
+            break;
+        }
+        off += (int)w;
+    }
+}
+
+static void send_unreliable(uint8_t channel, const uint8_t *payload, int len) {
+    uint8_t frame[128];
+    int flen = bcsp_encode_frame(frame, sizeof(frame), 0, s_rx_seq, 0, 0, channel, payload, len);
+    if (flen > 0) raw_write_all(frame, flen);
+}
+
+static void send_ack_only(void) {
+    send_unreliable(BCSP_CH_ACK, NULL, 0);
+}
+
+static void schedule_timer(uint32_t ms) {
+    btstack_run_loop_remove_timer(&s_timer);
+    btstack_run_loop_set_timer(&s_timer, ms);
+    btstack_run_loop_set_timer_handler(&s_timer, bcsp_timer_handler);
+    btstack_run_loop_add_timer(&s_timer);
+}
+
+static void notify_packet_sent(void) {
+    if (!s_packet_handler) return;
+    uint8_t evt[2] = { HCI_EVENT_TRANSPORT_PACKET_SENT, 0 };
+    s_packet_handler(HCI_EVENT_PACKET, evt, sizeof(evt));
+}
+
+static void handle_le_msg(const uint8_t *p, int len) {
+    if (len < 4) return;
+    if (memcmp(p, BCSP_MSG_SYNC, 4) == 0) {
+        if (s_le_state == BCSP_LE_ACTIVE) {
+            /* Peer reset: re-sync link state */
+            s_le_state = BCSP_LE_UNINIT;
+            s_tx_seq = 0;
+            s_rx_seq = 0;
+            s_tx_pending = 0;
+            schedule_timer(BCSP_SYNC_MS);
+        }
+        send_unreliable(BCSP_CH_LE, BCSP_MSG_SYNC_RESP, 4);
+    } else if (memcmp(p, BCSP_MSG_SYNC_RESP, 4) == 0) {
+        if (s_le_state == BCSP_LE_UNINIT) {
+            s_le_state = BCSP_LE_INIT;
+            send_unreliable(BCSP_CH_LE, BCSP_MSG_CONF, 4);
+            schedule_timer(BCSP_SYNC_MS);
+        }
+    } else if (memcmp(p, BCSP_MSG_CONF, 4) == 0) {
+        if (s_le_state != BCSP_LE_UNINIT) {
+            send_unreliable(BCSP_CH_LE, BCSP_MSG_CONF_RESP, 4);
+        }
+    } else if (memcmp(p, BCSP_MSG_CONF_RESP, 4) == 0) {
+        if (s_le_state == BCSP_LE_INIT) {
+            s_le_state = BCSP_LE_ACTIVE;
+            btstack_run_loop_remove_timer(&s_timer);
+            fprintf(stderr, "[hci_transport_bcsp] BCSP link ACTIVE (crc=%d)\n", s_use_crc);
+            notify_packet_sent();
+        }
+    }
+}
+
+static void handle_complete_frame(const uint8_t *f, int len) {
+    if (len < 4) return;
+    uint8_t h0 = f[0], h1 = f[1], h2 = f[2], h3 = f[3];
+    if (bcsp_header_checksum(h0, h1, h2) != h3) return;
+
+    uint8_t seq = h0 & 7u;
+    uint8_t ack = (h0 >> 3) & 7u;
+    int dic = (h0 >> 6) & 1;
+    int reliable = (h0 >> 7) & 1;
+    uint8_t ch = h1 & 0x0Fu;
+    int plen = ((int)(h1 >> 4) & 0x0Fu) | ((int)h2 << 4);
+    int expect = 4 + plen + (dic ? 2 : 0);
+    if (plen < 0 || plen > BCSP_MAX_PAYLOAD || len != expect) return;
+
+    if (dic) {
+        uint16_t crc = 0xFFFFu;
+        for (int i = 0; i < 4 + plen; i++) crc = bcsp_crc_update(crc, f[i]);
+        crc = bcsp_bitrev16(crc);
+        uint16_t wire = (uint16_t)(((uint16_t)f[4 + plen] << 8) | f[4 + plen + 1]);
+        if (crc != wire) return;
+    }
+
+    /* Check peer ACK for our in-flight reliable frame */
+    if (s_tx_pending && ack == (uint8_t)((s_tx_seq_sent + 1u) & 7u)) {
+        s_tx_pending = 0;
+        btstack_run_loop_remove_timer(&s_timer);
+        notify_packet_sent();
+    }
+
+    const uint8_t *payload = f + 4;
+    if (ch == BCSP_CH_ACK && plen == 0) return;
+    if (ch == BCSP_CH_LE) {
+        handle_le_msg(payload, plen);
+        return;
+    }
+
+    if (reliable) {
+        if (seq != s_rx_seq) {
+            /* Duplicate or out-of-order: re-ACK what we expect */
+            send_ack_only();
+            return;
+        }
+        s_rx_seq = (uint8_t)((s_rx_seq + 1u) & 7u);
+        send_ack_only();
+    }
+
+    if (!s_packet_handler) return;
+    if (ch == BCSP_CH_HCI_CMD) {
+        s_packet_handler(HCI_EVENT_PACKET, (uint8_t *)payload, (uint16_t)plen);
+    } else if (ch == BCSP_CH_HCI_ACL) {
+        s_packet_handler(HCI_ACL_DATA_PACKET, (uint8_t *)payload, (uint16_t)plen);
+    } else if (ch == BCSP_CH_HCI_SCO) {
+        s_packet_handler(HCI_SCO_DATA_PACKET, (uint8_t *)payload, (uint16_t)plen);
+    }
+}
+
+static void bcsp_feed_byte(uint8_t b) {
+    if (b == BCSP_SLIP_END) {
+        if (s_rx_synced && s_rx_len >= 4) {
+            handle_complete_frame(s_rx_buf, s_rx_len);
+        }
+        s_rx_len = 0;
+        s_rx_esc = 0;
+        s_rx_synced = 1;
+        return;
+    }
+    if (!s_rx_synced) return;
+    if (s_rx_esc) {
+        s_rx_esc = 0;
+        if (b == BCSP_SLIP_ESC_END) b = BCSP_SLIP_END;
+        else if (b == BCSP_SLIP_ESC_ESC) b = BCSP_SLIP_ESC;
+        else {
+            s_rx_len = 0;
+            s_rx_synced = 0;
+            return;
+        }
+    } else if (b == BCSP_SLIP_ESC) {
+        s_rx_esc = 1;
+        return;
+    }
+    if (s_rx_len < BCSP_RX_FRAME_MAX) {
+        s_rx_buf[s_rx_len++] = b;
+    } else {
+        s_rx_len = 0;
+        s_rx_synced = 0;
+    }
+}
+
+static void bcsp_timer_handler(btstack_timer_source_t *ts) {
+    (void)ts;
+    if (s_le_state == BCSP_LE_UNINIT) {
+        send_unreliable(BCSP_CH_LE, BCSP_MSG_SYNC, 4);
+        schedule_timer(BCSP_SYNC_MS);
+    } else if (s_le_state == BCSP_LE_INIT) {
+        send_unreliable(BCSP_CH_LE, BCSP_MSG_CONF, 4);
+        schedule_timer(BCSP_SYNC_MS);
+    } else if (s_tx_pending) {
+        raw_write_all(s_tx_slip, s_tx_slip_len);
+        schedule_timer(BCSP_RETX_MS);
+    }
+}
+
+static void bcsp_process(btstack_data_source_t *ds, btstack_data_source_callback_type_t cb) {
+    (void)ds;
+    if (cb != DATA_SOURCE_CALLBACK_READ || s_fd < 0) return;
+    uint8_t buf[256];
+    ssize_t n = read(s_fd, buf, sizeof(buf));
+    if (n <= 0) {
+        if (n < 0 && (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK)) return;
+        fprintf(stderr, "[hci_transport_bcsp] UART read closed/error: %s\n", n == 0 ? "EOF" : strerror(errno));
+        return;
+    }
+    for (ssize_t i = 0; i < n; i++) bcsp_feed_byte(buf[i]);
+}
+
+static speed_t baud_to_speed(uint32_t baud) {
+    switch (baud) {
+        case 9600:   return B9600;
+        case 19200:  return B19200;
+        case 38400:  return B38400;
+        case 57600:  return B57600;
+        case 230400: return B230400;
+        case 460800: return B460800;
+        case 921600: return B921600;
+        default:     return B115200;
+    }
+}
+
+static int bcsp_configure_tty(int fd, uint32_t baud) {
+    struct termios tio;
+    if (tcgetattr(fd, &tio) != 0) return -1;
+    cfmakeraw(&tio);
+    /* CSR8811 BCSP requires 8E1 (8 data bits, even parity, 1 stop bit) */
+    tio.c_cflag &= ~(CSIZE | CSTOPB | PARODD | CRTSCTS);
+    tio.c_cflag |= (CS8 | PARENB | CLOCAL | CREAD);
+    tio.c_cc[VMIN] = 0;
+    tio.c_cc[VTIME] = 0;
+    speed_t spd = baud_to_speed(baud);
+    cfsetispeed(&tio, spd);
+    cfsetospeed(&tio, spd);
+    return tcsetattr(fd, TCSANOW, &tio);
+}
+
+static void bcsp_init(const void *config) {
+    s_cfg = (const hci_transport_config_bcsp_t *)config;
+    s_use_crc = (s_cfg && s_cfg->use_crc >= 0) ? (s_cfg->use_crc != 0) : 1;
+}
+
+static int bcsp_open(void) {
+    if (!s_cfg) return -1;
+    if (s_cfg->preopened_fd >= 0) {
+        s_fd = s_cfg->preopened_fd;
+        int fl = fcntl(s_fd, F_GETFL, 0);
+        if (fl >= 0) fcntl(s_fd, F_SETFL, fl | O_NONBLOCK);
+    } else {
+        const char *dev = s_cfg->device_path ? s_cfg->device_path : "/dev/ttyS0";
+        s_fd = open(dev, O_RDWR | O_NOCTTY | O_NONBLOCK | O_CLOEXEC);
+        if (s_fd < 0) {
+            fprintf(stderr, "[hci_transport_bcsp] open(%s) failed: %s\n", dev, strerror(errno));
+            return -1;
+        }
+        uint32_t baud = s_cfg->baudrate ? s_cfg->baudrate : 115200;
+        if (bcsp_configure_tty(s_fd, baud) != 0) {
+            fprintf(stderr, "[hci_transport_bcsp] tcsetattr(%s) failed: %s\n", dev, strerror(errno));
+            close(s_fd);
+            s_fd = -1;
+            return -1;
+        }
+    }
+
+    s_le_state = BCSP_LE_UNINIT;
+    s_tx_seq = 0;
+    s_rx_seq = 0;
+    s_tx_pending = 0;
+    s_rx_len = 0;
+    s_rx_esc = 0;
+    s_rx_synced = 0;
+
+    btstack_run_loop_set_data_source_fd(&s_ds, s_fd);
+    btstack_run_loop_set_data_source_handler(&s_ds, bcsp_process);
+    btstack_run_loop_add_data_source(&s_ds);
+    btstack_run_loop_enable_data_source_callbacks(&s_ds, DATA_SOURCE_CALLBACK_READ);
+
+    send_unreliable(BCSP_CH_LE, BCSP_MSG_SYNC, 4);
+    schedule_timer(BCSP_SYNC_MS);
+    return 0;
+}
+
+static int bcsp_close(void) {
+    btstack_run_loop_remove_timer(&s_timer);
+    if (s_fd >= 0) {
+        btstack_run_loop_remove_data_source(&s_ds);
+        if (!s_cfg || s_cfg->preopened_fd < 0) close(s_fd);
+        s_fd = -1;
+    }
+    s_le_state = BCSP_LE_UNINIT;
+    s_tx_pending = 0;
+    return 0;
+}
+
+static void bcsp_register_packet_handler(void (*handler)(uint8_t packet_type, uint8_t *packet, uint16_t size)) {
+    s_packet_handler = handler;
+}
+
+static int bcsp_can_send_packet_now(uint8_t packet_type) {
+    (void)packet_type;
+    return s_le_state == BCSP_LE_ACTIVE && !s_tx_pending;
+}
+
+static int bcsp_send_packet(uint8_t packet_type, uint8_t *packet, int size) {
+    if (s_le_state != BCSP_LE_ACTIVE || s_tx_pending) return -1;
+    uint8_t ch;
+    switch (packet_type) {
+        case HCI_COMMAND_DATA_PACKET: ch = BCSP_CH_HCI_CMD; break;
+        case HCI_ACL_DATA_PACKET:     ch = BCSP_CH_HCI_ACL; break;
+        case HCI_SCO_DATA_PACKET:     ch = BCSP_CH_HCI_SCO; break;
+        default: return -1;
+    }
+    uint8_t seq = s_tx_seq;
+    int flen = bcsp_encode_frame(s_tx_slip, sizeof(s_tx_slip), seq, s_rx_seq, 1, s_use_crc, ch, packet, size);
+    if (flen < 0) return -1;
+    s_tx_slip_len = flen;
+    s_tx_seq_sent = seq;
+    s_tx_seq = (uint8_t)((s_tx_seq + 1u) & 7u);
+    s_tx_pending = 1;
+    raw_write_all(s_tx_slip, s_tx_slip_len);
+    schedule_timer(BCSP_RETX_MS);
+    return 0;
+}
+
+static int bcsp_set_baudrate(uint32_t baudrate) {
+    if (s_fd < 0 || (s_cfg && s_cfg->preopened_fd >= 0)) return 0;
+    return bcsp_configure_tty(s_fd, baudrate);
+}
+
+static void bcsp_reset_link(void) {
+    s_le_state = BCSP_LE_UNINIT;
+    s_tx_seq = 0;
+    s_rx_seq = 0;
+    s_tx_pending = 0;
+    send_unreliable(BCSP_CH_LE, BCSP_MSG_SYNC, 4);
+    schedule_timer(BCSP_SYNC_MS);
+}
+
+static const hci_transport_t s_bcsp_transport = {
+    .name = "BCSP",
+    .init = bcsp_init,
+    .open = bcsp_open,
+    .close = bcsp_close,
+    .register_packet_handler = bcsp_register_packet_handler,
+    .can_send_packet_now = bcsp_can_send_packet_now,
+    .send_packet = bcsp_send_packet,
+    .set_baudrate = bcsp_set_baudrate,
+    .reset_link = bcsp_reset_link,
+    .set_sco_config = NULL,
+};
+
+const hci_transport_t *hci_transport_bcsp_instance(void) {
+    return &s_bcsp_transport;
+}

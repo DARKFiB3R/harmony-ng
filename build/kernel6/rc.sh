@@ -506,7 +506,16 @@ up "Hub drivers, factory reset check, Pro Ethernet"
 # Bluetooth: the CSR8811 is on the only UART, also the serial console. rcS.local/init.sh load
 # its PSKEYs and attach it (bccmd, hciattach on ttyS0); keep the kernel off the UART.
 if [ $SERIAL = 0 ]; then
-    modprobe hci_uart
+    # Use userspace BCSP in hub_btstack on internal-radio Hubs when available (drops bluetooth.ko,
+    # hci_uart, ecc, ecdh_generic, crc16, and hciattach -> ~580 kB RAM saved). Opt out with
+    # /data/harmony/bt_use_kernel_hci or when a USB Bluetooth adapter is present.
+    if [ ! -x /data/harmony/bin/hub_btstack ] || [ -f /data/harmony/bt_use_kernel_hci ] || [ -f /tmp/harmony_bt_adapter ]; then
+        modprobe hci_uart
+    fi
+    # Ensure legacy /etc/init.d/rcS.local skips bccmd/hciattach when hub_sup owns userspace BCSP.
+    if [ -f /etc/init.d/rcS.local ] && ! grep -q "bt_use_kernel_hci" /etc/init.d/rcS.local 2>/dev/null; then
+        sed -i '/^BT_DIS="\/data\/harmony\/bt_disabled\.conf"/a # Skip legacy bccmd/hciattach when hub_sup owns userspace BCSP\n[ -x /data/harmony/bin/hub_sup ] && [ ! -f /data/harmony/bt_use_kernel_hci ] && [ ! -f /tmp/harmony_bt_adapter ] && BT_DIS=/etc/init.d/rcS.local' /etc/init.d/rcS.local 2>/dev/null || true
+    fi
     echo "rc.sh: Bluetooth takes the UART; console output from here on in /tmp/rc.log"
     # stdin too: PID 1 holding /dev/console (the UART) kept the tty open after hciattach ended,
     # so its line discipline (N_HCI) stayed and every later bccmd (ps5-wake, the init.sh
@@ -726,7 +735,13 @@ if [ $SERIAL = 1 ]; then
         sleep 1
     done
 fi
-# PID 1 must not exit
+# PID 1 must not exit; exec hub_sup directly when available (saves PID 1 sh + init.sh + network_manager.sh + watchdog)
+if [ -x /data/harmony/bin/hub_sup ] && [ ! -f /tmp/harmony_disable_hub_sup ]; then
+    for _wp in $($B pidof busybox 2>/dev/null); do
+        $B grep -qa "watchdog" "/proc/$_wp/cmdline" 2>/dev/null && kill -9 "$_wp" 2>/dev/null || true
+    done
+    exec /data/harmony/bin/hub_sup
+fi
 while true; do
     sleep 3600
 done

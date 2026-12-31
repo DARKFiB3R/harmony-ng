@@ -33,6 +33,7 @@
 #include "bt_cmd.h"
 #include "bt_instance.h"
 #include "bt_link_policy.h"
+#include "hci_transport_bcsp.h"
 
 /* bt_cmd_forward of the default instance (bt_cmd.h): bt_page to the instance with the page role,
  * adv and adv_listen to the one with adv. Only the default one forwards, and only to another:
@@ -1087,20 +1088,30 @@ static void install_crash_handler(void) {
 }
 
 static void usage(const char *prog) {
-    fprintf(stderr, "usage: %s [--instance <id>] [--list-instances]\n"
+    fprintf(stderr, "usage: %s [--instance <id>] [--bcsp <tty>] [--bcsp-baud <rate>] [--list-instances]\n"
                     "  --instance <id>    run the adapter <id> of %s (also BT_INSTANCE); default: \"default\"\n"
+                    "  --bcsp <tty>       use userspace BCSP transport directly on <tty> (also HUB_BT_BCSP)\n"
+                    "  --bcsp-baud <rate> baud rate for --bcsp (default 115200)\n"
                     "  --list-instances   print the configured adapter ids, one per line, and exit\n",
             prog, BT_ADAPTERS_FILE);
 }
 
 int main(int argc, const char *argv[]) {
     const char *instance = getenv("BT_INSTANCE");
+    const char *bcsp_dev = getenv("HUB_BT_BCSP");
+    uint32_t bcsp_baud = 115200;
     bool list_only = false;
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--instance") == 0 && i + 1 < argc) {
             instance = argv[++i];
         } else if (strncmp(argv[i], "--instance=", 11) == 0) {
             instance = argv[i] + 11;
+        } else if (strcmp(argv[i], "--bcsp") == 0 && i + 1 < argc) {
+            bcsp_dev = argv[++i];
+        } else if (strncmp(argv[i], "--bcsp=", 7) == 0) {
+            bcsp_dev = argv[i] + 7;
+        } else if (strcmp(argv[i], "--bcsp-baud") == 0 && i + 1 < argc) {
+            bcsp_baud = (uint32_t)strtoul(argv[++i], NULL, 10);
         } else if (strcmp(argv[i], "--list-instances") == 0) {
             list_only = true;
         } else {
@@ -1157,22 +1168,33 @@ int main(int argc, const char *argv[]) {
     btstack_memory_init();
     btstack_run_loop_init(btstack_run_loop_posix_get_instance());
 
-    // 2. Initialize Linux HCI Transport & Stack FIRST
-    char hci_why[160] = "";
-    int hci_found = bt_instance_resolve_hci(hci_why, sizeof(hci_why));
-    if (hci_why[0]) log_msg(hci_why);
-    if (hci_found < 0) {
-        /* the supervisor starts it again later: the adapter may still be coming (USB) */
-        fprintf(stderr, "[hub_btstack] %s, exiting\n", hci_why);
-        unlink(PID_FILE);
-        return 3;
-    }
-    unsigned int hci_dev = (unsigned int)hci_found;
-    hci_transport_config_linux_t transport_config = {
-        .type = HCI_TRANSPORT_CONFIG_LINUX,
-        .device_id = (uint8_t)hci_dev
+    // 2. Initialize HCI Transport (userspace BCSP when --bcsp/HUB_BT_BCSP given, else Linux HCI socket)
+    hci_transport_config_linux_t transport_config = { .type = HCI_TRANSPORT_CONFIG_LINUX, .device_id = 0 };
+    hci_transport_config_bcsp_t bcsp_config = {
+        .type = HCI_TRANSPORT_CONFIG_UART,
+        .device_path = bcsp_dev,
+        .baudrate = bcsp_baud ? bcsp_baud : 115200,
+        .use_crc = 1,
+        .preopened_fd = -1
     };
-    hci_init(hci_transport_linux_instance(), &transport_config);
+    if (bcsp_dev && bcsp_dev[0]) {
+        char bmsg[160];
+        snprintf(bmsg, sizeof(bmsg), "Using userspace BCSP transport on %s (%u 8E1)", bcsp_dev, (unsigned)bcsp_config.baudrate);
+        log_msg(bmsg);
+        hci_init(hci_transport_bcsp_instance(), &bcsp_config);
+    } else {
+        char hci_why[160] = "";
+        int hci_found = bt_instance_resolve_hci(hci_why, sizeof(hci_why));
+        if (hci_why[0]) log_msg(hci_why);
+        if (hci_found < 0) {
+            /* the supervisor starts it again later: the adapter may still be coming (USB) */
+            fprintf(stderr, "[hub_btstack] %s, exiting\n", hci_why);
+            unlink(PID_FILE);
+            return 3;
+        }
+        transport_config.device_id = (uint8_t)hci_found;
+        hci_init(hci_transport_linux_instance(), &transport_config);
+    }
     g_hci_inited = true;
 
     // 3. Set up TLV database for persistent bonding (LE + Classic Link Keys) AFTER hci_init

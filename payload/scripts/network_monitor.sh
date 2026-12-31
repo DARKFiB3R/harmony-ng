@@ -180,6 +180,11 @@ run_monitor() {
 
 start_monitor() {
   stop_monitor
+  if pidof hub_sup >/dev/null 2>&1; then
+    killall -USR1 hub_sup 2>/dev/null || true
+    log "Signaled hub_sup for network check (skipping resident shell monitor)"
+    return 0
+  fi
   run_monitor </dev/null >> "$LOG" 2>&1 &
   pid=$!
   echo "$pid" > /var/run/hub_net_monitor.pid
