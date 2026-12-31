@@ -595,6 +595,11 @@ const char *activity_start_app(void) {
     return a ? a->start_app : "";
 }
 
+uint8_t activity_swipe_order(void) {
+    const rf_activity_t *a = active_rf_act();
+    return a && a->swipe_order != RF_ACT_SWIPE_ORDER_DEFAULT ? a->swipe_order : 0;
+}
+
 bool activity_favorites_enabled(void) {
     const rf_activity_t *a = active_rf_act();
     if (!a) return false;

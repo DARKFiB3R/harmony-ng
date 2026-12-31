@@ -668,6 +668,9 @@ void save_rf_config(void) {
                 cJSON_AddItemToArray(jd, cJSON_CreateNumber(g_rf_activities[i].devs[d]));
             }
         }
+        if (g_rf_activities[i].swipe_order) {
+            cJSON_AddNumberToObject(a, "swipe_order", g_rf_activities[i].swipe_order);
+        }
         if (g_rf_activities[i].ui_flags) {
             cJSON_AddNumberToObject(a, "ui_flags", g_rf_activities[i].ui_flags);
         }
@@ -892,6 +895,9 @@ void load_rf_config(void) {
                 cJSON_ArrayForEach(jd, cJSON_GetObjectItem(a, "devs")) {
                     if (ra->dev_count < MAX_RF_DEVICES && cJSON_IsNumber(jd)) ra->devs[ra->dev_count++] = (uint8_t)jd->valueint;
                 }
+                cJSON *jorder = cJSON_GetObjectItem(a, "swipe_order");
+                ra->swipe_order = cJSON_IsNumber(jorder) && rf_act_swipe_order_valid(jorder->valueint)
+                    ? (uint8_t)jorder->valueint : 0;
                 cJSON *juif = cJSON_GetObjectItem(a, "ui_flags");
                 ra->ui_flags = (juif && cJSON_IsNumber(juif)) ? (uint8_t)juif->valueint : 0;
                 cJSON *jsa = cJSON_GetObjectItem(a, "start_app");

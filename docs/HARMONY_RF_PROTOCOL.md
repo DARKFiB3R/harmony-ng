@@ -292,6 +292,7 @@ All application messages are encapsulated in the payload section of Report `0x12
 | `0x50` | `RF_MSG_TOUCH_KEY_BIND` | Hub -> Remote | The bindings of the touch keys Star and Home (ACK'd); only to remotes that report `RF_CAP13_TOUCH_KEYS` in `VERSION_REPORT` `payload[13]` |
 | `0x51` | `RF_MSG_FETCH` | Remote -> Hub | Empty, never answered: fetches a frame the Hub has queued (see `RF_MSG_BUTTON_PRESS`) |
 | `0x52` | `RF_MSG_DEV_GROUP` | Hub -> Remote | A group of the device list: its name, its icon and its devices (ACK'd); only to remotes that report `RF_CAP13_DEV_GROUPS` in `VERSION_REPORT` `payload[13]` |
+| `0x53` | `RF_MSG_ACT_SWIPE_ORDER` | Hub -> Remote | Custom activity swipe order (ACK'd); only to remotes reporting `RF_CAP13_ACT_SWIPE_ORDER` |
 
 The remote sets no ACK request flag on `RF_MSG_BATTERY_STATUS`, `RF_MSG_REMOTE_CONFIG_BACKUP`, `RF_MSG_VERSION_REPORT`, `RF_MSG_UNIT_ID` and `RF_MSG_OTA_REQUEST`; the Hub answers each of them with `RF_MSG_ACK` all the same (not the first two while an RF OTA runs).
 
@@ -407,10 +408,10 @@ The remote sets no ACK request flag on `RF_MSG_BATTERY_STATUS`, `RF_MSG_REMOTE_C
 - `payload[13]`: Capabilities, a third bit mask (`RF_CAP13_*`), `0` from older remotes:
   `0x01` (`RF_CAP13_OPEN_PAGE`) takes `RF_MSG_OPEN_PAGE`; `0x02` (`RF_CAP13_TOUCH_KEYS`) takes
   `RF_MSG_TOUCH_KEY_BIND` and sends the keys `0x0FFB` and `0x0FFC`; `0x04` (`RF_CAP13_DEV_GROUPS`) takes
-  `RF_MSG_DEV_GROUP` and knows `RF_ACT_FLAG_HIDDEN` of `RF_MSG_ACT_FLAGS`. An update that brings one of them
-  makes the Hub push again.
+  `RF_MSG_DEV_GROUP` and knows `RF_ACT_FLAG_HIDDEN` of `RF_MSG_ACT_FLAGS`. `0x08`
+  (`RF_CAP13_ACT_SWIPE_ORDER`) takes `RF_MSG_ACT_SWIPE_ORDER`. An update that brings one of them makes the Hub push again.
 
-The remote sends this report when its link first comes up, every 24 hours, and before each full config request, so a Hub that restarted learns the capabilities before it builds the push. The Hub keeps them in `/data/harmony/remote_slot<N>_version.json` (`caps`, and `caps9`, `caps13`, `plugin_api`, `theme_api` and `max_activities` when they are not 0). A remote drops frame types it doesn't know without an ACK, so the Hub must not send newer frame types to a remote that doesn't report them. The config push depends on the capabilities (Warmup steps, Help keys, device-page icons, Home Assistant pages): when a known remote reports other capabilities (`caps`, or `RF_CAP9_DEVICE_ICONS`, `RF_CAP9_HA_LIGHT_COLOR`, `RF_CAP9_HA_OWN_ORDER` or `RF_CAP9_HA_CLIMATE` of `caps9`, or `RF_CAP13_OPEN_PAGE`, `RF_CAP13_TOUCH_KEYS` or `RF_CAP13_DEV_GROUPS` of `caps13`, or another number of activities, `0` as 24) with the current config version (an update, or `init.sh` falling back to `remote_ui.bak`), the Hub raises its config version, so the remote asks for a new push. An update of the Hub that pushes something new about the same settings raises it too: `hub_rf` keeps the number `RF_PUSH_REVISION` (`rf_config_push.h`) behind the config version in `/data/harmony/config_version` and raises the version once at its start when that number is another one or missing.
+The remote sends this report when its link first comes up, every 24 hours, and before each full config request, so a Hub that restarted learns the capabilities before it builds the push. The Hub keeps them in `/data/harmony/remote_slot<N>_version.json` (`caps`, and `caps9`, `caps13`, `plugin_api`, `theme_api` and `max_activities` when they are not 0). A remote drops frame types it doesn't know without an ACK, so the Hub must not send newer frame types to a remote that doesn't report them. The config push depends on the capabilities (Warmup steps, Help keys, device-page icons, Home Assistant pages): when a known remote reports other capabilities (`caps`, or `RF_CAP9_DEVICE_ICONS`, `RF_CAP9_HA_LIGHT_COLOR`, `RF_CAP9_HA_OWN_ORDER` or `RF_CAP9_HA_CLIMATE` of `caps9`, or `RF_CAP13_OPEN_PAGE`, `RF_CAP13_TOUCH_KEYS`, `RF_CAP13_DEV_GROUPS` or `RF_CAP13_ACT_SWIPE_ORDER` of `caps13`, or another number of activities, `0` as 24) with the current config version (an update, or `init.sh` falling back to `remote_ui.bak`), the Hub raises its config version, so the remote asks for a new push. An update of the Hub that pushes something new about the same settings raises it too: `hub_rf` keeps the number `RF_PUSH_REVISION` (`rf_config_push.h`) behind the config version in `/data/harmony/config_version` and raises the version once at its start when that number is another one or missing.
 
 #### `RF_MSG_DEVICE_CMD_ICONS` (`0x46`, Hub -> Remote, ACK'd)
 Sent only to remotes reporting `RF_CAP9_DEVICE_ICONS` (`0x01` in `VERSION_REPORT` `payload[9]`), and only for runs of consecutive entries that have an icon or a flag. Each frame follows the `RF_MSG_DEVICE_CMD_CHUNK` (`0x12`) frames of the entries it covers: the Hub sends a run when a later entry with an icon or a flag does not follow it directly, after its seventh entry, or at the end of the page, so the frame can come between the `0x12` frames of one device (for entries 0 to 6, after entry 7's `0x12`):
@@ -548,6 +549,15 @@ Hub -> remote, in the config push after the devices, one frame per group of this
 - `payload[7..24]`: its name, UTF-8, NUL-padded
 
 A custom icon is sent with those of the devices. The groups of an earlier push go with its `CONFIG_END` clear.
+
+#### `RF_MSG_ACT_SWIPE_ORDER` (`0x53`)
+Hub -> remote, ACK'd, after the activity list, for activities with a valid custom `swipeOrder`.
+Only sent to remotes reporting `RF_CAP13_ACT_SWIPE_ORDER` (bit `0x08` in VERSION_REPORT
+`payload[13]`).
+- `payload[0]`: The index from the activity's `RF_MSG_ACTIVITY_LIST_CHUNK`.
+- `payload[1]`: Three page IDs in bits 0..1, 2..3 and 4..5 in swipe order. The IDs are
+  `0` for commands, `1` for number pad and `2` for favourites. Each must occur exactly once.
+  A new activity list clears any previous order, and missing, invalid or explicitly default orders use the theme’s default navigation.
 
 #### `RF_MSG_CONFIRM_KEY` (`0x36`)
 Hub -> remote, in the config push after `RF_MSG_ACT_FLAGS`; only to remotes that report

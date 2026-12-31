@@ -1153,12 +1153,15 @@ const nl: Catalog = {
     view_buttons: 'Knoppen',
     view_devices: 'Apparaten',
     numpad: 'Numeriek toetsenblok',
-    numpad_hint: 'Een pagina van het activiteitsscherm: veeg op de afstandsbediening naar links.',
+    numpad_hint:
+      'Veeg op de afstandsbediening naar links of rechts om het numerieke toetsenblok te bereiken.',
     numpad_on: 'Numeriek toetsenblok in deze activiteit',
     numpad_off_remote: 'Uit in de instellingen van de afstandsbediening, voor elke activiteit.',
     start_page: 'Opent op',
+    swipe_order: 'Veegvolgorde',
+    swipe_order_hint: 'Niet-beschikbare pagina’s worden overgeslagen.',
     start_page_hint:
-      'De pagina waarop de activiteit begint. Vegen houdt de volgorde (commando’s, numeriek toetsenblok, favorieten); een pagina die uit of leeg is, opent de commando’s.',
+      'De pagina waarop de activiteit begint. Een pagina die uit of leeg is, opent de commando’s.',
     start_page_commands: 'Commando’s',
     start_page_numpad: 'Numeriek toetsenblok',
     start_page_favorites: 'Favorieten',

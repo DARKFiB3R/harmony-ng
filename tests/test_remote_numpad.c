@@ -62,6 +62,28 @@ static void hub_activity(const char *id, uint8_t state) {
     handle_hub_frame_remote(&rf);
 }
 
+static void hub_swipe_order(uint8_t index, uint8_t order) {
+    uint8_t p[] = { index, order };
+    rf_frame_t frame;
+    rf_build_frame(&frame, 1, RF_MSG_ACT_SWIPE_ORDER, 1, RF_FLAG_ACK_REQ, p, sizeof(p));
+    handle_hub_frame_remote(&frame);
+    g_is_syncing_config = false;
+}
+
+static bool swipe_page(ui_view_t page, int index, int count, bool forward) {
+    touch(forward ? 200 : 60, 150, forward ? 60 : 200, 150);
+    int dot;
+    int dots = activity_pages(&dot);
+    return g_current_view == page && dots == count && dot == index;
+}
+
+static bool key_page(ui_view_t page, int index, int count, bool forward) {
+    handle_navigation_key(forward ? 203 : 149, 1); /* Next tab, Prev tab */
+    int dot;
+    int dots = activity_pages(&dot);
+    return g_current_view == page && dots == count && dot == index;
+}
+
 /* The centre of key n, found through the hit test the tap handler uses */
 static void key_centre(int n, int *x, int *y) {
     for (int yy = UI_CONTENT_Y; yy < FB_HEIGHT; yy += 2)
@@ -682,6 +704,57 @@ int main(void) {
     g_current_view = VIEW_ACTIVITIES;
     request_activity_switch_with_confirm(1);
     CHECK(g_current_view == VIEW_FAVORITES, "a tap on the running activity opens its favourites");
+
+    hub_swipe_order(0, 0x21); /* pad, commands, favourites (empty for this activity) */
+    hub_swipe_order(1, 0x12); /* favourites, commands, pad */
+    snprintf(g_active_activity_id, sizeof(g_active_activity_id), "%s", "40001");
+    g_current_view = VIEW_ACTIVITIES;
+    CHECK(swipe_page(VIEW_NUMPAD, 1, 5, true), "Shield starts the swipe chain on its pad");
+    CHECK(swipe_page(VIEW_DEVICES, 2, 5, true), "Shield moves from its pad to its controls");
+    CHECK(swipe_page(VIEW_DEVICE_BROWSER, 3, 5, true), "Shield skips the empty favourites page");
+    CHECK(swipe_page(VIEW_SETTINGS, 4, 5, true), "Shield ends on Settings");
+    CHECK(swipe_page(VIEW_SETTINGS, 4, 5, true), "a forward swipe at the end does not wrap");
+    CHECK(swipe_page(VIEW_DEVICE_BROWSER, 3, 5, false), "Shield reverses from Settings to Devices");
+    CHECK(swipe_page(VIEW_DEVICES, 2, 5, false), "Shield reverses from Devices to controls");
+    CHECK(swipe_page(VIEW_NUMPAD, 1, 5, false), "Shield reverses from controls to the pad");
+    CHECK(swipe_page(VIEW_ACTIVITIES, 0, 5, false), "Shield reverses from the pad to home");
+
+    /* Next tab and Prev tab follow the same order as the swipes */
+    g_physical_nav_enabled = true;
+    CHECK(key_page(VIEW_NUMPAD, 1, 5, true), "Next tab on home opens the first page of the order");
+    CHECK(key_page(VIEW_DEVICES, 2, 5, true), "Next tab moves from the pad to the controls");
+    CHECK(key_page(VIEW_DEVICE_BROWSER, 3, 5, true), "Next tab moves from the controls to Devices");
+    CHECK(key_page(VIEW_SETTINGS, 4, 5, true), "Next tab moves from Devices to Settings");
+    CHECK(key_page(VIEW_DEVICE_BROWSER, 3, 5, false), "Prev tab returns to Devices");
+    CHECK(key_page(VIEW_DEVICES, 2, 5, false), "Prev tab returns to the controls");
+    CHECK(key_page(VIEW_NUMPAD, 1, 5, false), "Prev tab returns to the pad");
+    CHECK(key_page(VIEW_ACTIVITIES, 0, 5, false), "Prev tab returns from the first page to home");
+    g_physical_nav_enabled = false;
+
+    snprintf(g_active_activity_id, sizeof(g_active_activity_id), "%s", "40002");
+    g_rf_activities[1].ui_flags = RF_ACT_START_NUMPAD | RF_ACT_FLAG_FAVORITES_ENABLED;
+    request_activity_switch_with_confirm(1);
+    CHECK(g_current_view == VIEW_NUMPAD, "Virgin TV still opens on its independently selected pad");
+    CHECK(swipe_page(VIEW_DEVICES, 2, 6, false), "Virgin TV reverses from its pad to controls");
+    CHECK(swipe_page(VIEW_FAVORITES, 1, 6, false), "Virgin TV reverses from controls to favourites");
+    CHECK(swipe_page(VIEW_DEVICES, 2, 6, true), "Virgin TV advances from favourites to controls");
+    g_numpad_enabled = false;
+    CHECK(swipe_page(VIEW_DEVICE_BROWSER, 3, 5, true), "Virgin TV skips a disabled number pad");
+    g_numpad_enabled = true;
+    hub_swipe_order(1, 0x00);
+    g_current_view = VIEW_ACTIVITIES;
+    CHECK(swipe_page(VIEW_DEVICES, 1, 6, true), "an invalid RF order restores the stock chain");
+
+    g_theme.footer_navigation = true;
+    hub_swipe_order(1, RF_ACT_SWIPE_ORDER_DEFAULT);
+    g_current_view = VIEW_DEVICES;
+    CHECK(swipe_page(VIEW_NUMPAD, 2, 3, true), "explicit default keeps stock footer navigation");
+    CHECK(swipe_page(VIEW_NUMPAD, 2, 3, true), "stock footer navigation ends swipes at the number pad");
+    g_theme.footer_navigation = false;
+    hub_swipe_order(1, 0);
+
+    g_rf_activities[0].swipe_order = 0;
+    g_rf_activities[1].ui_flags = RF_ACT_START_FAVORITES | RF_ACT_FLAG_FAVORITES_ENABLED;
 
     /* A tap on the running activity's tile opens it, as before; a long press asks to restart it
      * (#534), confirmed by a tap on the same tile: no switch screen, its first page after it */

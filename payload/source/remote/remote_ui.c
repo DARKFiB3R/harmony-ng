@@ -807,14 +807,25 @@ int ui_top_nav_pages(ui_view_t *out, int max, int *cur_idx) {
         if (has_acts) list[n++] = VIEW_ACTIVITIES;
         for (int p = 1; has_acts && p < home_page_count(); p++) list[n++] = home_page_view(p);
         if (app_page_id()) list[n++] = VIEW_APP;
+        uint8_t order = running ? activity_swipe_order() : 0;
+        bool full_navigation = !g_theme.footer_navigation || order != 0;
         if (running) {
-            list[n++] = VIEW_DEVICES;
-            if (activity_numpad_enabled()) list[n++] = VIEW_NUMPAD;
-            if (!g_theme.footer_navigation && activity_favorites_enabled()) list[n++] = VIEW_FAVORITES;
+            if (!order) order = RF_ACT_SWIPE_ORDER_DEFAULT;
+            for (int i = 0; i < RF_ACT_PAGE_COUNT; i++) {
+                switch (rf_act_swipe_page(order, i)) {
+                    case RF_ACT_PAGE_COMMANDS: list[n++] = VIEW_DEVICES; break;
+                    case RF_ACT_PAGE_NUMPAD:
+                        if (activity_numpad_enabled()) list[n++] = VIEW_NUMPAD;
+                        break;
+                    case RF_ACT_PAGE_FAVORITES:
+                        if (full_navigation && activity_favorites_enabled()) list[n++] = VIEW_FAVORITES;
+                        break;
+                }
+            }
         }
         /* with a footer the device list is on its button, but where it is home it has to be a page */
-        if (!g_theme.footer_navigation || home_lists_nothing()) list[n++] = VIEW_DEVICE_BROWSER;
-        if (!g_theme.footer_navigation) list[n++] = VIEW_SETTINGS;
+        if (full_navigation || home_lists_nothing()) list[n++] = VIEW_DEVICE_BROWSER;
+        if (full_navigation) list[n++] = VIEW_SETTINGS;
     }
     if (out) {
         for (int i = 0; i < n && i < max; i++) out[i] = list[i];

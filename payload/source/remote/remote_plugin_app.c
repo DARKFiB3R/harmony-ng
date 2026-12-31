@@ -1157,7 +1157,8 @@ bool app_page_open(void) {
 
 /* Away from the page: back (-1) or on (1) along the main pages */
 static void page_leave(int where) {
-    if (where > 0 || !ui_go_back()) {
+    bool moved = where > 0 ? activity_swipe_order() && ui_go_forward() : ui_go_back();
+    if (!moved) {
         if (!ui_open_running_activity()) open_device_browser();
         transition_hint_forward();
     }

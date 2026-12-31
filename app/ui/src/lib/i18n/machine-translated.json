@@ -1,6 +1,8 @@
 {
   "about": "Texts in these lists were translated by machine and not yet checked by a person. When you have checked or corrected a text in a language, remove its key from that language's list. scripts/i18n-check.mjs reports what is left.",
   "de": [
+    "remote_map.swipe_order",
+    "remote_map.swipe_order_hint",
     "b25.typing",
     "b25.typing_off",
     "b25.typing_hint",
@@ -3445,6 +3447,8 @@
     "scan.failed"
   ],
   "es": [
+    "remote_map.swipe_order",
+    "remote_map.swipe_order_hint",
     "b25.typing",
     "b25.typing_off",
     "b25.typing_hint",
@@ -6884,6 +6888,8 @@
     "scan.failed"
   ],
   "fr": [
+    "remote_map.swipe_order",
+    "remote_map.swipe_order_hint",
     "b25.typing",
     "b25.typing_off",
     "b25.typing_hint",
@@ -10341,6 +10347,8 @@
     "scan.failed"
   ],
   "it": [
+    "remote_map.swipe_order",
+    "remote_map.swipe_order_hint",
     "b25.typing",
     "b25.typing_off",
     "b25.typing_hint",
@@ -13780,6 +13788,8 @@
     "scan.failed"
   ],
   "nl": [
+    "remote_map.swipe_order",
+    "remote_map.swipe_order_hint",
     "b25.typing",
     "b25.typing_off",
     "b25.typing_hint",
@@ -17232,6 +17242,8 @@
     "scan.failed"
   ],
   "nb": [
+    "remote_map.swipe_order",
+    "remote_map.swipe_order_hint",
     "b25.typing",
     "b25.typing_off",
     "b25.typing_hint",
@@ -20759,6 +20771,8 @@
     "scan.failed"
   ],
   "nn": [
+    "remote_map.swipe_order",
+    "remote_map.swipe_order_hint",
     "b25.typing",
     "b25.typing_off",
     "b25.typing_hint",

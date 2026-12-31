@@ -64,12 +64,19 @@ export function writeRemoteConfig(module, { activities = [], devices = [], remot
     const startPage = typeof ma.startPage === 'string' ? ma.startPage : (ma.numpadFirst === true ? 'numpad' : '');
     const uiFlags = (ma.numpadDisabled ? 1 : 0) | (ma.favoritesEnabled ? 2 : 0) | (ma.favoritesIconOnly ? 4 : 0) |
       ({ numpad: 0x08, favorites: 0x10 }[startPage] || 0); // rf_proto.h RF_ACT_FLAG_*, RF_ACT_START_*
+    const pageIds = ['commands', 'numpad', 'favorites'];
+    const order = ma.swipeOrder;
+    const swipeOrder = Array.isArray(order) && order.length === pageIds.length &&
+      pageIds.every(page => order.includes(page))
+      ? order.reduce((packed, page, i) => packed | (pageIds.indexOf(page) << (2 * i)), 0)
+      : 0;
     return {
       id: remoteActivityId(a.id),
       name: name.slice(0, 39),
       ...iconFields(a.icon || a.Icon, name, a.type, stored),
       ...(devs.length ? { devs } : {}),
       ...(uiFlags ? { ui_flags: uiFlags } : {}),
+      ...(swipeOrder ? { swipe_order: swipeOrder } : {}),
     };
   });
   const devs = pushedDevices.map((d) => {

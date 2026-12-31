@@ -5308,7 +5308,7 @@ Returns physical button and screen mappings for the remote in the slot (1 to 6).
   `numpadDisabled` (true: no number pad in this activity), `startPage` (the page the remote opens
   the activity on, after a switch to it, when the Hub reports it, and on a tap on it in the
   activity list: `"numpad"` its number pad, `"favorites"` its favourites grid; left out, or any
-  other value, its commands. The swipe order stays commands, number pad, favourites. A pad that is
+  other value, its commands. A pad that is
   off (`numpadDisabled` or the remote's Number Pad setting) or favourites that are off or empty
   open the commands, as does a remote whose software predates it. A map saved before `startPage`
   may have `"numpadFirst": true`, read as `"startPage": "numpad"` when there is no `startPage`;
@@ -5317,13 +5317,17 @@ Returns physical button and screen mappings for the remote in the slot (1 to 6).
   the activity was started on that remote and runs, and on a tap on it in the activity list; it is closed
   when another activity starts or Off. Not for `"-1"`. An app that is not there leaves the page, as does a
   remote whose software predates it. The web app sets it (**App** under the number pad)),
+  `swipeOrder` (an array listing `"commands"`, `"numpad"` and `"favorites"` exactly once).
+  Omitting the field or explicitly specifying commands, number pad, favourites keeps the
+  theme’s default navigation. A custom order skips unavailable pages and puts Devices and Settings last. The order is independent of `startPage` and is dropped when
+  copying to a remote without a screen.
   `favoritesEnabled`, `favorites` (an
   array of up to 48 `{label, deviceId, command, icon}` objects, the activity's favourites grid),
   `favoritesIconOnly` (the grid without labels), `numpadDevice` (a device id: the device the
   number keys, `Number0` to `Number9`, `NumberPlus` and `NumberEnter`, go to in this activity).
   A number key looks in this order: the activity's own binding of the key; then, when the
-  activity (or, for an activity with no entry or an entry that holds nothing but `navKeys` and
-  `deviceOrder`, or with no activity running, the fallback entry `"-1"`, `"default"` or the only
+  activity (or, for an activity with no entry or an entry that only holds `navKeys`,
+  `deviceOrder` or `swipeOrder`, or with no activity running, the fallback entry `"-1"`, `"default"` or the only
   activity) has a `numpadDevice` and no
   `numpadDisabled`, that device's page in the map (`devices.<id>.<key>`), then the device's
   command of the key's name in `devices.json` (case not significant) or of an alias of it

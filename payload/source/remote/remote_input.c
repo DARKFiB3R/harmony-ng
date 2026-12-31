@@ -476,7 +476,9 @@ void handle_screen_touch_tap(int x, int y) {
      * (activities, or their Watch and Music pages -> commands -> number pad -> favorites -> device browser -> settings) */
     if (!is_tap && abs(dx) >= h_thresh && abs(dx) >= (abs(dy) * 3 / 2) && y < FB_HEIGHT) {
         if (dx > 0 && ui_go_back()) render_screen();
-        else if (dx < 0) {
+        else if (dx < 0 && activity_swipe_order()) {
+            if (ui_go_forward()) render_screen();
+        } else if (dx < 0) {
             bool changed = false;
             if (g_theme.footer_navigation && g_current_view != VIEW_NOT_PAIRED) {
                 /* Original uses the footer and menu for pages beyond the keypad. */
@@ -953,6 +955,12 @@ static void nav_step(int code) {
                 render_screen();
                 break;
             }
+            /* with a custom swipe order, page back as a swipe does */
+            if (activity_swipe_order() && remote_activity_running() && g_current_view != VIEW_ACTIVITIES &&
+                g_current_view != VIEW_GESTURES && g_current_view != VIEW_PAIRING) {
+                if (ui_go_back()) render_screen();
+                break;
+            }
             if (g_current_view == VIEW_DEVICE_BROWSER) {
                 if (device_browser_in_sub()) {
                     device_browser_back();
@@ -1022,6 +1030,12 @@ static void nav_step(int code) {
                     }
                 }
                 render_screen();
+                break;
+            }
+            /* and forward; the gesture screen and Settings keep what they do */
+            if (activity_swipe_order() && remote_activity_running() && g_current_view != VIEW_GESTURES &&
+                g_current_view != VIEW_PAIRING && g_current_view != VIEW_SETTINGS) {
+                if (ui_go_forward()) render_screen();
                 break;
             }
             if (g_current_view == VIEW_PAIRING) {

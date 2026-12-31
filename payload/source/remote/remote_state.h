@@ -164,6 +164,7 @@ typedef struct {
     uint16_t icon_id;
     uint8_t dev_count;            /* devices the activity uses, from RF_MSG_ACT_DEVICES_CHUNK */
     uint8_t devs[MAX_RF_DEVICES]; /* indexes into g_rf_devices */
+    uint8_t swipe_order;          /* packed RF_ACT_PAGE_* order, 0 for the stock order */
     uint8_t ui_flags;             /* RF_ACT_FLAG_* | RF_ACT_START_* */
     uint16_t nav_keys[RF_NAV_ROLE_COUNT]; /* its physical navigation keys (RF_ACT_FLAG_NAV_KEYS), 0 none */
     char start_app[RF_PLUGIN_ID_MAX + 1]; /* the app it opens with (RF_MSG_ACT_APP), "" none */
@@ -586,6 +587,7 @@ const char *nav_key_label(uint16_t rf_code);
 uint8_t activity_start_page(void);
 /* the app the running activity opens with (startApp in the remote map), "" none */
 const char *activity_start_app(void);
+uint8_t activity_swipe_order(void);
 bool activity_favorites_enabled(void);
 bool activity_favorites_icon_only(void);
 int get_active_btn_count(uint8_t ctype);

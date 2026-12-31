@@ -425,6 +425,14 @@ int main(void) {
     raw_remote[2] = 0x11;
     CHECK(!rf_is_valid_frame(raw_remote, sizeof(raw_remote)), "rf_is_valid_frame() takes sub-ID 0x11");
     raw_remote[2] = RF_SUBID_HUB;
+    uint8_t swipe_remote[32] = {0x20, 0x01, RF_SUBID_HUB, 0x01, 0x48,
+                               RF_MSG_ACT_SWIPE_ORDER, RF_FLAG_STREAM, 0x01, 0x21};
+    uint8_t swipe_hub[30] = {RF_SUBID_HUB, 0x01, 0x48,
+                            RF_MSG_ACT_SWIPE_ORDER, RF_FLAG_STREAM, 0x01, 0x21};
+    CHECK(rf_is_valid_frame(swipe_remote, sizeof(swipe_remote)),
+          "the remote report drops a streamed swipe-order frame");
+    CHECK(rf_is_valid_frame(swipe_hub, sizeof(swipe_hub)),
+          "the short report drops a streamed swipe-order frame");
     bi[0] = 250; /* no such button */
     last_ack(NULL);
     hub(RF_MSG_BUTTON_ICON, RF_FLAG_ACK_REQ, bi, sizeof(bi));

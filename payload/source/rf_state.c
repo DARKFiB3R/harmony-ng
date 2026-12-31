@@ -222,7 +222,7 @@ static const char *nav_off_entry(cJSON *acts) {
     cJSON *off = (filled == 1) ? cJSON_Duplicate(only, 1) : cJSON_CreateObject();
     static const char *const own[] = { "screen_buttons", "favorites", "favoritesEnabled", "favorites_enabled",
                                        "favoritesIconOnly", "favorites_icon_only", "startPage", "startApp", "numpadFirst",
-                                       "navKeys", NULL };
+                                       "navKeys", "swipeOrder", NULL };
     for (int k = 0; off && own[k]; k++) cJSON_DeleteItemFromObjectCaseSensitive(off, own[k]);
     if (off) cJSON_AddItemToObject(acts, "-1", off);
     return "-1";

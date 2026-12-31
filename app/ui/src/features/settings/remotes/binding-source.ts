@@ -24,6 +24,37 @@ export const FAVORITES_OPTIONS = {
 /** The page a touch remote opens an activity on: its commands, its number pad or its favourites. */
 export type StartPage = 'commands' | 'numpad' | 'favorites';
 
+export const SWIPE_ORDERS: readonly (readonly StartPage[])[] = [
+  ['commands', 'numpad', 'favorites'],
+  ['commands', 'favorites', 'numpad'],
+  ['numpad', 'commands', 'favorites'],
+  ['numpad', 'favorites', 'commands'],
+  ['favorites', 'commands', 'numpad'],
+  ['favorites', 'numpad', 'commands'],
+];
+
+export function swipeOrderOf(map: RemoteSlotMap, activityId: string): string {
+  const order = map.activities[activityId]?.['swipeOrder'];
+  const match = Array.isArray(order)
+    ? SWIPE_ORDERS.find(
+        (pages) => order.length === pages.length && pages.every((page, i) => page === order[i]),
+      )
+    : undefined;
+  return (match ?? SWIPE_ORDERS[0]!).join(',');
+}
+
+export function withSwipeOrder(
+  map: RemoteSlotMap,
+  activityId: string,
+  order: string,
+): RemoteSlotMap {
+  if (activityId === OFF_ID) return map;
+  const pages = SWIPE_ORDERS.find((pages) => pages.join(',') === order);
+  return pages
+    ? withActivityKey(map, activityId, 'swipeOrder', pages === SWIPE_ORDERS[0] ? null : [...pages])
+    : map;
+}
+
 /**
  * An activity's own fields, which the Hub sends for each entry: its lists, the grid's switches, the
  * page and the app it opens on, its navigation keys and the order of its devices.
@@ -34,6 +65,7 @@ const OWN_FIELDS = [
   ...Object.values(FAVORITES_OPTIONS).flat(),
   'startPage',
   'startApp',
+  'swipeOrder',
   'numpadFirst',
   'navKeys',
   'deviceOrder',
@@ -271,11 +303,13 @@ function onDevicePage(
   return binding && binding.confirm !== true ? { source: 'default', binding } : found;
 }
 
-/** An entry holding only its navigation keys or the order of its devices binds nothing of its own
- * (rf_map_entry_nav_only()). */
+/** An entry holding only navigation fields binds nothing of its own (rf_map_entry_nav_only()). */
 function navOnly(entry: Entry): boolean {
   const keys = Object.keys(entry);
-  return keys.length > 0 && keys.every((k) => k === 'navKeys' || k === 'deviceOrder');
+  return (
+    keys.length > 0 &&
+    keys.every((k) => k === 'navKeys' || k === 'deviceOrder' || k === 'swipeOrder')
+  );
 }
 
 /** The activity's number pad device, as hub_rf finds it: its own entry, or the fallback's when it has

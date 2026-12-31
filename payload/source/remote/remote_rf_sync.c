@@ -508,6 +508,7 @@ static void handle_hub_frame_body(const rf_frame_t *f) {
                 g_rf_activities[idx].dev_count = 0; /* RF_MSG_ACT_DEVICES_CHUNK follows on Hubs that send it */
                 g_rf_activities[idx].ui_flags = 0;
                 g_rf_activities[idx].start_app[0] = '\0';
+                g_rf_activities[idx].swipe_order = 0;
                 memset(g_rf_activities[idx].nav_keys, 0, sizeof(g_rf_activities[idx].nav_keys));
                 map_icon_type_to_str(itype, g_rf_activities[idx].name, g_rf_activities[idx].icon, sizeof(g_rf_activities[idx].icon));
                 if (idx >= g_rf_activity_count) g_rf_activity_count = idx + 1;
@@ -755,6 +756,19 @@ static void handle_hub_frame_body(const rf_frame_t *f) {
 
                 add_act_trigger(&g_rf_buttons[idx]);
             }
+            rf_frame_t ack;
+            rf_build_ack(&ack, g_remote_slot, f->seq, 0x00);
+            rf_send_frame(&ack);
+            g_screen_dirty = true;
+            break;
+        }
+
+        case RF_MSG_ACT_SWIPE_ORDER: {
+            sync_touch_chunk();
+            unsigned idx = f->payload[0];
+            uint8_t order = f->payload[1];
+            if (idx < (unsigned)g_rf_activity_count)
+                g_rf_activities[idx].swipe_order = rf_act_swipe_order_valid(order) ? order : 0;
             rf_frame_t ack;
             rf_build_ack(&ack, g_remote_slot, f->seq, 0x00);
             rf_send_frame(&ack);

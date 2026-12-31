@@ -334,6 +334,26 @@ static inline int rf_ha_icon_index(const char *group) {
 #define RF_FIXF_NEEDED             0x02  /* the device's state says it is needed */
 #define RF_FIXF_NOT_NEEDED         0x04  /* the device's state says it is not; neither bit: not known */
 
+/* Hub -> Remote, ACK'd: payload[0] = activity index, payload[1] = swipe order.
+ * The three page IDs occupy bits 0..1, 2..3 and 4..5, first page in the low bits.
+ * No message (or an invalid order) leaves the stock order. */
+#define RF_MSG_ACT_SWIPE_ORDER     0x53
+#define RF_ACT_PAGE_COUNT          3
+#define RF_ACT_PAGE_COMMANDS       0
+#define RF_ACT_PAGE_NUMPAD         1
+#define RF_ACT_PAGE_FAVORITES      2
+#define RF_ACT_SWIPE_ORDER_DEFAULT 0x24 /* commands, number pad, favourites */
+
+static inline unsigned rf_act_swipe_page(unsigned order, unsigned position) {
+    return (order >> (2 * position)) & 3;
+}
+
+static inline int rf_act_swipe_order_valid(unsigned order) {
+    unsigned seen = 0;
+    for (unsigned i = 0; i < RF_ACT_PAGE_COUNT; i++) seen |= 1u << rf_act_swipe_page(order, i);
+    return order < 64 && seen == 0x07;
+}
+
 /* Remote plugins and themes (docs/REMOTE_PLUGINS.md, docs/HARMONY_RF_PROTOCOL.md 5.1). Types
  * 0x37-0x3F are taken or reserved by others (the table in HARMONY_RF_PROTOCOL.md 5.1); 0x43 is
  * RF_MSG_IR_PLAY. The blob frames (RF_MSG_BLOB_*, RF_BLOB_KIND_PLUGIN among the kinds) are
@@ -792,6 +812,7 @@ static inline const char *rf_nav_legacy_key_name(int role) {
 #define RF_CAP13_OPEN_PAGE         0x01  /* takes RF_MSG_OPEN_PAGE (0x4F) */
 #define RF_CAP13_TOUCH_KEYS        0x02  /* takes RF_MSG_TOUCH_KEY_BIND (0x50), sends RF_KEY_STAR / RF_KEY_HOME */
 #define RF_CAP13_DEV_GROUPS        0x04  /* takes RF_MSG_DEV_GROUP and RF_ACT_FLAG_HIDDEN; an update to it brings a push */
+#define RF_CAP13_ACT_SWIPE_ORDER   0x08  /* accepts RF_MSG_ACT_SWIPE_ORDER */
 
 /* The keys of the touch remotes' gesture screen (RF_MSG_BUTTON_PRESS), named by the Hub as the stock
  * remote named them (rf_keymap.c map_button_code()): a key map binds them like any other key */
@@ -860,7 +881,8 @@ static inline uint8_t rf_key_counter_next(uint8_t c) {
 
 /* Helper: validate received frame. A new message type must be added here (the last ones are
    RF_MSG_STEP_STATE, RF_MSG_FIX_REQUEST, RF_MSG_FIX_STATUS, RF_MSG_ACT_PAGE, RF_MSG_ACT_APP,
-   RF_MSG_OPEN_PAGE, RF_MSG_TOUCH_KEY_BIND and RF_MSG_DEV_GROUP), or the remote drops it before any handler sees it. */
+   RF_MSG_OPEN_PAGE, RF_MSG_TOUCH_KEY_BIND, RF_MSG_DEV_GROUP and
+   RF_MSG_ACT_SWIPE_ORDER), or the remote drops it before any handler sees it. */
 static inline int rf_is_valid_frame(const uint8_t *raw, size_t len) {
     if (len >= 32 && raw[0] == RF_REPORT_ID && RF_IS_HUB_SUBID(raw[2])) {
         if ((raw[4] & 0xE0) == 0x40 || (raw[4] & 0xE0) == 0x60) {
@@ -871,6 +893,7 @@ static inline int rf_is_valid_frame(const uint8_t *raw, size_t len) {
                    (t >= RF_MSG_BLOB_START && t <= RF_MSG_PLUGIN_DATA) || /* blobs, IR_PLAY (0x43), plugins */
                    (t == RF_MSG_DEVICE_CMD_ICONS) || (t == RF_MSG_KEY_FEEDBACK) || (t == RF_MSG_RECEIVER_INFO) ||
                    (t >= RF_MSG_STEP_STATE && t <= RF_MSG_TOUCH_KEY_BIND) || (t == RF_MSG_DEV_GROUP) ||
+                   (t == RF_MSG_ACT_SWIPE_ORDER) ||
                    (t >= RF_MSG_HA_DEVICE && t <= RF_MSG_HA_STATE) ||
                    (t == RF_MSG_ACK || t == RF_MSG_PING);
         }
@@ -885,6 +908,7 @@ static inline int rf_is_valid_frame(const uint8_t *raw, size_t len) {
                    (t >= RF_MSG_BLOB_START && t <= RF_MSG_PLUGIN_DATA) || /* blobs, IR_PLAY (0x43), plugins */
                    (t == RF_MSG_DEVICE_CMD_ICONS) || (t == RF_MSG_KEY_FEEDBACK) || (t == RF_MSG_RECEIVER_INFO) ||
                    (t >= RF_MSG_STEP_STATE && t <= RF_MSG_TOUCH_KEY_BIND) || (t == RF_MSG_DEV_GROUP) ||
+                   (t == RF_MSG_ACT_SWIPE_ORDER) ||
                    (t >= RF_MSG_HA_DEVICE && t <= RF_MSG_HA_STATE) ||
                    (t == RF_MSG_ACK || t == RF_MSG_PING);
         }

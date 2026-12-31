@@ -66,6 +66,7 @@ const screenOnly = new Set([
   'numpadFirst',
   'startPage',
   'startApp',
+  'swipeOrder',
   'deviceOrder',
   'navKeys',
   'SwipeUp',
@@ -96,7 +97,8 @@ export function emptyButtonMap(map: RemoteSlotMap, screenless = false): boolean 
         Object.entries(bindings).every(
           ([name, value]) =>
             (screenless && key === 'activities' && screenOnly.has(name)) ||
-            (key === 'activities' && (name === 'deviceOrder' || name === 'navKeys')) ||
+            (key === 'activities' &&
+              (name === 'deviceOrder' || name === 'navKeys' || name === 'swipeOrder')) ||
             ((name === 'screen_buttons' || name === 'favorites') &&
               Array.isArray(value) &&
               !value.length),

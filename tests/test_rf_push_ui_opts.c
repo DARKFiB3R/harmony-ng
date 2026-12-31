@@ -384,14 +384,26 @@ int main(void) {
         }
         strcat(acts3, "]}");
         write_file("/data/harmony/config/activities.json", acts3);
-        char map3[512];
+        char map3[1024];
         snprintf(map3, sizeof(map3),
-                 "{\"activities\": {\"1\": {\"startPage\": \"favorites\"}, \"2\": {\"startPage\": \"numpad\"},"
+                 "{\"activities\": {\"1\": {\"startPage\": \"favorites\", "
+                 "\"swipeOrder\": [\"numpad\", \"commands\", \"favorites\"]}, "
+                 "\"2\": {\"startPage\": \"numpad\", \"swipeOrder\": [\"favorites\", \"commands\", \"numpad\"]},"
                  " \"3\": {\"startPage\": \"gestures\"}, \"4\": {\"startPage\": \"favorites\", \"numpadFirst\": true},"
                  " \"5\": {\"startPage\": \"\", \"numpadFirst\": true},"
+                 " \"6\": {\"swipeOrder\": [\"commands\", \"commands\", \"numpad\"]},"
+                 " \"7\": {\"swipeOrder\": [\"commands\", \"numpad\"]},"
+                 " \"8\": {\"swipeOrder\": [\"commands\", \"numpad\", \"unknown\"]},"
+                 " \"9\": {\"swipeOrder\": [\"commands\", \"numpad\", \"favorites\"]},"
                  " \"%d\": {\"favoritesEnabled\": true}}}", RF_MAX_ACTIVITIES);
         write_file("/data/harmony/remote_slot1_map.json", map3);
         write_file("/data/harmony/remote_slot2_map.json", map3);
+        uint8_t swipe_caps13 = g_remote_versions[0].caps13;
+        uint8_t legacy_caps9 = g_remote_versions[1].caps9;
+        uint32_t legacy_caps = g_remote_versions[1].caps;
+        g_remote_versions[0].caps13 |= RF_CAP13_ACT_SWIPE_ORDER;
+        g_remote_versions[1].caps9 |= RF_CAP9_ACT_PAGES;
+        g_remote_versions[1].caps |= RF_CAP_ACT_UI_OPTS;
         g_config_version = 9;
         run_push();
 
@@ -409,6 +421,19 @@ int main(void) {
               "startPage wins over the numpadFirst of a map saved before it");
         CHECK(act_flags_of(1, "3") == -1 && act_flags_of(1, "5") == -1,
               "an unknown or empty startPage is the commands: no flags to send");
+        const frame_t *one = nth_type(1, RF_MSG_ACT_SWIPE_ORDER, 0);
+        const frame_t *two = nth_type(1, RF_MSG_ACT_SWIPE_ORDER, 1);
+        CHECK(count_type(1, RF_MSG_ACT_SWIPE_ORDER) == 2 && one && two,
+              "send swipe orders only for activities with a valid custom permutation");
+        CHECK(one && one->p[0] == 0 && one->p[1] == 0x21 &&
+              two && two->p[0] == 1 && two->p[1] == 0x12,
+              "the two activities carry distinct on-wire orders");
+        CHECK(count_type(2, RF_MSG_ACT_SWIPE_ORDER) == 0 &&
+              act_flags_of(2, "1") == RF_ACT_START_FAVORITES,
+              "activity-pages capability alone still receives Opens on without a swipe order");
+        g_remote_versions[0].caps13 = swipe_caps13;
+        g_remote_versions[1].caps9 = legacy_caps9;
+        g_remote_versions[1].caps = legacy_caps;
 
         /* slot 2 reporting max_activities = 16 receives only the first 16 activities */
         uint8_t caps9 = g_remote_versions[1].caps9;
