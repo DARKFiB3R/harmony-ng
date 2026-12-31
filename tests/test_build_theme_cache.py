@@ -74,6 +74,11 @@ class BuildThemeCache(unittest.TestCase):
                     self.mod.build(d.name, cfg, str(self.work / "out"), builder, str(themes))
         return urls
 
+    def test_catalog_themes_are_not_in_the_web_ui(self):
+        themes = REPO_DIR / "remote" / "themes"
+        only = {d.name for d in themes.iterdir() if self.mod.catalog_only(str(d))}
+        self.assertEqual(only, {"dark", "light"})
+
     def test_every_theme_file_is_vendored_and_matches(self):
         vendor = REPO_DIR / "build" / "vendor" / "theme-sources"
         listed = {}

@@ -104,7 +104,7 @@ class ApplyKernel6(unittest.TestCase):
             f": > '{r}/first_done'\n"
             "exit ${FLASH_RC:-0}\n")
         hub_util.chmod(0o755)
-        func = "".join(function_text(n) for n in ("ram_total_kb", "low_ram", "flash_reserve_kb", "flash_free_kb", "flash_bytes", "icons_dest", "drop_icons",
+        func = "".join(function_text(n) for n in ("ram_total_kb", "low_ram", "flash_reserve_kb", "flash_free_kb", "flash_bytes", "icons_dest", "drop_icons", "kernel6_late",
                                                   "flash_holds", "kernel6_same", *GATE,
                                                   "k6_stick_dir", "k6_tmp_drop", "k6_stick_settle",
                                                   "kernel6_fetch", "kernel6_incomplete", "kernel6_not_written",
@@ -1345,6 +1345,58 @@ class DoApplyKernel6(unittest.TestCase):
         self.assertEqual(self.u.version(), tua.OLD_VER)
         self.assertFalse((self.root / "cache/kernel6/rootfs.sqfs.new").exists())
 
+    def two_steps(self, icons: bool = False, ram_kb: int = 0) -> None:
+        """issue_917 with a gzip that packs nothing (the budget counts file sizes, so what the old
+        programs give back is known) and a killall that ends them; ram_kb: MemAvailable"""
+        self.issue_917(icons)
+        r = self.root
+        self.u.write(r / "fakebin/gzip", '#!/bin/sh\n[ "$1" = -c ] && { shift; exec cat "$@"; }\nexec /bin/gzip "$@"\n', 0o755)
+        self.u.write(r / "fakebin/killall", f'#!/bin/sh\ncase "$*" in *hub_daemon*) rm -rf {r}/held/* {r}/proc/10[123] ;; esac\n', 0o755)
+        self.u.write(r / "proc/meminfo", f"MemTotal: 61000 kB\nMemAvailable: {ram_kb} kB\n")
+
+    def test_programs_first_when_the_root_does_not_fit_beside_them(self):
+        """950 KB beside the root image are too few for the new programs beside the old ones. One
+        after the other they fit: the update installs, the icon archive stays"""
+        for icons, ram in ((False, 0), (True, 40000)):
+            with self.subTest(icons=icons, ram=ram):
+                self.tearDown()
+                self.setUp()
+                self.two_steps(icons, ram)
+                a = self.apply()
+                self.assertEqual(a.returncode, 0, a.stdout + a.stderr)
+                self.assertIn("the programs are installed first", a.stdout)
+                self.assertIn("Linux 6.18 kernel written", a.stdout)
+                self.assertNotIn("icon archive", a.stdout)
+                self.assertEqual(self.u.version(), tua.NEW_VER)
+                self.assertEqual((self.u.data / "bin/hub_daemon").read_bytes(), self.u.new_files["bin/hub_daemon"])
+                self.assertEqual((self.root / "cache/kernel6/rootfs.sqfs").stat().st_size, 1024 * 1024)
+                self.assertFalse((self.u.data / "update_prev").exists())
+                self.assertFalse((self.u.data / "kernel_retry").exists())
+                self.assertIn("safe_reboot.sh", self.u.restarted())
+
+    def test_second_step_that_fails_is_offered_again(self):
+        """The old programs do not give their flash back: no root file system and no kernel, the
+        services restart, and the next run needs room for the root file system only"""
+        self.two_steps()
+        killall = self.root / "fakebin/killall"
+        works = killall.read_text()
+        self.u.write(killall, "#!/bin/sh\n", 0o755)
+        a = self.apply()
+        self.assertNotEqual(a.returncode, 0, a.stdout)
+        self.assertIn("the root file system needs", a.stdout)
+        self.assertNotIn("kernel written", a.stdout)
+        self.assertEqual(self.u.version(), tua.OLD_VER)
+        self.assertTrue((self.u.data / "kernel_retry").exists())
+        self.assertFalse((self.root / "cache/kernel6/rootfs.sqfs").exists())
+        self.assertFalse(self.mark.exists())
+        self.assertIn("init.sh restart", self.u.restarted())
+        subprocess.run(["sh", "-c", works, "killall", "hub_daemon"], check=True)
+        self.u.write(self.u.data / "VERSION", tua.NEW_VER + "\n")   # the restarted daemon
+        b = self.apply()
+        self.assertEqual(b.returncode, 0, b.stdout + b.stderr)
+        self.assertNotIn("the programs are installed first", b.stdout)
+        self.assertIn("Linux 6.18 kernel written", b.stdout)
+
     def flash(self, kernel: bytes | None = None, root: bytes | None = None):
         """The release's manifest with the sizes and hashes of its images, and a flash that holds
         them (kernel over two partitions, erased flash behind each image) unless told otherwise"""
@@ -1870,6 +1922,18 @@ class PruneWww(unittest.TestCase):
         self.assertIn("Removed web UI files no page loads (10 KB)", out)
         self.assertFalse(list((self.root / "tmp").iterdir()), "its temporary file is removed")
 
+    def test_theme_archives_the_list_does_not_name_go(self):
+        themes = self.assets / "themes"
+        themes.mkdir()
+        for name in ("dark", "original", "original-dusk"):
+            (themes / f"{name}.tar").write_bytes(b"t")
+        self.run_it()
+        self.assertEqual(len(list(themes.iterdir())), 3, "without a list nothing goes")
+        self.gz("assets/themes/index.json.gz",
+                json.dumps([{"id": i, "name": i} for i in ("classic", "original", "original-dusk")]))
+        self.run_it()
+        self.assertEqual(sorted(p.name for p in themes.glob("*.tar")), ["original-dusk.tar", "original.tar"])
+
     def test_no_page_removes_nothing(self):
         for name in ("index-OLDONE11.js.gz", "web-OLDLAZY1.js.gz"):
             (self.assets / name).write_bytes(b"o" * 2048)
@@ -1892,7 +1956,7 @@ class RoomMeasurement(unittest.TestCase):
                 setup_fn(root)
             funcs = "".join(function_text(n) for n in (
                 "file_md5", "flash_bytes", "www_room_bytes", "install_room_kb", "room_need_kb",
-                "install_room_check", "drop_icons", "icons_dest", "pkg_dropbear", "link_kept"))
+                "install_room_check", "kernel6_later", "drop_icons", "icons_dest", "pkg_dropbear", "link_kept"))
             funcs = re.sub(r"(?<![\w/.-])/(cache|data|etc|proc)/", lambda m: tmp + m[0], funcs)
             script = funcs + """
 df() { echo header; echo 'flash 1000 935 65'; }

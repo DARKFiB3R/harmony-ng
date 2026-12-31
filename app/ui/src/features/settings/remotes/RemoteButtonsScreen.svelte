@@ -86,7 +86,7 @@
    * is the only source of truth: a save reads it again, Revert brings it back exactly.
    */
   interface Props extends ScreenProps {
-    http?: Pick<HubHttpClient, 'get' | 'post' | 'baseUrl'>;
+    http?: Pick<HubHttpClient, 'get' | 'getBlob' | 'post' | 'baseUrl'>;
     hub?: Pick<HubStore, 'rfStatus' | 'configChanged' | 'staleFiles' | 'markFresh'> &
       Partial<Pick<HubStore, 'lastButton' | 'btStatus' | 'snapshot'>>;
     inventory?: Pick<InventoryStore, 'devices' | 'error' | 'follow'>;

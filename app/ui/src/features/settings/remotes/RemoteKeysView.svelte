@@ -59,7 +59,7 @@
     onstartapp: (id: string) => void;
     /** The apps on the slot's remote, null while the Hub has not said. */
     apps: readonly RemoteApp[] | null;
-    http: Pick<HubHttpClient, 'get' | 'baseUrl'>;
+    http: Pick<HubHttpClient, 'get' | 'getBlob' | 'baseUrl'>;
     activities: readonly Activity[];
     devices: readonly Device[];
     remoteMap: RemoteSlotMap;

@@ -36,6 +36,7 @@ import tempfile
 import threading
 import time
 import urllib.parse
+import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness  # noqa: E402
@@ -264,6 +265,11 @@ def catalog_install(rf_port):
         st, r = hub.http_post("/api/remote-plugins/install", {"slot": 1, "catalog_id": "tide"})
         check(st == 409 and "official id" in str(r) and not Rf.installs,
               "8 an official id from an added repository is refused while the official catalog is unread", str(r))
+        with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/api/remote-plugins/package?id=foo", timeout=30) as res:
+            check(res.read() == tide, "8 the package route gives the checked package")
+        for pid, want in (("tide", 409), ("nothing", 404), ("../x", 400)):
+            st, r = hub.http_get(f"/api/remote-plugins/package?id={pid}")
+            check(st == want, f"8 the package route refuses {pid} with {want}", str(r))
     if os.path.exists("/tmp/remote_plugin_catalog.json"):
         os.unlink("/tmp/remote_plugin_catalog.json")
 
