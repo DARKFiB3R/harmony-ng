@@ -463,10 +463,97 @@ def _run_macos_format(stick: UsbStick, staging_dir: pathlib.Path, mke2fs: pathli
         raise RuntimeError(res.stderr.strip() or res.stdout.strip() or f"format failed (exit {res.returncode})")
 
 
+def _ps_quote(value: str) -> str:
+    """Single-quote a string for PowerShell, escaping embedded apostrophes."""
+    return "'" + value.replace("'", "''") + "'"
+
+
+def _windows_write_script() -> str:
+    """PowerShell script that safely writes an ext4 image to a raw USB disk via Win32 CreateFileW.
+
+    .NET Framework's FileStream refuses \\\\.\\PhysicalDriveN paths directly, so we open a
+    SafeFileHandle with CreateFileW BEFORE erasing anything, skip Clear-Disk when the stick is
+    already RAW (no partition table), and stream the image in 1 MiB aligned chunks.
+    """
+    return """param(
+    [Parameter(Mandatory=$true)][int]$DiskNumber,
+    [Parameter(Mandatory=$true)][string]$DevicePath,
+    [Parameter(Mandatory=$true)][string]$ImagePath,
+    [Parameter(Mandatory=$true)][long]$ExpectedSize,
+    [string]$ExpectedSerial = ''
+)
+$ErrorActionPreference = 'Stop'
+
+Add-Type -TypeDefinition @"
+using System;
+using System.IO;
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
+public static class RawDisk {
+    const uint GENERIC_WRITE = 0x40000000;
+    const uint FILE_SHARE_READ = 1;
+    const uint FILE_SHARE_WRITE = 2;
+    const uint OPEN_EXISTING = 3;
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern SafeFileHandle CreateFileW(
+        string lpFileName, uint dwDesiredAccess, uint dwShareMode,
+        IntPtr lpSecurityAttributes, uint dwCreationDisposition,
+        uint dwFlagsAndAttributes, IntPtr hTemplateFile);
+    public static FileStream OpenWrite(string path) {
+        SafeFileHandle h = CreateFileW(path, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, IntPtr.Zero, OPEN_EXISTING, 0, IntPtr.Zero);
+        if (h.IsInvalid) { throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "Cannot open raw device " + path); }
+        return new FileStream(h, FileAccess.Write, 1048576, false);
+    }
+}
+"@
+
+$d = Get-Disk -Number $DiskNumber
+if ($d.BusType -ne 'USB' -or $d.IsBoot -or $d.IsSystem -or $d.IsReadOnly) {
+    throw "Refusing non-USB, read-only, or system disk $DiskNumber"
+}
+if ([long]$d.Size -ne $ExpectedSize) {
+    throw "Disk $DiskNumber size changed ($($d.Size) != $ExpectedSize)"
+}
+if ($ExpectedSerial -and $d.SerialNumber -and ($d.SerialNumber.Trim() -ne $ExpectedSerial.Trim())) {
+    throw "Disk $DiskNumber serial changed"
+}
+
+# Verify raw device handle can be opened BEFORE erasing the disk.
+$probe = [RawDisk]::OpenWrite($DevicePath)
+$probe.Dispose()
+
+if ($d.PartitionStyle -ne 'RAW') {
+    Clear-Disk -Number $DiskNumber -RemoveData -RemoveOEM -Confirm:$false
+}
+
+$out = [RawDisk]::OpenWrite($DevicePath)
+$in = [System.IO.File]::OpenRead($ImagePath)
+try {
+    $buf = New-Object byte[] 1048576
+    while (($n = $in.Read($buf, 0, $buf.Length)) -gt 0) {
+        if ($n -lt $buf.Length) {
+            # Sector-aligned tail write for raw block devices
+            $pad = [int]([Math]::Ceiling($n / 512.0) * 512)
+            $tail = New-Object byte[] $pad
+            [Array]::Copy($buf, 0, $tail, 0, $n)
+            $out.Write($tail, 0, $pad)
+        } else {
+            $out.Write($buf, 0, $n)
+        }
+    }
+    $out.Flush()
+} finally {
+    $in.Dispose()
+    $out.Dispose()
+}
+"""
+
+
 def _run_windows_format(stick: UsbStick, staging_dir: pathlib.Path, mke2fs: pathlib.Path) -> None:
     """Create ext4 filesystem image via mke2fs.exe -d and write it to the verified PhysicalDrive."""
     disk_num = int(stick.id.rsplit("PhysicalDrive", 1)[1])
     img_path = staging_dir.parent / "harmony-usb.ext4"
+    ps_path = staging_dir.parent / "write-usb-stick.ps1"
     # Size image to staged payload + 256 MiB headroom (capped below stick capacity)
     used_bytes = sum(p.stat().st_size for p in staging_dir.rglob("*") if p.is_file())
     target_bytes = min(stick.size_bytes, max(512 * 1024 * 1024, used_bytes + 256 * 1024 * 1024))
@@ -477,26 +564,28 @@ def _run_windows_format(stick: UsbStick, staging_dir: pathlib.Path, mke2fs: path
     res = subprocess.run(cmd, capture_output=True, text=True, env=env)
     if res.returncode != 0:
         raise RuntimeError(res.stderr.strip() or res.stdout.strip() or f"mke2fs failed (exit {res.returncode})")
-    ps = (
-        "$ErrorActionPreference='Stop'; "
-        f"$d = Get-Disk -Number {disk_num}; "
-        "if ($d.BusType -ne 'USB' -or $d.IsBoot -or $d.IsSystem) { throw 'Refusing non-USB or system disk' }; "
-        f"Clear-Disk -Number {disk_num} -RemoveData -RemoveOEM -Confirm:$false; "
-        f"$out = [System.IO.File]::Open('{stick.id}', 'Open', 'Write', 'ReadWrite'); "
-        f"$in = [System.IO.File]::OpenRead('{img_path}'); "
-        "try { $in.CopyTo($out); $out.Flush() } finally { $in.Dispose(); $out.Dispose() }"
-    )
-    elev = (
-        "$ErrorActionPreference='Stop'; "
-        f"$p = Start-Process powershell.exe -Verb RunAs -Wait -PassThru "
-        f"-ArgumentList '-NoProfile -ExecutionPolicy Bypass -Command {ps.replace(chr(39), chr(39)*2)}'; "
-        "exit $p.ExitCode"
-    )
-    wres = subprocess.run(["powershell.exe", "-NoProfile", "-Command", elev], capture_output=True, text=True)
     try:
-        img_path.unlink(missing_ok=True)
-    except OSError:
-        pass
+        ps_path.write_text(_windows_write_script(), encoding="utf-8")
+        arg_list = (
+            f"-NoProfile -ExecutionPolicy Bypass -File {_ps_quote(str(ps_path))} "
+            f"-DiskNumber {disk_num} "
+            f"-DevicePath {_ps_quote(stick.id)} "
+            f"-ImagePath {_ps_quote(str(img_path))} "
+            f"-ExpectedSize {stick.size_bytes} "
+            f"-ExpectedSerial {_ps_quote(stick.serial)}"
+        )
+        elev = (
+            "$ErrorActionPreference='Stop'; "
+            f"$p = Start-Process powershell.exe -Verb RunAs -Wait -PassThru -ArgumentList {_ps_quote(arg_list)}; "
+            "exit $p.ExitCode"
+        )
+        wres = subprocess.run(["powershell.exe", "-NoProfile", "-Command", elev], capture_output=True, text=True)
+    finally:
+        for tmp in (img_path, ps_path):
+            try:
+                tmp.unlink(missing_ok=True)
+            except OSError:
+                pass
     if wres.returncode != 0:
         raise RuntimeError(wres.stderr.strip() or wres.stdout.strip() or f"write failed (exit {wres.returncode})")
 

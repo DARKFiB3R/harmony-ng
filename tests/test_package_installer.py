@@ -416,6 +416,27 @@ class Components(Case):
                     )
                     self.assertIn(component.probe[0], [kept for _, kept in component.files])
 
+    def test_unpack_component_marks_unix_probe_binary_executable(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            archive = root / "tool.zip"
+            with zipfile.ZipFile(archive, "w") as z:
+                info = zipfile.ZipInfo("platform-tools/mke2fs")
+                info.external_attr = 0o644 << 16  # no +x bit inside zip
+                z.writestr(info, b"#!/bin/sh\necho mke2fs\n")
+                z.writestr("platform-tools/mke2fs.conf", "[defaults]\n")
+                z.writestr("platform-tools/NOTICE.txt", "notice\n")
+            comp = pi.Component(
+                "e2fsprogs", "mke2fs test", "GPL", pi.Download("https://example.invalid/a.zip", "0" * 64),
+                (("platform-tools/mke2fs", "mke2fs"), ("platform-tools/mke2fs.conf", "mke2fs.conf"),
+                 ("platform-tools/NOTICE.txt", "NOTICE.txt")),
+                ("mke2fs", "-V"), "mke2fs", "test",
+            )
+            bundle = root / "bundle"
+            bundle.mkdir()
+            folder = pi.unpack_component(comp, archive, None, bundle)
+            self.assertTrue((folder / "mke2fs").stat().st_mode & 0o111)
+
     def test_the_bundled_7z_is_where_the_tools_look(self):
         """tools/harmony_firmware.py's BUNDLED_7Z, for each system."""
         for name, target in pi.TARGETS.items():

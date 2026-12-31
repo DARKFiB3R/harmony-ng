@@ -16,17 +16,37 @@ import network_conflict as nc  # noqa: E402
 
 
 class NetworkConflictTests(unittest.TestCase):
-    def test_find_conflicts_detects_exact_and_overlapping_subnets(self):
+    def test_find_conflicts_detects_exact_and_more_specific_subnets_only(self):
         ifaces = [
             nc.NetInterface("wlan0", "192.168.1.50", 24, False),
             nc.NetInterface("eth0", "192.168.7.42", 24, False),
-            nc.NetInterface("tun0", "192.168.2.10", 23, False),
+            nc.NetInterface("tun0", "192.168.2.10", 25, False),
+            nc.NetInterface("vpn0", "192.168.0.10", 16, False),  # wider: USB /24 wins
+            nc.NetInterface("vpn1", "192.168.2.10", 23, False),  # wider: USB /24 wins
             nc.NetInterface("usb0", "192.168.7.2", 24, True),
             nc.NetInterface("usb1", "192.168.2.2", 24, True),
             nc.NetInterface("eth1", "169.254.1.2", 16, False),
         ]
         self.assertEqual([i.name for i in nc.find_conflicts(nc.HUB_USB_SUBNET, ifaces)], ["eth0"])
         self.assertEqual([i.name for i in nc.find_conflicts(nc.REMOTE_USB_SUBNET, ifaces)], ["tun0"])
+
+    def test_imports_without_root_hub_usb_for_remote_bundle(self):
+        import builtins
+        import importlib
+        from unittest import mock
+
+        real_import = builtins.__import__
+
+        def block_root_hub_usb(name, *args, **kwargs):
+            if name == "root_hub_usb":
+                raise ImportError("not in remote bundle")
+            return real_import(name, *args, **kwargs)
+
+        with mock.patch.object(builtins, "__import__", side_effect=block_root_hub_usb):
+            reloaded = importlib.reload(nc)
+            with mock.patch.object(reloaded.subprocess, "run", side_effect=OSError("no tool")):
+                self.assertEqual(reloaded.list_interfaces(), [])
+        importlib.reload(nc)
 
     def test_parse_linux_ip_json_skips_down_and_marks_gadget(self):
         with tempfile.TemporaryDirectory() as td:

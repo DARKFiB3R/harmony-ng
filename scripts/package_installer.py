@@ -305,6 +305,10 @@ def unpack_component(component: Component, archive: pathlib.Path, via: pathlib.P
             dest = folder / name
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(work / member, dest)
+        # Zip archives (e.g. Android SDK Platform-Tools on macOS) can drop the executable bit.
+        probe_bin = folder / component.probe[0]
+        if probe_bin.is_file() and not component.probe[0].lower().endswith(".exe"):
+            probe_bin.chmod(probe_bin.stat().st_mode | 0o111)
     write_source(folder, component.title, component.download, component.licence)
     return folder
 

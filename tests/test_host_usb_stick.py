@@ -160,6 +160,15 @@ class HostUsbStickTests(unittest.TestCase):
             self.assertNotIn("^metadata_csum_seed", cmd_bundled)
             self.assertEqual(hus.mke2fs_config(mk), conf)
 
+    def test_windows_write_script_uses_createfile_and_raw_guard(self):
+        script = hus._windows_write_script()
+        self.assertIn("CreateFileW", script)
+        self.assertNotIn("[System.IO.File]::Open(", script)
+        self.assertIn("PartitionStyle -ne 'RAW'", script)
+        # Raw handle must be opened/probed before Clear-Disk runs
+        self.assertLess(script.index("[RawDisk]::OpenWrite"), script.index("Clear-Disk"))
+        self.assertEqual(hus._ps_quote(r"C:\Users\Jan O'Neil\img.ext4"), r"'C:\Users\Jan O''Neil\img.ext4'")
+
 
 if __name__ == "__main__":
     unittest.main()

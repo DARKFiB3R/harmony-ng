@@ -464,7 +464,28 @@ class Installer(ToolSteps):
             self.ip, self.method = hubs[self.method].address, ""
         return self.method
 
+    def _usb_stick_prereq_error(self) -> tuple[str, Text, Text | None] | None:
+        """Check local requirements for --usb-stick (system name, images, mke2fs)."""
+        system = self.args.usb_stick_system
+        if not host_usb_stick.valid_system_name(system):
+            return ("usb_stick_args",
+                    text("error.usb_stick_name", "Invalid USB stick system name: {name}.", name=system),
+                    None)
+        kernel, rootfs, _ = self.usb_stick_files()
+        if not kernel.is_file() or not rootfs.is_file():
+            return ("usb_stick_images",
+                    text("error.usb_stick_images", "harmony-hub-usb.uImage or harmony-hub-rootfs.sqfs is missing from this release."),
+                    text("hint.usb_stick_images", "Use a complete release bundle that includes kernel6/harmony-hub-usb.uImage."))
+        if self.find_mke2fs() is None:
+            return ("usb_stick_mke2fs",
+                    text("error.usb_stick_mke2fs", "mke2fs (e2fsprogs) was not found on this computer, so the USB stick cannot be formatted as ext4."),
+                    text("hint.usb_stick_mke2fs", "Install e2fsprogs (Linux/macOS) or use the complete installer bundle, then run again."))
+        return None
+
     def step_detect(self) -> None:
+        if self.args.usb_stick and (err := self._usb_stick_prereq_error()):
+            code, msg, hint = err
+            raise StepFailed(code, msg, hint)
         self.ui.step("detect", "start", text("detect.looking", "Looking for the Hub"))
         found: list[hub_discovery.FoundHub] = []
         if not self.ip and not self.args.method:
@@ -904,9 +925,10 @@ class Installer(ToolSteps):
                 self.ssh_command("tar -czf - --exclude=./kernel6 -C /cache ."),
                 stdin=subprocess.DEVNULL, capture_output=True, timeout=180,
             )
-            if res.returncode == 0 and res.stdout:
-                cache_path.write_bytes(res.stdout)
-                cache_tar = cache_path
+            if res.returncode != 0 or not res.stdout:
+                raise StepFailed("usb_stick_seed", text("error.usb_stick_seed", "Could not copy the Hub's data for the USB stick."))
+            cache_path.write_bytes(res.stdout)
+            cache_tar = cache_path
 
         ps_res = self.ssh("ls /lib/firmware/csr8811-*.psr 2>/dev/null; true")
         for line in (ps_res.stdout or "").splitlines():
@@ -927,22 +949,26 @@ class Installer(ToolSteps):
         if not self.args.usb_stick:
             self.ui.step("usb_stick", "skipped", text("usb_stick.skipped", "USB boot stick preparation was not selected"))
             return
+        try:
+            self._run_usb_stick_step()
+        except StepFailed as e:
+            # Harmony-NG is already installed and verified on the Hub: report the stick step
+            # as failed without turning the overall install result into "failed".
+            self.ui.log("warn", f"USB stick preparation failed: {e.message}")
+            if e.hint:
+                self.ui.log("warn", str(e.hint))
+            self.ui.step("usb_stick", "failed", e.message)
+
+    def _run_usb_stick_step(self) -> None:
         import tempfile
         import shutil as _shutil
 
+        if err := self._usb_stick_prereq_error():
+            code, msg, hint = err
+            raise StepFailed(code, msg, hint)
         system = self.args.usb_stick_system
-        if not host_usb_stick.valid_system_name(system):
-            raise StepFailed("usb_stick_args", text("error.usb_stick_name", "Invalid USB stick system name: {name}.", name=system))
         kernel, rootfs, kpkgs = self.usb_stick_files()
-        if not kernel.is_file() or not rootfs.is_file():
-            raise StepFailed("usb_stick_images",
-                             text("error.usb_stick_images", "harmony-hub-usb.uImage or harmony-hub-rootfs.sqfs is missing from this release."),
-                             text("hint.usb_stick_images", "Use a complete release bundle that includes kernel6/harmony-hub-usb.uImage."))
         mke2fs = self.find_mke2fs()
-        if mke2fs is None:
-            raise StepFailed("usb_stick_mke2fs",
-                             text("error.usb_stick_mke2fs", "mke2fs (e2fsprogs) was not found on this computer, so the USB stick cannot be formatted as ext4."),
-                             text("hint.usb_stick_mke2fs", "Install e2fsprogs (Linux/macOS) or use the complete installer bundle, then run again."))
         check = self.ssh("cat /proc/mtd /proc/cmdline 2>/dev/null; true")
         if '"u-boot-ng"' not in (check.stdout or "") and "harmony.usb=" not in (check.stdout or ""):
             raise StepFailed("no_uboot_ng",

@@ -25,7 +25,6 @@ from collections.abc import Callable
 HERE = pathlib.Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.append(str(HERE))
-import root_hub_usb  # noqa: E402
 import usb_state  # noqa: E402
 
 REMOTE_USB_SUBNET = "192.168.2.0/24"
@@ -241,6 +240,11 @@ def list_interfaces() -> list[NetInterface]:
         except (OSError, subprocess.TimeoutExpired):
             pass
 
+    # root_hub_usb is not shipped in the remote release bundle; only use it when present.
+    try:
+        import root_hub_usb
+    except ImportError:
+        return []
     return [
         NetInterface(name="network", ip=ip, prefix_len=24, is_usb_gadget=False)
         for ip in root_hub_usb.local_ipv4_addresses()
@@ -249,12 +253,19 @@ def list_interfaces() -> list[NetInterface]:
 
 
 def find_conflicts(target_cidr: str, ifaces: list[NetInterface] | None = None) -> list[NetInterface]:
-    """Return non-gadget interfaces whose subnet overlaps target_cidr."""
+    """Return non-gadget interfaces whose subnet conflicts with target_cidr.
+
+    Only networks at least as specific as target_cidr (prefix >= target.prefixlen, e.g. /24 or
+    longer) are reported: a wider route such as 192.168.0.0/16 loses to the USB gadget's /24 route.
+    """
     target = ipaddress.IPv4Network(target_cidr, strict=False)
     items = list_interfaces() if ifaces is None else ifaces
     return [
         iface for iface in items
-        if not iface.is_usb_gadget and _is_usable_ipv4(iface.ip) and iface.network.overlaps(target)
+        if not iface.is_usb_gadget
+        and _is_usable_ipv4(iface.ip)
+        and iface.prefix_len >= target.prefixlen
+        and iface.network.overlaps(target)
     ]
 
 

@@ -2245,12 +2245,14 @@ class NetworkConflictAndUsbStick(Case):
             rootfs = kdir / "harmony-hub-rootfs.sqfs"
             mke2fs = kdir / "mke2fs"
 
-            # Missing images
-            inst, _ = self._inst([], ["--usb-stick"])
+            # Missing images: fails early in detect AND fails step softly after install
+            inst, sink = self._inst([], ["--usb-stick"])
             inst.usb_stick_files = lambda: (kernel, rootfs, [])
             with self.assertRaises(ih.StepFailed) as ctx:
-                inst.step_usb_stick()
+                inst.step_detect()
             self.assertEqual(ctx.exception.code, "usb_stick_images")
+            inst.step_usb_stick()
+            self.assertTrue(any(e.get("id") == "usb_stick" and e.get("status") == "failed" for e in sink.events))
 
             kernel.write_bytes(b"k")
             rootfs.write_bytes(b"r")
@@ -2258,7 +2260,7 @@ class NetworkConflictAndUsbStick(Case):
             # Bad system name
             inst, _ = self._inst([], ["--usb-stick", "--usb-stick-system", "../bad"])
             with self.assertRaises(ih.StepFailed) as ctx:
-                inst.step_usb_stick()
+                inst._run_usb_stick_step()
             self.assertEqual(ctx.exception.code, "usb_stick_args")
 
             # Missing mke2fs
@@ -2266,7 +2268,7 @@ class NetworkConflictAndUsbStick(Case):
             inst.usb_stick_files = lambda: (kernel, rootfs, [])
             inst.find_mke2fs = lambda: None
             with self.assertRaises(ih.StepFailed) as ctx:
-                inst.step_usb_stick()
+                inst._run_usb_stick_step()
             self.assertEqual(ctx.exception.code, "usb_stick_mke2fs")
 
             mke2fs.write_bytes(b"m")
@@ -2277,7 +2279,7 @@ class NetworkConflictAndUsbStick(Case):
             inst.find_mke2fs = lambda: mke2fs
             inst.ssh = lambda cmd, **kw: mock.Mock(returncode=0, stdout="")
             with self.assertRaises(ih.StepFailed) as ctx:
-                inst.step_usb_stick()
+                inst._run_usb_stick_step()
             self.assertEqual(ctx.exception.code, "no_uboot_ng")
 
             # No sticks found, declined retry
@@ -2296,7 +2298,7 @@ class NetworkConflictAndUsbStick(Case):
             inst.usb_sticks = lambda: [stick]
             inst.ui.prompt = lambda *a, **kw: "/dev/ghost"
             with self.assertRaises(ih.StepFailed) as ctx:
-                inst.step_usb_stick()
+                inst._run_usb_stick_step()
             self.assertEqual(ctx.exception.code, "usb_stick_missing")
 
             # Skip explicitly
@@ -2319,7 +2321,7 @@ class NetworkConflictAndUsbStick(Case):
             inst.step_usb_stick()
 
             # Seed pull error
-            inst, _ = self._inst([
+            inst, sink = self._inst([
                 {"id": "usb_stick_device", "value": "/dev/sde"},
                 {"id": "usb_stick_format", "value": True},
             ], ["--usb-stick"])
@@ -2330,12 +2332,25 @@ class NetworkConflictAndUsbStick(Case):
             inst.pull_hub_seed = lambda dest, copy_data: (_ for _ in ()).throw(
                 ih.StepFailed("usb_stick_seed", ih.text("error.usb_stick_seed", "Could not copy the Hub's data for the USB stick."))
             )
-            with self.assertRaises(ih.StepFailed) as ctx:
-                inst.step_usb_stick()
+            inst.step_usb_stick()
+            self.assertFalse(inst.usb_stick_ready)
+            self.assertTrue(any(e.get("id") == "usb_stick" and e.get("status") == "failed" for e in sink.events))
+
+            # pull_hub_seed fails when /cache copy fails
+            inst, _ = self._inst([], ["--usb-stick"])
+            inst.ip = "192.0.2.10"
+            inst.ssh_command = lambda cmd: ["ssh", cmd]
+            calls = iter([
+                mock.Mock(returncode=0, stdout=b"upper"),
+                mock.Mock(returncode=1, stdout=b""),
+            ])
+            with mock.patch.object(ih.subprocess, "run", side_effect=lambda *a, **kw: next(calls)):
+                with self.assertRaises(ih.StepFailed) as ctx:
+                    inst.pull_hub_seed(kdir / "seed-cache-fail", copy_data=True)
             self.assertEqual(ctx.exception.code, "usb_stick_seed")
 
             # Format error
-            inst, _ = self._inst([
+            inst, sink = self._inst([
                 {"id": "usb_stick_device", "value": "/dev/sde"},
                 {"id": "usb_stick_format", "value": True},
             ], ["--usb-stick"])
@@ -2345,9 +2360,9 @@ class NetworkConflictAndUsbStick(Case):
             inst.usb_sticks = lambda: [stick]
             inst.pull_hub_seed = lambda dest, copy_data: (None, None, [])
             inst.format_usb_stick = lambda s, staging, tool: (_ for _ in ()).throw(RuntimeError("boom"))
-            with self.assertRaises(ih.StepFailed) as ctx:
-                inst.step_usb_stick()
-            self.assertEqual(ctx.exception.code, "usb_stick_format")
+            inst.step_usb_stick()
+            self.assertFalse(inst.usb_stick_ready)
+            self.assertTrue(any(e.get("id") == "usb_stick" and e.get("status") == "failed" for e in sink.events))
 
             # Happy path
             inst, sink = self._inst([
