@@ -1147,7 +1147,7 @@ const es: Catalog = {
     view_devices: 'Dispositivos',
     numpad: 'Teclado numérico',
     numpad_hint:
-      'Deslice hacia la izquierda o la derecha en el mando para acceder al teclado numérico.',
+      'Desliza hacia la izquierda o la derecha en el mando para acceder al teclado numérico.',
     numpad_on: 'Teclado numérico en esta actividad',
     numpad_off_remote: 'Desactivado en los ajustes del mando, para todas las actividades.',
     start_page: 'Se abre en',

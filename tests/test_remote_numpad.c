@@ -77,6 +77,13 @@ static bool swipe_page(ui_view_t page, int index, int count, bool forward) {
     return g_current_view == page && dots == count && dot == index;
 }
 
+static bool key_page(ui_view_t page, int index, int count, bool forward) {
+    handle_navigation_key(forward ? 203 : 149, 1); /* Next tab, Prev tab */
+    int dot;
+    int dots = activity_pages(&dot);
+    return g_current_view == page && dots == count && dot == index;
+}
+
 /* The centre of key n, found through the hit test the tap handler uses */
 static void key_centre(int n, int *x, int *y) {
     for (int yy = UI_CONTENT_Y; yy < FB_HEIGHT; yy += 2)
@@ -711,6 +718,18 @@ int main(void) {
     CHECK(swipe_page(VIEW_DEVICES, 2, 5, false), "Shield reverses from Devices to controls");
     CHECK(swipe_page(VIEW_NUMPAD, 1, 5, false), "Shield reverses from controls to the pad");
     CHECK(swipe_page(VIEW_ACTIVITIES, 0, 5, false), "Shield reverses from the pad to home");
+
+    /* Next tab and Prev tab follow the same order as the swipes */
+    g_physical_nav_enabled = true;
+    CHECK(key_page(VIEW_NUMPAD, 1, 5, true), "Next tab on home opens the first page of the order");
+    CHECK(key_page(VIEW_DEVICES, 2, 5, true), "Next tab moves from the pad to the controls");
+    CHECK(key_page(VIEW_DEVICE_BROWSER, 3, 5, true), "Next tab moves from the controls to Devices");
+    CHECK(key_page(VIEW_SETTINGS, 4, 5, true), "Next tab moves from Devices to Settings");
+    CHECK(key_page(VIEW_DEVICE_BROWSER, 3, 5, false), "Prev tab returns to Devices");
+    CHECK(key_page(VIEW_DEVICES, 2, 5, false), "Prev tab returns to the controls");
+    CHECK(key_page(VIEW_NUMPAD, 1, 5, false), "Prev tab returns to the pad");
+    CHECK(key_page(VIEW_ACTIVITIES, 0, 5, false), "Prev tab returns from the first page to home");
+    g_physical_nav_enabled = false;
 
     snprintf(g_active_activity_id, sizeof(g_active_activity_id), "%s", "40002");
     g_rf_activities[1].ui_flags = RF_ACT_START_NUMPAD | RF_ACT_FLAG_FAVORITES_ENABLED;

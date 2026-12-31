@@ -1153,7 +1153,8 @@ const nl: Catalog = {
     view_buttons: 'Knoppen',
     view_devices: 'Apparaten',
     numpad: 'Numeriek toetsenblok',
-    numpad_hint: 'Veeg op de afstandsbediening naar links of rechts om het cijferblok te bereiken.',
+    numpad_hint:
+      'Veeg op de afstandsbediening naar links of rechts om het numerieke toetsenblok te bereiken.',
     numpad_on: 'Numeriek toetsenblok in deze activiteit',
     numpad_off_remote: 'Uit in de instellingen van de afstandsbediening, voor elke activiteit.',
     start_page: 'Opent op',

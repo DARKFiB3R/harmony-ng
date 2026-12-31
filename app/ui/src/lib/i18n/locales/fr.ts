@@ -1168,7 +1168,7 @@ const fr: Catalog = {
     swipe_order: 'Ordre de défilement',
     swipe_order_hint: 'Les pages indisponibles sont ignorées.',
     start_page_hint:
-      "La page sur laquelle l'activité commence. Une page désactivée ou vide ouvre les commandes.",
+      'La page sur laquelle l’activité commence. Une page désactivée ou vide ouvre les commandes.',
     start_page_commands: 'Commandes',
     start_page_numpad: 'Pavé numérique',
     start_page_favorites: 'Favoris',
