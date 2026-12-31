@@ -711,7 +711,7 @@ typedef struct {
     char request_id[65]; /* its request's "id" (14.2) */
 } mqtt_cmd_seq_t;
 
-static mqtt_cmd_seq_t g_mqtt_queue[MQTT_SEQ_QUEUE_MAX];
+static mqtt_cmd_seq_t *g_mqtt_queue[MQTT_SEQ_QUEUE_MAX];
 /* The queue. The thread that ticks (g_seq_ticking) has the first job to itself while it sends,
  * without the lock; the others only add jobs behind it, or ask for the end of it. */
 static pthread_mutex_t g_seq_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -756,9 +756,9 @@ static int seq_tick_job(mqtt_cmd_seq_t *q, uint64_t now);
 
 void hub_mqtt_queue_tick(void) {
     pthread_mutex_lock(&g_seq_lock);
-    mqtt_cmd_seq_t *q = &g_mqtt_queue[g_mqtt_q_head];
+    mqtt_cmd_seq_t *q = g_mqtt_queue[g_mqtt_q_head];
     uint64_t now = mono_ms();
-    if (g_mqtt_q_count <= 0 || g_seq_ticking || (!g_seq_cancel && now < q->next_exec_ms)) {
+    if (g_mqtt_q_count <= 0 || !q || g_seq_ticking || (!g_seq_cancel && now < q->next_exec_ms)) {
         pthread_mutex_unlock(&g_seq_lock);
         return;
     }
@@ -779,10 +779,12 @@ void hub_mqtt_queue_tick(void) {
         done = 1;
     }
     if (done) {
+        free(g_mqtt_queue[g_mqtt_q_head]);
+        g_mqtt_queue[g_mqtt_q_head] = NULL;
         g_mqtt_q_head = (g_mqtt_q_head + 1) % MQTT_SEQ_QUEUE_MAX;
         g_mqtt_q_count--;
-        if (g_mqtt_q_count > 0) {
-            g_mqtt_queue[g_mqtt_q_head].next_exec_ms = mono_ms() + 100;
+        if (g_mqtt_q_count > 0 && g_mqtt_queue[g_mqtt_q_head]) {
+            g_mqtt_queue[g_mqtt_q_head]->next_exec_ms = mono_ms() + 100;
         }
     }
     g_seq_ticking = 0;
@@ -797,8 +799,8 @@ int hub_mqtt_queue_next_ms(void) {
         ms = 20; /* another thread sends the first step of the job it queued */
     } else if (g_seq_cancel) {
         ms = 0;
-    } else if (g_mqtt_q_count > 0) {
-        uint64_t now = mono_ms(), at = g_mqtt_queue[g_mqtt_q_head].next_exec_ms;
+    } else if (g_mqtt_q_count > 0 && g_mqtt_queue[g_mqtt_q_head]) {
+        uint64_t now = mono_ms(), at = g_mqtt_queue[g_mqtt_q_head]->next_exec_ms;
         ms = at > now ? (int)(at - now) : 0;
     }
     pthread_mutex_unlock(&g_seq_lock);
@@ -866,7 +868,14 @@ int hub_mqtt_queue_clear(void) {
     int dropped = g_mqtt_q_count - g_seq_cancel;
     /* the first job goes at its next tick: a send of it can be going on, and a held command has to
      * be released, in turn with the other sends */
-    if (dropped > 0) g_seq_cancel = 1;
+    if (dropped > 0) {
+        for (int i = 1; i < g_mqtt_q_count; i++) {
+            int idx = (g_mqtt_q_head + i) % MQTT_SEQ_QUEUE_MAX;
+            free(g_mqtt_queue[idx]);
+            g_mqtt_queue[idx] = NULL;
+        }
+        g_seq_cancel = 1;
+    }
     g_mqtt_q_count = g_seq_cancel;
     pthread_mutex_unlock(&g_seq_lock);
     if (dropped > 0) {
@@ -964,8 +973,17 @@ int hub_mqtt_queue_commands_ref(const char *dev, int is_id, const char cmd_list[
         return -2;
     }
     int slot = (g_mqtt_q_head + g_mqtt_q_count) % MQTT_SEQ_QUEUE_MAX;
-    mqtt_cmd_seq_t *q = &g_mqtt_queue[slot];
-    memset(q, 0, sizeof(*q));
+    mqtt_cmd_seq_t *q = g_mqtt_queue[slot];
+    if (!q) {
+        q = calloc(1, sizeof(*q));
+        if (!q) {
+            pthread_mutex_unlock(&g_seq_lock);
+            return -2;
+        }
+        g_mqtt_queue[slot] = q;
+    } else {
+        memset(q, 0, sizeof(*q));
+    }
     snprintf(q->dev, sizeof(q->dev), "%s", dev);
     q->dev_is_id = is_id;
     q->cmd_count = cmd_count;

@@ -1367,6 +1367,7 @@ class HubDeployer:
         for b in ("hub_util", "hub_daemon", "hub_fetch", "hub_rf", "hub_btstack", "hub_cover"):
             src = self.dev_btstack_bin if b == "hub_btstack" and self.dev_btstack else self.bin_dir / b
             files.append(ProgramFile(src, f"/data/harmony/bin/{b}"))
+        files.append(ProgramFile(self.bin_dir / "ir_protocols.bin", "/data/harmony/ir_protocols.bin", "644"))
         if self.scripts_dir.is_dir():
             # scripts/platform of a release is for older updaters (update.sh's install_bundle)
             files += [ProgramFile(f, f"/data/harmony/{f.name}") for f in sorted(self.scripts_dir.iterdir())

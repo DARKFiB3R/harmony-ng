@@ -51,7 +51,7 @@ typedef struct {
 } macro_slot_t;
 
 static pthread_mutex_t s_macro_lock = PTHREAD_MUTEX_INITIALIZER;
-static macro_slot_t s_slots[HW_MACRO_MAX_ACTIVE];
+static macro_slot_t *s_slots[HW_MACRO_MAX_ACTIVE];
 static uint32_t s_next_gen = 1;
 static int (*s_mqtt_login)(void);
 
@@ -160,31 +160,33 @@ static int hw_macro_enqueue(macro_slot_t *next) {
     int idx = -1;
     /* Replace an active instance of the same macro/global sequence, else pick a free slot */
     for (int i = 0; i < HW_MACRO_MAX_ACTIVE; i++) {
-        if (s_slots[i].active &&
-            s_slots[i].is_global == next->is_global &&
-            strcmp(s_slots[i].device_id, next->device_id) == 0 &&
-            next->macro_id[0] && strcmp(s_slots[i].macro_id, next->macro_id) == 0) {
+        if (s_slots[i] && s_slots[i]->active &&
+            s_slots[i]->is_global == next->is_global &&
+            strcmp(s_slots[i]->device_id, next->device_id) == 0 &&
+            next->macro_id[0] && strcmp(s_slots[i]->macro_id, next->macro_id) == 0) {
             idx = i;
             break;
         }
     }
     if (idx < 0) {
         for (int i = 0; i < HW_MACRO_MAX_ACTIVE; i++) {
-            if (!s_slots[i].active) { idx = i; break; }
+            if (!s_slots[i] || !s_slots[i]->active) { idx = i; break; }
         }
     }
     if (idx < 0) {
         pthread_mutex_unlock(&s_macro_lock);
+        free(next);
         return -1;
     }
-    if (s_slots[idx].active && s_slots[idx].hold.active) {
-        old_hold = s_slots[idx].hold;
-        old_caller = s_slots[idx].caller;
+    if (s_slots[idx] && s_slots[idx]->active && s_slots[idx]->hold.active) {
+        old_hold = s_slots[idx]->hold;
+        old_caller = s_slots[idx]->caller;
     }
-    if (s_slots[idx].active) plugin_ipc_forget(s_slots[idx].reply_req_id);
+    if (s_slots[idx] && s_slots[idx]->active) plugin_ipc_forget(s_slots[idx]->reply_req_id);
+    free(s_slots[idx]);
     next->active = 1;
     next->gen = s_next_gen++;
-    s_slots[idx] = *next;
+    s_slots[idx] = next;
     pthread_mutex_unlock(&s_macro_lock);
 
     if (old_hold.active) hold_release_as(&old_hold, &old_caller);
@@ -196,32 +198,32 @@ static int hw_macro_start_steps_ex(const char *macro_id, const char *fallback_de
     if (!steps || step_count <= 0 || step_count > HW_MACRO_MAX_STEPS) return -1;
     if (is_global && (!macro_id || !macro_id[0])) return -1;
 
-    macro_slot_t next;
-    memset(&next, 0, sizeof(next));
-    next.is_global = is_global ? 1 : 0;
+    macro_slot_t *next = (macro_slot_t *)calloc(1, sizeof(*next));
+    if (!next) return -1;
+    next->is_global = is_global ? 1 : 0;
     if (fallback_device_id && fallback_device_id[0]) {
-        snprintf(next.device_id, sizeof(next.device_id), "%s", fallback_device_id);
+        snprintf(next->device_id, sizeof(next->device_id), "%s", fallback_device_id);
     }
     if (macro_id && macro_id[0]) {
-        snprintf(next.macro_id, sizeof(next.macro_id), "%s", macro_id);
+        snprintf(next->macro_id, sizeof(next->macro_id), "%s", macro_id);
     }
-    caller_take(&next.caller);
+    caller_take(&next->caller);
 
     for (int i = 0; i < step_count; i++) {
         hw_macro_step_t st = steps[i];
         if (st.is_delay) {
             if (st.delay_ms > (uint32_t)STEP_DELAY_MAX_MS) st.delay_ms = (uint32_t)STEP_DELAY_MAX_MS;
         } else {
-            if (!st.device_id[0] && !next.device_id[0]) return -1;
-            if (!st.command_id[0] && !st.command[0]) return -1;
-            if (strcasecmp(st.transport, "macro") == 0) return -1; /* never recurse */
+            if (!st.device_id[0] && !next->device_id[0]) { free(next); return -1; }
+            if (!st.command_id[0] && !st.command[0]) { free(next); return -1; }
+            if (strcasecmp(st.transport, "macro") == 0) { free(next); return -1; } /* never recurse */
             st.hold_ms = hw_hold_clamp_ms((int)(st.hold_ms > (uint32_t)HW_HOLD_MAX_MS ? (uint32_t)HW_HOLD_MAX_MS : st.hold_ms));
             st.stop_on_error = st.stop_on_error ? 1 : 0;
         }
-        next.steps[i] = st;
+        next->steps[i] = st;
     }
-    next.step_count = step_count;
-    return hw_macro_enqueue(&next);
+    next->step_count = step_count;
+    return hw_macro_enqueue(next);
 }
 
 int hw_macro_start_steps(const char *macro_id, const char *fallback_device_id,
@@ -236,15 +238,15 @@ int hw_macro_start_global(const char *seq_id, const hw_macro_step_t *steps, int 
 int hw_macro_start(const char *device_id, const cJSON *macro_cmd) {
     if (!device_id || !device_id[0] || !macro_cmd || !device_command_is_macro(macro_cmd)) return -1;
 
-    macro_slot_t next;
-    memset(&next, 0, sizeof(next));
-    snprintf(next.device_id, sizeof(next.device_id), "%s", device_id);
-    copy_str_field(macro_cmd, "id", next.macro_id, sizeof(next.macro_id));
-    caller_take(&next.caller);
-    next.step_count = hw_macro_parse_steps(macro_cmd, next.steps, HW_MACRO_MAX_STEPS);
-    if (next.step_count == 0) return -1;
+    macro_slot_t *next = (macro_slot_t *)calloc(1, sizeof(*next));
+    if (!next) return -1;
+    snprintf(next->device_id, sizeof(next->device_id), "%s", device_id);
+    copy_str_field(macro_cmd, "id", next->macro_id, sizeof(next->macro_id));
+    caller_take(&next->caller);
+    next->step_count = hw_macro_parse_steps(macro_cmd, next->steps, HW_MACRO_MAX_STEPS);
+    if (next->step_count == 0) { free(next); return -1; }
 
-    return hw_macro_enqueue(&next);
+    return hw_macro_enqueue(next);
 }
 
 /* A command step is out (a held one: released). Under s_macro_lock: the next step, or first the
@@ -276,8 +278,8 @@ void hw_macro_tick(void) {
     for (int i = 0; i < HW_MACRO_MAX_ACTIVE; i++) {
         for (;;) {
             pthread_mutex_lock(&s_macro_lock);
-            macro_slot_t *sl = &s_slots[i];
-            if (!sl->active) {
+            macro_slot_t *sl = s_slots[i];
+            if (!sl || !sl->active) {
                 pthread_mutex_unlock(&s_macro_lock);
                 break;
             }
@@ -297,6 +299,8 @@ void hw_macro_tick(void) {
                     if (!ok) {
                         sl->hold.active = 0;
                         stop_refused(sl, reason);
+                        free(s_slots[i]);
+                        s_slots[i] = NULL;
                         pthread_mutex_unlock(&s_macro_lock);
                         hold_release_as(&h, &caller);
                         break;
@@ -308,7 +312,8 @@ void hw_macro_tick(void) {
                 int still = hw_hold_tick(&h, now);
                 ha_ctx_pop(hprev);
                 pthread_mutex_lock(&s_macro_lock);
-                if (sl->active && sl->gen == gen) {
+                sl = s_slots[i];
+                if (sl && sl->active && sl->gen == gen) {
                     sl->hold = h;
                     if (!still) step_sent(sl, hw_hold_now_ms());
                 }
@@ -334,6 +339,10 @@ void hw_macro_tick(void) {
                 sl->reply_req_id[0] = '\0';
                 if (rc == 0 && !ok) {
                     stop_refused(sl, reason);
+                    free(s_slots[i]);
+                    s_slots[i] = NULL;
+                    pthread_mutex_unlock(&s_macro_lock);
+                    break;
                 } else {
                     sl->step_idx++;
                 }
@@ -355,7 +364,8 @@ void hw_macro_tick(void) {
 
             /* 4. Finished */
             if (sl->step_idx >= sl->step_count) {
-                sl->active = 0;
+                free(s_slots[i]);
+                s_slots[i] = NULL;
                 pthread_mutex_unlock(&s_macro_lock);
                 break;
             }
@@ -405,14 +415,14 @@ void hw_macro_tick(void) {
             now = hw_hold_now_ms();
 
             pthread_mutex_lock(&s_macro_lock);
-            if (!sl->active || sl->gen != gen) { /* cancelled or replaced meanwhile */
+            sl = s_slots[i];
+            if (!sl || !sl->active || sl->gen != gen) { /* cancelled or replaced meanwhile */
                 pthread_mutex_unlock(&s_macro_lock);
                 plugin_ipc_forget(req_id);
                 if (h.active) hold_release_as(&h, &caller);
                 break;
             }
             if (rc != 0 && st.stop_on_error) {
-                sl->active = 0;
                 if (sl->is_global) {
                     printf("[!] Sequence '%s' stopped at step %d: '%s' on '%s' not sent (%d)\n",
                            sl->macro_id, sl->step_idx + 1, cmd ? cmd : st.command_id, dev_id, rc);
@@ -420,6 +430,8 @@ void hw_macro_tick(void) {
                     printf("[!] Macro '%s' of device '%s' stopped at step %d: '%s' not sent (%d)\n",
                            sl->macro_id, sl->device_id, sl->step_idx + 1, cmd ? cmd : st.command_id, rc);
                 }
+                free(s_slots[i]);
+                s_slots[i] = NULL;
                 pthread_mutex_unlock(&s_macro_lock);
                 break;
             }
@@ -451,15 +463,14 @@ static void hw_macro_cancel_matching(const char *device_id) {
 
     pthread_mutex_lock(&s_macro_lock);
     for (int i = 0; i < HW_MACRO_MAX_ACTIVE; i++) {
-        if (s_slots[i].active && slot_uses_device(&s_slots[i], device_id)) {
-            if (s_slots[i].hold.active) {
-                callers[nh] = s_slots[i].caller;
-                holds[nh++] = s_slots[i].hold;
+        if (s_slots[i] && s_slots[i]->active && slot_uses_device(s_slots[i], device_id)) {
+            if (s_slots[i]->hold.active) {
+                callers[nh] = s_slots[i]->caller;
+                holds[nh++] = s_slots[i]->hold;
             }
-            plugin_ipc_forget(s_slots[i].reply_req_id);
-            s_slots[i].reply_req_id[0] = '\0';
-            s_slots[i].active = 0;
-            s_slots[i].hold.active = 0;
+            plugin_ipc_forget(s_slots[i]->reply_req_id);
+            free(s_slots[i]);
+            s_slots[i] = NULL;
         }
     }
     pthread_mutex_unlock(&s_macro_lock);
@@ -482,7 +493,7 @@ int hw_macro_active_count(void) {
     int n = 0;
     pthread_mutex_lock(&s_macro_lock);
     for (int i = 0; i < HW_MACRO_MAX_ACTIVE; i++) {
-        if (s_slots[i].active) n++;
+        if (s_slots[i] && s_slots[i]->active) n++;
     }
     pthread_mutex_unlock(&s_macro_lock);
     return n;

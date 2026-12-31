@@ -549,6 +549,12 @@ install_bundle() {
   elif [ -f "$_pkg/cacert.pem" ]; then
     pend_file "$_pkg/cacert.pem" /data/harmony/cacert.pem 644 || return 1
   fi
+  # Shared MAP_SHARED IR protocol table -> /data/harmony/ir_protocols.bin (installed before daemons restart)
+  if [ -f "$_pkg/bin/ir_protocols.bin" ]; then
+    pend_file "$_pkg/bin/ir_protocols.bin" /data/harmony/ir_protocols.bin 644 || return 1
+  elif [ -f "$_pkg/ir_protocols.bin" ]; then
+    pend_file "$_pkg/ir_protocols.bin" /data/harmony/ir_protocols.bin 644 || return 1
+  fi
   # B. Application binaries -> /data/harmony/bin/
   for _b in hub_util $BUNDLE_BINS; do
     _src="$_pkg/bin/$_b"
