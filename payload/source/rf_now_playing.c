@@ -487,9 +487,13 @@ void rf_now_playing_abort_cover_wait(int timeout_ms) {
     pthread_mutex_unlock(&s_np_lock);
 }
 
-static bool radio_taken(void) {
+static bool radio_taken_non_icon(void) {
     return is_ota_busy() || g_rf_ota.status_code == 3 || rf_plugin_busy() || rf_blob_busy() ||
-           rf_config_push_active() || rf_icon_push_active();
+           rf_config_push_active();
+}
+
+static bool radio_taken(void) {
+    return radio_taken_non_icon() || rf_icon_push_active();
 }
 
 static bool slot_has_np(int slot) {
@@ -1030,8 +1034,10 @@ static void *cover_stream_worker(void *arg) {
     }
     cover_note_slot_result(job.slot, job.hash, stored, !stored && !s_cover_abort && !radio_taken());
 
-    /* Do not drop RF_PM_TRANSFER out from under an OTA, config push, or icon push. */
-    if (!radio_taken()) rf_set_power_mode(RF_PM_ACTIVE);
+    /* Do not drop RF_PM_TRANSFER out from under an OTA, plugin, blob, or config push.
+     * When only a custom icon push is waiting, restore RF_PM_ACTIVE: it has not sent
+     * ICON_START yet and enters RF_PM_TRANSFER itself if it sends a blob. */
+    if (!radio_taken_non_icon()) rf_set_power_mode(RF_PM_ACTIVE);
     free(buf);
     cover_worker_finish();
     return NULL;

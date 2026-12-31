@@ -30,7 +30,8 @@ paired_remote_t g_paired_remotes[MAX_PAIRED_REMOTES];
 remote_version_t g_remote_versions[MAX_PAIRED_REMOTES];
 rf_ota_state_t g_rf_ota;
 
-bool is_ota_busy(void) { return false; }
+static int g_ota_busy = 0;
+bool is_ota_busy(void) { return __atomic_load_n(&g_ota_busy, __ATOMIC_ACQUIRE) != 0; }
 bool rf_plugin_busy(void) { return false; }
 bool rf_blob_busy(void) { return false; }
 bool rf_config_push_active(void) { return false; }
@@ -504,7 +505,8 @@ int main(void) {
         CHECK(cs1 == 1 && ce1 == 1, "same-cover state update does not abort/restart cover stream");
 
         /* Now start a second cover and preempt it with rf_icon_push_active() + abort_cover_wait():
-         * rf_set_power_mode(RF_PM_ACTIVE) MUST NOT be called. */
+         * ICON_END must not be sent, and RF_PM_ACTIVE MUST be restored because the custom icon
+         * push has not started yet and enters RF_PM_TRANSFER itself if it needs it. */
         const char *ch2 = "2233445566778899";
         char cpath2[128];
         snprintf(cpath2, sizeof(cpath2), "%s/%s.png", RF_MEDIA_COVER_CACHE_DIR, ch2);
@@ -540,11 +542,51 @@ int main(void) {
         pthread_mutex_lock(&g_tx_mu);
         int pm_act = g_pm_active_calls, ce2 = g_cover_end_seen;
         pthread_mutex_unlock(&g_tx_mu);
-        CHECK(pm_act == 0 && ce2 == 0, "preempted cover does not send ICON_END or drop RF_PM_ACTIVE");
+        CHECK(pm_act == 1 && ce2 == 0, "icon-push-only preemption skips ICON_END and restores RF_PM_ACTIVE");
         __atomic_store_n(&g_icon_push_active, 0, __ATOMIC_RELEASE);
+
+        /* Start a third cover and preempt it with is_ota_busy(): RF_PM_ACTIVE MUST NOT be called. */
+        const char *ch3 = "33445566778899aa";
+        char cpath3[128];
+        snprintf(cpath3, sizeof(cpath3), "%s/%s.png", RF_MEDIA_COVER_CACHE_DIR, ch3);
+        cf = fopen(cpath3, "wb");
+        if (cf) {
+            uint8_t dummy[66];
+            memset(dummy, 0x66, sizeof(dummy));
+            fwrite(dummy, 1, sizeof(dummy), cf);
+            fclose(cf);
+        }
+        test_tx_reset();
+        cJSON *cv3 = cJSON_Parse("{\"ok\":true,\"activity\":\"10\",\"device\":\"dev1\",\"position\":13,"
+                                 "\"state\":{\"playing\":\"playing\",\"title\":\"CoverSong3\","
+                                 "\"coverHash\":\"33445566778899aa\"}}");
+        CHECK(rf_now_playing_set_json(cv3) == 0, "set third cover snapshot");
+        cJSON_Delete(cv3);
+        rf_now_playing_on_sync_request(1);
+        __atomic_store_n(&g_test_now_ms, 29000ULL, __ATOMIC_RELEASE);
+        rf_now_playing_poll(); /* META for CoverSong3 */
+        usleep(40000);
+        rf_now_playing_on_sync_request(1);
+        __atomic_store_n(&g_test_now_ms, 30500ULL, __ATOMIC_RELEASE);
+        rf_now_playing_poll(); /* starts cover 3 */
+        for (int w = 0; w < 50; w++) {
+            pthread_mutex_lock(&g_tx_mu);
+            int ch = g_cover_chunk_seen;
+            pthread_mutex_unlock(&g_tx_mu);
+            if (ch >= 1) break;
+            usleep(5000);
+        }
+        __atomic_store_n(&g_ota_busy, 1, __ATOMIC_RELEASE);
+        rf_now_playing_abort_cover_wait(1000);
+        pthread_mutex_lock(&g_tx_mu);
+        int pm_act3 = g_pm_active_calls, ce3 = g_cover_end_seen;
+        pthread_mutex_unlock(&g_tx_mu);
+        CHECK(pm_act3 == 0 && ce3 == 0, "OTA preemption skips ICON_END and does not drop RF_PM_ACTIVE");
+        __atomic_store_n(&g_ota_busy, 0, __ATOMIC_RELEASE);
 
         unlink(cpath);
         unlink(cpath2);
+        unlink(cpath3);
     }
 
     printf("[+] test_rf_now_playing: %d passed, %d failed\n", g_pass, g_fail);
