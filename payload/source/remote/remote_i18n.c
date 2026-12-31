@@ -717,6 +717,22 @@ static const char * const g_remote_strings[STR_COUNT][REMOTE_LANG_COUNT] = {
     { "Unpair anyway", "Trotzdem trennen", "Dissocier quand meme", "Toch ontkoppelen", "Desvincular igual", "Dissocia comunque", "בטל צימוד בכל זאת" },
     /* STR_TRY_AGAIN */
     { "Try again", "Erneut versuchen", "Reessayer", "Opnieuw proberen", "Reintentar", "Riprova", "נסה שוב" },
+    /* STR_NOW_PLAYING */
+    { "Now Playing", "Wiedergabe", "Lecture en cours", "Nu aan het spelen", "Reproduciendo", "In riproduzione", "מתנגן כעת" },
+    /* STR_NOTHING_PLAYING */
+    { "Nothing Playing", "Nichts aktiv", "Rien en lecture", "Niets aan het spelen", "Nada reproduciendo", "Nessuna riproduzione", "אין ניגון" },
+    /* STR_NP_START_HINT */
+    { "Start playback to control it here", "Wiedergabe starten zur Steuerung", "Lancez la lecture pour controler", "Start afspelen om te bedienen", "Inicia la reproduccion aqui", "Avvia per controllare qui", "הפעל מדיה לשליטה מכאן" },
+    /* STR_PAUSED */
+    { "Paused", "Pausiert", "En pause", "Gepauzeerd", "En pausa", "In pausa", "מושהה" },
+    /* STR_FAILED */
+    { "Failed", "Fehlgeschlagen", "Echec", "Mislukt", "Error", "Non riuscito", "נכשל" },
+    /* STR_MUTE */
+    { "Mute", "Stumm", "Muet", "Dempen", "Silencio", "Muto", "השתק" },
+    /* STR_VOL_DOWN */
+    { "Vol -", "Laut -", "Vol -", "Vol -", "Vol -", "Vol -", "עוצמה -" },
+    /* STR_VOL_UP */
+    { "Vol +", "Laut +", "Vol +", "Vol +", "Vol +", "Vol +", "עוצמה +" },
 };
 
 /* Match the effective language: an English fallback must use English geometry too. */

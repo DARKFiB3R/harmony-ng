@@ -100,7 +100,7 @@ bool ui_panel_pressed(int x, int y, int w, int h) {
 bool ui_pressed(int x, int y, int w, int h) {
     return (s_press || s_tap_now) && !ui_scroll_active() &&
            !g_menu_open && !g_link_panel_open && !g_key_hint_pending &&
-           !ui_help_active() && !ui_sleep_active() &&
+           !ui_help_active() && !ui_sleep_active() && !ui_now_playing_active() &&
            ui_panel_pressed(x, y, w, h);
 }
 
@@ -844,7 +844,7 @@ int ui_top_nav_pages(ui_view_t *out, int max, int *cur_idx) {
 
 int activity_pages(int *current) {
     /* Help and the Sleep Timer cover the page under them, where top-bar switching does not run */
-    if (ui_help_active() || ui_sleep_active()) return 0;
+    if (ui_help_active() || ui_sleep_active() || ui_now_playing_active()) return 0;
     return ui_top_nav_pages(NULL, 0, current);
 }
 
@@ -886,7 +886,7 @@ int page_dots_y(bool titled) {
 
 static const char *page_title(ui_view_t page) {
     if (page == VIEW_PAIRING || page == VIEW_NOT_PAIRED) return tr(STR_RF_PAIRING_LINK);
-    if (ui_help_active() || ui_sleep_active()) return NULL;
+    if (ui_help_active() || ui_sleep_active() || ui_now_playing_active()) return NULL;
     switch (page) {
         case VIEW_ACTIVITIES:
         case VIEW_PAGE_2: case VIEW_PAGE_3: case VIEW_PAGE_4: return home_title(page);
@@ -1407,11 +1407,12 @@ void render_frame(void) {
 
         render_stock_footer();
         /* Overlays may cover the status bar: the send light then waits for whole frames */
-        if (ui_help_active() || ui_sleep_active() || ui_apps_active() || g_menu_open || g_link_panel_open ||
+        if (ui_help_active() || ui_sleep_active() || ui_now_playing_active() || ui_apps_active() || g_menu_open || g_link_panel_open ||
             (g_key_hint_pending && is_remote_paired()))
             s_dot.valid = false;
         if (ui_help_active()) render_help();
         if (ui_sleep_active()) render_sleep();
+        if (ui_now_playing_active()) ui_now_playing_render();
         if (ui_apps_active()) render_apps();
         if (g_menu_open) render_menu();
         else if (g_key_hint_pending && is_remote_paired()) render_key_hint();
@@ -1485,6 +1486,7 @@ static const char *screen_name(void) {
     if (g_menu_open) return "menu";
     if (ui_help_active()) return "help";
     if (ui_sleep_active()) return "sleep";
+    if (ui_now_playing_active()) return "now_playing";
     if (remote_plugin_app_foreground()) return "app";
     if (ui_apps_active()) return "apps";
     if (g_current_view == VIEW_SETTINGS) {

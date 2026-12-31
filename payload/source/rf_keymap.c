@@ -1420,9 +1420,11 @@ static void run_remote_button_stage_at(uint8_t slot, const char *button_name, co
                                        char *out_cmd_id, size_t out_cmd_id_len,
                                        char *out_tr, size_t out_tr_len, char *out_plug, size_t out_plug_len,
                                        char *out_value, size_t out_value_len,
-                                       char *out_seq_id, size_t out_seq_len, rf_key_result_t *res) {
+                                       char *out_seq_id, size_t out_seq_len, int *out_unbound,
+                                       rf_key_result_t *res) {
     if (out_value && out_value_len) out_value[0] = '\0';
     if (out_seq_id && out_seq_len) out_seq_id[0] = '\0';
+    if (out_unbound) *out_unbound = 0;
     int is_press = (strcmp(action_state, "release") != 0);
     int is_tap = (strcmp(action_state, "tap") == 0);
     int first_press = (strcmp(action_state, "press") == 0 || is_tap);
@@ -1676,6 +1678,10 @@ static void run_remote_button_stage_at(uint8_t slot, const char *button_name, co
         } else {
             printf("[*] RF Dispatch: %s opens the Sleep Timer screen on remotes that have it\n", button_name);
         }
+    } else if (is_press && strcmp(act_type_buf, "now_playing") == 0) {
+        if (!res) {
+            printf("[*] RF Dispatch: %s opens the Now Playing screen on remotes that have it\n", button_name);
+        }
     } else if (is_press && strcmp(act_type_buf, "open_app") == 0) {
         /* on the remote whose key it is: a client's press (res) has no screen to show it on */
         if (!res && app_buf[0] && s_open_app_cb) s_open_app_cb(slot, app_buf);
@@ -1686,6 +1692,9 @@ static void run_remote_button_stage_at(uint8_t slot, const char *button_name, co
         res->kind = RF_KEY_LAYER;
     } else if (layer_turned < 0 && res) {
         res->switching = 1;
+    } else if (out_unbound && first_press && !btn_root && !(dev_id && dev_id[0]) && !numpad_dev[0] &&
+               !layer_turned && !act_type_buf[0]) {
+        *out_unbound = 1;
     }
 }
 
@@ -1730,7 +1739,7 @@ static int send_key_event_ex(uint8_t slot, const char *button, const char *actio
                              const char *dev, const char *cmd, const char *cmd_id,
                              const char *tr, const char *plug, const char *value,
                              const char *seq_id, uint64_t ts_ms,
-                             int btn_event, const char *press_type, int screen_btn) {
+                             int btn_event, const char *press_type, int screen_btn, int unbound) {
     pthread_mutex_lock(&s_key_seq_lock);
     uint32_t seq = ++s_key_seq;
     pthread_mutex_unlock(&s_key_seq_lock);
@@ -1748,6 +1757,7 @@ static int send_key_event_ex(uint8_t slot, const char *button, const char *actio
     cJSON_AddStringToObject(o, "button", button);
     cJSON_AddStringToObject(o, "action", action);
     if (btn_event) cJSON_AddBoolToObject(o, "buttonEvent", 1);
+    if (unbound) cJSON_AddBoolToObject(o, "unbound", 1);
     if (screen_btn >= 0) cJSON_AddNumberToObject(o, "screenButton", screen_btn);
     /* the remote sent the IR code itself: hub_daemon sends on the Hub's own
      * ports only, with the toggle bit the remote sent */
@@ -1797,7 +1807,7 @@ static int send_key_event_ex(uint8_t slot, const char *button, const char *actio
 static int send_screen_event(uint8_t slot, const char *action, const char *dev, const char *cmd,
                              const char *cmd_id, const char *tr, const char *plug, const char *value,
                              uint64_t ts_ms, int screen_btn) {
-    return send_key_event_ex(slot, cmd, action, dev, cmd, cmd_id, tr, plug, value, NULL, ts_ms, 0, NULL, screen_btn);
+    return send_key_event_ex(slot, cmd, action, dev, cmd, cmd_id, tr, plug, value, NULL, ts_ms, 0, NULL, screen_btn, 0);
 }
 
 static const char *kd_out_action_str(kd_out_action_t a) {
@@ -1824,15 +1834,17 @@ static void dispatch_hard_stage(uint8_t slot, const char *button_name, const cha
     char mapped_plug[64] = {0};
     char mapped_value[RF_VALUE_MAX] = {0};
     char mapped_seq[64] = {0};
+    int is_unbound = 0;
     run_remote_button_stage_at(slot, button_name, action, stage, dev_id, ts_ms,
                                has_snap, snap_act_id, snap_switches,
                                mapped_dev, sizeof(mapped_dev),
                                mapped_cmd, sizeof(mapped_cmd), mapped_cid, sizeof(mapped_cid),
                                mapped_tr, sizeof(mapped_tr), mapped_plug, sizeof(mapped_plug),
-                               mapped_value, sizeof(mapped_value), mapped_seq, sizeof(mapped_seq), NULL);
+                               mapped_value, sizeof(mapped_value), mapped_seq, sizeof(mapped_seq),
+                               &is_unbound, NULL);
 
     if (send_key_event_ex(slot, button_name, action, mapped_dev, mapped_cmd, mapped_cid,
-                          mapped_tr, mapped_plug, mapped_value, mapped_seq, ts_ms, btn_event, press_type, -1) == 0) return;
+                          mapped_tr, mapped_plug, mapped_value, mapped_seq, ts_ms, btn_event, press_type, -1, is_unbound) == 0) return;
 
     if (mapped_seq[0]) {
         post_sequence_run(slot, mapped_seq, button_name);
@@ -1866,8 +1878,8 @@ static void dispatch_hard_stage(uint8_t slot, const char *button_name, const cha
                  e_btn, e_act, slot, e_dev, e_cmd);
     } else {
         snprintf(body, sizeof(body),
-                 "{\"button\":\"%s\",\"action\":\"%s\",\"source\":\"remote_rf\",\"slot\":%d}",
-                 e_btn, e_act, slot);
+                 "{\"button\":\"%s\",\"action\":\"%s\",\"source\":\"remote_rf\",\"slot\":%d%s}",
+                 e_btn, e_act, slot, is_unbound ? ",\"unbound\":true" : "");
     }
     http_post_local(DAEMON_PORT, "/api/button-press", body);
 }
@@ -2018,7 +2030,7 @@ emit_screen:
             /* once per press and named as the button: a tap, as no release follows */
             const char *name = label_buf[0] ? label_buf : seq_id_buf;
             if (send_key_event_ex(slot, name, "tap", NULL, NULL, NULL, NULL, NULL, NULL,
-                                  seq_id_buf, ts_ms, 1, NULL, btn_idx) != 0)
+                                  seq_id_buf, ts_ms, 1, NULL, btn_idx, 0) != 0)
                 post_sequence_run(slot, seq_id_buf, name);
         }
     } else if (is_press && (strcmp(act_type_buf, "activity_start") == 0 || strcmp(act_type_buf, "change_activity") == 0) && target_act_id_buf[0]) {
@@ -3123,7 +3135,7 @@ rf_api_reason_t rf_keymap_api_key(uint8_t slot, const char *button, const char *
                                out->dev, sizeof(out->dev), out->cmd, sizeof(out->cmd),
                                out->cmd_id, sizeof(out->cmd_id), out->tr, sizeof(out->tr),
                                out->plug, sizeof(out->plug), out->value, sizeof(out->value),
-                               out->sequence_id, sizeof(out->sequence_id), out);
+                               out->sequence_id, sizeof(out->sequence_id), NULL, out);
     if (out->dev[0] && out->cmd[0]) out->kind = RF_KEY_COMMAND;
     /* nothing to stop, no activity to repair: the remote's Off and Help would do nothing either */
     if ((out->kind == RF_KEY_ACTIVITY_STOP || out->kind == RF_KEY_HELP) && !api_running(act)) out->kind = RF_KEY_NONE;

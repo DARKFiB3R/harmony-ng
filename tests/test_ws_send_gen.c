@@ -6,6 +6,8 @@
  */
 #include "ws_server.h"
 
+void http_api_media_ws_close(int fd) { (void)fd; }
+
 #include <poll.h>
 #include <stdio.h>
 #include <string.h>

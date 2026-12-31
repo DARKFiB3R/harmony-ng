@@ -26,7 +26,7 @@ static volatile uint16_t s_stream_contig;
 static volatile uint8_t s_stream_slot; /* slot of the streamed push in progress, 0 = none */
 
 void push_note_stream_ack(uint8_t slot, const uint8_t *payload) {
-    if (!payload || payload[4] != RF_PUSH_STREAMED) return;
+    if (!rf_ack_is_stream_only(payload)) return;
     if (!s_stream_slot || (slot & 0x0F) != s_stream_slot) return;
     uint16_t c = (uint16_t)(payload[2] | (payload[3] << 8));
     if (c > s_stream_contig) s_stream_contig = c; /* ACKs can arrive out of order */

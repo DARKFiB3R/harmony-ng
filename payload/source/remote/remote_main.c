@@ -930,7 +930,16 @@ int main(int argc, char **argv) {
 
         ui_help_tick(now_ms);
         ui_sleep_tick(now_ms);
+        rf_np_tick_control(now_ms);
+        if (g_screen_on && g_now_playing.state == RF_NP_PLAYING && np_view_visible()) {
+            static uint64_t s_last_np_tick_ms = 0;
+            if (now_ms - s_last_np_tick_ms >= 1000ULL) {
+                s_last_np_tick_ms = now_ms;
+                g_screen_dirty = true;
+            }
+        }
         remote_stream_tick(now_ms);
+        remote_cover_stream_tick(now_ms);
         remote_blob_tick(now_ms);
         touch_inhibit_sync();
         remote_system_tick(now_ms);
@@ -1211,6 +1220,8 @@ int main(int argc, char **argv) {
                         }
                         /* The Sleep Timer screen too */
                         if (!g_menu_open && ui_sleep_active() && ev.value != 0 && ui_sleep_handle_key(ov_code)) continue;
+                        /* And the Now Playing screen */
+                        if (!g_menu_open && ui_now_playing_active() && ev.value != 0 && ui_now_playing_key(ov_code)) continue;
                         /* The Apps picker too; an app in front takes the keys its manifest lists (its
                            own codes, before the navigation roles below), and Back leaves it
                            (remote_plugin_app.c); the rest goes on as always */
@@ -1378,12 +1389,16 @@ int main(int argc, char **argv) {
                         screen_btn_touch_up(); /* a plugin app may have taken the last touch's lift */
                         /* The gesture screen and the activity screen's handle take their touches
                          * whole: no list or page scrolls under them */
-                        if (!gestures_touch_down(g_touch_down_x, g_touch_down_y)) {
+                        if (ui_now_playing_active()) {
+                            ui_now_playing_touch_down(g_touch_down_x, g_touch_down_y);
+                        } else if (!gestures_touch_down(g_touch_down_x, g_touch_down_y)) {
                             home_scroll_touch_down(g_touch_down_x, g_touch_down_y, g_touch_down_ms);
                             list_scroll_touch_down(g_touch_down_x, g_touch_down_y, g_touch_down_ms);
                             screen_btn_touch_down(g_touch_down_x, g_touch_down_y, g_touch_down_ms);
                             ha_slider_touch_down(g_touch_down_x, g_touch_down_y);
                         }
+                    } else if (g_touch_is_down && ui_now_playing_active()) {
+                        ui_now_playing_touch_move(g_touch_cur_x, g_touch_cur_y);
                     } else if (g_touch_is_down && gestures_touch_active()) {
                         /* a swipe goes to the Hub while the finger moves, not when it lifts */
                         gestures_touch_move(g_touch_cur_x, g_touch_cur_y);

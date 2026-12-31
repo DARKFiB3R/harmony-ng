@@ -412,6 +412,14 @@ typedef enum {
     STR_UNPAIR_STAYS_LISTED,
     STR_UNPAIR_ANYWAY,
     STR_TRY_AGAIN,
+    STR_NOW_PLAYING,
+    STR_NOTHING_PLAYING,
+    STR_NP_START_HINT,
+    STR_PAUSED,
+    STR_FAILED,
+    STR_MUTE,
+    STR_VOL_DOWN,
+    STR_VOL_UP,
     STR_COUNT
 } remote_str_id_t;
 

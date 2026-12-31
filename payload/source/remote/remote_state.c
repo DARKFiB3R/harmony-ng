@@ -29,6 +29,8 @@ char g_active_activity_id[32] = "-1";
 char g_active_activity_name[48] = "PowerOff";
 bool g_initial_sync_received = false;
 remote_receiver_t g_receiver = {0};
+remote_now_playing_t g_now_playing = {0};
+bool g_np_auto_open = false;
 
 int g_selected_device_cmd = 0;
 int g_numpad_sel = 0;

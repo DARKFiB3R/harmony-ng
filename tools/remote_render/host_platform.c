@@ -82,3 +82,13 @@ void rf_unpair_ask_hub(void) {}
 bool rf_unpair_allowed(void) { return true; }
 void send_remote_config_backup_rf(void) {}
 void send_version_report_rf(void) {}
+int rf_send_media_control(uint8_t control, uint8_t act_flags, int32_t value) {
+    (void)control; (void)act_flags; (void)value;
+    return 0;
+}
+void rf_np_fold_text(char *dst, size_t dst_sz, const char *src) {
+    if (dst && dst_sz) snprintf(dst, dst_sz, "%s", src ? src : "");
+}
+bool remote_stream_active(void) { return false; }
+bool remote_blob_streaming(void) { return false; }
+bool remote_plugin_blob_active(void) { return false; }

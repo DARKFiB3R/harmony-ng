@@ -2,6 +2,8 @@
 #include "remote_config.h"
 #include "remote_fb.h"
 #include "remote_rf.h"
+#include "remote_rf_ota.h"
+#include "remote_rf_sync.h"
 #include "remote_power.h"
 #include "remote_ui.h"
 #include "remote_plugin.h"
@@ -16,8 +18,8 @@
 #include <fcntl.h>
 #include <sys/reboot.h>
 #include <time.h>
-#include <errno.h>
 #include <dirent.h>
+#include <errno.h>
 #include <signal.h>
 #include <sys/wait.h>
 
@@ -985,8 +987,10 @@ bool handle_ota_frame(const rf_frame_t *f) {
 }
 
 #define ICON_RX_TMP "/tmp/custom_icon_rx.tmp"
+static pthread_mutex_t s_cover_lock = PTHREAD_MUTEX_INITIALIZER;
 
 static void icon_rx_drop(void) {
+    pthread_mutex_lock(&s_cover_lock);
     if (g_icon_rx_file) {
         fclose(g_icon_rx_file);
         g_icon_rx_file = NULL;
@@ -995,6 +999,7 @@ static void icon_rx_drop(void) {
     g_icon_rx_id[0] = '\0';
     g_icon_rx_bytes = 0;
     g_icon_rx_chunks = 0;
+    pthread_mutex_unlock(&s_cover_lock);
 }
 
 /* Copy src to dst through a temporary file in dst's directory and rename(): no shell, and
@@ -1036,8 +1041,104 @@ static int icon_install(const char *src, const char *dst) {
     return rc;
 }
 
+/* RAM-only cover cache (type 3): max 8 files and 64 KB total (docs/NOW_PLAYING_DESIGN.md 6). */
+#define COVER_RX_TMP          "/tmp/media_cover_rx.tmp"
+#define COVER_CACHE_MAX_N     8
+#define COVER_CACHE_MAX_B     (64 * 1024)
+#define COVER_STREAM_QUIET_MS 3000
+static volatile bool s_cover_stream_active = false;
+static volatile uint64_t s_cover_stream_last_ms = 0;
+static uint16_t s_cover_contig = 0;
+static uint16_t s_cover_tot_chunks = 0;
+static bool s_cover_got[512];
+
+static void cover_cache_prune(void) {
+    DIR *d = opendir(RF_MEDIA_COVER_CACHE_DIR);
+    if (!d) return;
+    struct { char name[64]; time_t mtime; off_t size; } entries[32];
+    int n = 0;
+    off_t total = 0;
+    struct dirent *de;
+    while ((de = readdir(d)) != NULL && n < 32) {
+        if (de->d_name[0] == '.') continue;
+        char p[160];
+        snprintf(p, sizeof(p), "%s/%s", RF_MEDIA_COVER_CACHE_DIR, de->d_name);
+        struct stat st;
+        if (stat(p, &st) != 0 || !S_ISREG(st.st_mode)) continue;
+        snprintf(entries[n].name, sizeof(entries[n].name), "%s", de->d_name);
+        entries[n].mtime = st.st_mtime;
+        entries[n].size = st.st_size;
+        total += st.st_size;
+        n++;
+    }
+    closedir(d);
+    while (n > COVER_CACHE_MAX_N || total > COVER_CACHE_MAX_B) {
+        int oldest = 0;
+        for (int i = 1; i < n; i++) {
+            if (entries[i].mtime < entries[oldest].mtime) oldest = i;
+        }
+        char p[160];
+        snprintf(p, sizeof(p), "%s/%s", RF_MEDIA_COVER_CACHE_DIR, entries[oldest].name);
+        unlink(p);
+        total -= entries[oldest].size;
+        entries[oldest] = entries[--n];
+    }
+}
+
+static bool cover_store(const char *path) {
+    mkdir(RF_MEDIA_COVER_CACHE_DIR, 0755);
+    char dst[128];
+    snprintf(dst, sizeof(dst), "%s/%s.png", RF_MEDIA_COVER_CACHE_DIR, g_icon_rx_id);
+    if (icon_install(path, dst) != 0) return false;
+    cover_cache_prune();
+    g_screen_dirty = true;
+    return true;
+}
+
+static void cover_stream_end(void) {
+    bool was_active = false;
+    pthread_mutex_lock(&s_cover_lock);
+    if (s_cover_stream_active) {
+        s_cover_stream_active = false;
+        was_active = true;
+    }
+    pthread_mutex_unlock(&s_cover_lock);
+    if (was_active && !g_is_ota_updating && !remote_stream_active() &&
+        !remote_blob_streaming() && !remote_plugin_blob_active()) {
+        remote_rf_set_power_mode(RF_PM_ACTIVE);
+    }
+}
+
+bool remote_cover_stream_active(void) {
+    pthread_mutex_lock(&s_cover_lock);
+    bool active = s_cover_stream_active;
+    pthread_mutex_unlock(&s_cover_lock);
+    return active;
+}
+
+void remote_cover_stream_tick(uint64_t now_ms) {
+    pthread_mutex_lock(&s_cover_lock);
+    bool expired = s_cover_stream_active && ms_since(now_ms, s_cover_stream_last_ms) >= COVER_STREAM_QUIET_MS;
+    if (expired) {
+        s_cover_stream_active = false;
+        if (g_icon_rx_file && g_icon_rx_type == RF_ICON_TYPE_MEDIA_COVER) {
+            fclose(g_icon_rx_file);
+            g_icon_rx_file = NULL;
+        }
+        unlink(COVER_RX_TMP);
+    }
+    pthread_mutex_unlock(&s_cover_lock);
+    if (!expired) return;
+    if (!g_is_ota_updating && !remote_stream_active() &&
+        !remote_blob_streaming() && !remote_plugin_blob_active()) {
+        remote_rf_set_power_mode(RF_PM_ACTIVE);
+    }
+    printf("[*] Cover stream ended after quiet timeout\n");
+}
+
 /* The checked file at path becomes the icon of the last ICON_START */
 static bool icon_store(const char *path) {
+    if (g_icon_rx_type == RF_ICON_TYPE_MEDIA_COVER) return cover_store(path);
     const char *t_prefix = (g_icon_rx_type == 1) ? "device" : (g_icon_rx_type == 2 ? "button" : "activity");
     char dst_path[128], plain_path[128];
     snprintf(dst_path, sizeof(dst_path), "/data/assets/custom/%s_%s.png", t_prefix, g_icon_rx_id);
@@ -1063,7 +1164,10 @@ static bool icon_store(const char *path) {
 static uint8_t icon_blob_accept(uint8_t fmt, uint32_t size, uint32_t crc) {
     (void)crc;
     /* only the icon that the last ICON_START named */
-    if (fmt != RF_BLOB_FMT_RAW || !g_icon_rx_file || !g_icon_rx_id[0] || size != g_icon_rx_tot_bytes) return RF_BLOB_BAD_KIND;
+    pthread_mutex_lock(&s_cover_lock);
+    bool ok = (fmt == RF_BLOB_FMT_RAW && g_icon_rx_file && g_icon_rx_id[0] && size == g_icon_rx_tot_bytes);
+    pthread_mutex_unlock(&s_cover_lock);
+    if (!ok) return RF_BLOB_BAD_KIND;
     return size <= RF_ICON_MAX_BYTES ? RF_BLOB_OK : RF_BLOB_TOO_LARGE;
 }
 
@@ -1088,49 +1192,84 @@ bool handle_icon_frame(const rf_frame_t *f) {
             if (!id_end || !rf_icon_id_valid(id)) {
                 printf("[-] Remote RF ICON_START: icon id refused (only A-Z a-z 0-9 _ -, 1..%d characters)\n",
                        RF_ICON_ID_MAX);
+                cover_stream_end();
                 icon_rx_drop();
                 rf_frame_t ack;
                 rf_build_ack(&ack, g_remote_slot, f->seq, RF_ICON_STATUS_BAD_ID);
                 rf_send_frame(&ack);
                 return true;
             }
-            g_icon_rx_type = f->payload[0];
-            g_icon_rx_tot_bytes = (uint32_t)f->payload[1] | ((uint32_t)f->payload[2] << 8);
+            uint8_t req_type = f->payload[0];
+            uint32_t req_tot_bytes = (uint32_t)f->payload[1] | ((uint32_t)f->payload[2] << 8);
             uint16_t tot_c = (uint16_t)f->payload[3] | ((uint16_t)f->payload[4] << 8);
-            memset(g_icon_rx_id, 0, sizeof(g_icon_rx_id));
-            memcpy(g_icon_rx_id, id, strlen(id));
-            g_icon_rx_bytes = 0;
-            g_icon_rx_chunks = 0;
 
             printf("[*] Remote RF ICON_START: id='%s' type=%d, %u bytes, %u chunks\n",
-                   g_icon_rx_id, g_icon_rx_type, g_icon_rx_tot_bytes, tot_c);
+                   id, req_type, req_tot_bytes, tot_c);
 
             char exist_path[128];
-            snprintf(exist_path, sizeof(exist_path), "/data/assets/custom/%s.png", g_icon_rx_id);
+            if (req_type == RF_ICON_TYPE_MEDIA_COVER) {
+                snprintf(exist_path, sizeof(exist_path), "%s/%s.png", RF_MEDIA_COVER_CACHE_DIR, id);
+            } else {
+                snprintf(exist_path, sizeof(exist_path), "/data/assets/custom/%s.png", id);
+            }
             struct stat st;
-            if (stat(exist_path, &st) == 0 && st.st_size > 0 && (uint32_t)st.st_size == g_icon_rx_tot_bytes) {
-                printf("[*] Custom icon %s already exists on remote (%u bytes) -> skip stream\n",
-                       g_icon_rx_id, (unsigned int)st.st_size);
+            if (stat(exist_path, &st) == 0 && st.st_size > 0 && (uint32_t)st.st_size == req_tot_bytes) {
+                printf("[*] Icon %s already exists on remote (%u bytes) -> skip stream\n",
+                       id, (unsigned int)st.st_size);
                 rf_frame_t ack;
                 rf_build_ack(&ack, g_remote_slot, f->seq, RF_ICON_STATUS_ALREADY_EXISTS);
                 rf_send_frame(&ack);
                 return true;
             }
 
+            if (req_type == RF_ICON_TYPE_MEDIA_COVER && req_tot_bytes > RF_MEDIA_COVER_MAX_BYTES) {
+                rf_frame_t ack;
+                rf_build_ack(&ack, g_remote_slot, f->seq, 0x03);
+                rf_send_frame(&ack);
+                return true;
+            }
+
+            cover_stream_end();
+            const char *tmp_path = (req_type == RF_ICON_TYPE_MEDIA_COVER) ? COVER_RX_TMP : ICON_RX_TMP;
+            pthread_mutex_lock(&s_cover_lock);
             if (g_icon_rx_file) {
                 fclose(g_icon_rx_file);
                 g_icon_rx_file = NULL;
             }
-            g_icon_rx_file = fopen(ICON_RX_TMP, "wb");
+            g_icon_rx_type = req_type;
+            g_icon_rx_tot_bytes = req_tot_bytes;
+            memset(g_icon_rx_id, 0, sizeof(g_icon_rx_id));
+            memcpy(g_icon_rx_id, id, strlen(id));
+            g_icon_rx_bytes = 0;
+            g_icon_rx_chunks = 0;
+            g_icon_rx_file = fopen(tmp_path, "wb");
+            bool opened = (g_icon_rx_file != NULL);
+            if (opened && req_type == RF_ICON_TYPE_MEDIA_COVER) {
+                s_cover_stream_active = true;
+                s_cover_stream_last_ms = get_monotonic_ms();
+                s_cover_contig = 0;
+                s_cover_tot_chunks = tot_c;
+                memset(s_cover_got, 0, sizeof(s_cover_got));
+            }
+            pthread_mutex_unlock(&s_cover_lock);
             rf_frame_t ack;
-            rf_build_ack(&ack, g_remote_slot, f->seq, g_icon_rx_file ? RF_ICON_STATUS_OK : 0x03);
-            if (g_icon_rx_file) ack.payload[2] = RF_ICON_BY_BLOB;
+            rf_build_ack(&ack, g_remote_slot, f->seq, opened ? RF_ICON_STATUS_OK : 0x03);
+            if (opened) {
+                if (g_icon_rx_type == RF_ICON_TYPE_MEDIA_COVER) {
+                    /* payload[4] stays RF_PUSH_STREAMED (design §6); payload[5] marks ICON_START
+                     * so hub_rf delivers it to rf_send_frame_acked() instead of chunk stream ACKs. */
+                    ack.payload[4] = RF_PUSH_STREAMED;
+                    ack.payload[5] = RF_ICON_TYPE_MEDIA_COVER;
+                    remote_rf_set_power_mode(RF_PM_TRANSFER);
+                } else {
+                    ack.payload[2] = RF_ICON_BY_BLOB;
+                }
+            }
             rf_send_frame(&ack);
             return true;
         }
 
         case RF_MSG_ICON_CHUNK: {
-            if (!g_icon_rx_file) return true;
             uint16_t c_idx = (uint16_t)f->payload[0] | ((uint16_t)f->payload[1] << 8);
             uint8_t d_len = f->payload[2];
             if (d_len > 22) d_len = 22;
@@ -1138,24 +1277,60 @@ bool handle_icon_frame(const rf_frame_t *f) {
             /* Written at its offset: a chunk the Hub sends again after a lost ACK replaces itself
              * (appended, it made the file 22 bytes longer and the CRC check at ICON_END failed) */
             uint32_t c_off = (uint32_t)c_idx * 22;
+            bool drop = false, was_cover = false;
+            uint16_t contig = 0;
+            pthread_mutex_lock(&s_cover_lock);
+            if (!g_icon_rx_file) {
+                pthread_mutex_unlock(&s_cover_lock);
+                return true;
+            }
             if (c_off + d_len > RF_ICON_MAX_BYTES || (g_icon_rx_tot_bytes && c_off + d_len > g_icon_rx_tot_bytes)) {
                 printf("[-] Remote RF ICON_CHUNK: chunk %u outside the icon (%u bytes, at most %d), transfer dropped\n",
                        c_idx, g_icon_rx_tot_bytes, RF_ICON_MAX_BYTES);
-                icon_rx_drop();
-                return true;
-            }
-            if (d_len > 0) {
+                drop = true;
+            } else if (d_len > 0) {
                 if (fseek(g_icon_rx_file, (long)c_off, SEEK_SET) != 0 ||
                     fwrite(&f->payload[3], 1, d_len, g_icon_rx_file) != d_len) {
                     printf("[-] Remote RF ICON_CHUNK: write failed, transfer dropped\n");
-                    icon_rx_drop();
-                    return true;
+                    drop = true;
+                } else {
+                    if (c_off + d_len > g_icon_rx_bytes) g_icon_rx_bytes = c_off + d_len;
+                    g_icon_rx_chunks++;
+                    if (s_cover_stream_active && c_idx < 512) {
+                        s_cover_stream_last_ms = get_monotonic_ms();
+                        s_cover_got[c_idx] = true;
+                        while (s_cover_contig < s_cover_tot_chunks && s_cover_contig < 512 &&
+                               s_cover_got[s_cover_contig]) {
+                            s_cover_contig++;
+                        }
+                    }
                 }
-                if (c_off + d_len > g_icon_rx_bytes) g_icon_rx_bytes = c_off + d_len;
-                g_icon_rx_chunks++;
+            }
+            if (!drop) {
+                was_cover = s_cover_stream_active;
+                contig = s_cover_contig;
+                if (was_cover && (f->flags & RF_FLAG_STREAM) && (f->flags & RF_FLAG_ACK_REQ)) {
+                    s_cover_stream_last_ms = get_monotonic_ms();
+                }
+            }
+            pthread_mutex_unlock(&s_cover_lock);
+
+            if (drop) {
+                cover_stream_end();
+                icon_rx_drop();
+                return true;
             }
 
-            if ((f->flags & RF_FLAG_ACK_REQ) || (c_idx % 4 == 0)) {
+            if (was_cover && (f->flags & RF_FLAG_STREAM)) {
+                if (f->flags & RF_FLAG_ACK_REQ) {
+                    rf_frame_t ack;
+                    rf_build_ack(&ack, g_remote_slot, f->seq, 0x00);
+                    ack.payload[2] = (uint8_t)(contig & 0xFFu);
+                    ack.payload[3] = (uint8_t)((contig >> 8) & 0xFFu);
+                    ack.payload[4] = RF_PUSH_STREAMED;
+                    rf_send_frame(&ack);
+                }
+            } else if ((f->flags & RF_FLAG_ACK_REQ) || (c_idx % 4 == 0)) {
                 rf_frame_t ack;
                 rf_build_ack(&ack, g_remote_slot, f->seq, 0x00);
                 rf_send_frame(&ack);
@@ -1164,14 +1339,19 @@ bool handle_icon_frame(const rf_frame_t *f) {
         }
 
         case RF_MSG_ICON_END: {
-            if (!g_icon_rx_file) return true;
-            fclose(g_icon_rx_file);
+            pthread_mutex_lock(&s_cover_lock);
+            FILE *to_close = g_icon_rx_file;
             g_icon_rx_file = NULL;
+            pthread_mutex_unlock(&s_cover_lock);
+            if (!to_close) return true;
+            fclose(to_close);
+            cover_stream_end();
+            const char *tmp_path = (g_icon_rx_type == RF_ICON_TYPE_MEDIA_COVER) ? COVER_RX_TMP : ICON_RX_TMP;
 
             uint16_t expected_crc = (uint16_t)f->payload[0] | ((uint16_t)f->payload[1] << 8);
 
             /* Verify file integrity via CRC16 */
-            FILE *v = fopen(ICON_RX_TMP, "rb");
+            FILE *v = fopen(tmp_path, "rb");
             uint8_t ack_status = 0x01;
             if (v) {
                 fseek(v, 0, SEEK_END);
@@ -1195,8 +1375,8 @@ bool handle_icon_frame(const rf_frame_t *f) {
                 fclose(v);
             }
 
-            if (ack_status == 0x00 && !icon_store(ICON_RX_TMP)) ack_status = 0x03;
-            unlink(ICON_RX_TMP);
+            if (ack_status == 0x00 && !icon_store(tmp_path)) ack_status = 0x03;
+            unlink(tmp_path);
 
             rf_frame_t ack;
             rf_build_ack(&ack, g_remote_slot, f->seq, ack_status);

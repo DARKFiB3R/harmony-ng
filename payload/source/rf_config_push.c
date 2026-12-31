@@ -1297,11 +1297,12 @@ static void *config_push_once(void *arg) {
                 cJSON *map = get_remote_map_unlocked(target_slot);
                 int help_keys = (scaps & RF_CAP_HELP_KEY) != 0;
                 int sleep_menu = (scaps & RF_CAP_SLEEP_TIMER) != 0;
+                int now_playing = (scaps & RF_CAP_NOW_PLAYING) != 0;
                 const char *act_ids[RF_MAX_ACTIVITIES];
                 int slot_acts = act_lims[t];
                 for (int a = 0; a < slot_acts && a < RF_MAX_ACTIVITIES; a++) act_ids[a] = acts[act_order[t][a]].id;
-                n = rf_build_button_list_opts(map, entries, RF_BUTTON_LIST_MAX, help_keys, sleep_menu,
-                                              act_ui_opts, act_ids, slot_acts);
+                n = rf_build_button_list_np(map, entries, RF_BUTTON_LIST_MAX, help_keys, sleep_menu,
+                                            act_ui_opts, now_playing, act_ids, slot_acts);
                 pthread_mutex_unlock(&g_map_lock);
             }
             for (int i = 0; i < n; i++) {

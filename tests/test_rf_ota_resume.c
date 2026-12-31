@@ -43,6 +43,9 @@ uint8_t g_remote_slot = 1;
 bool g_screen_on = true;
 volatile bool g_screen_dirty = false;
 volatile bool g_is_ota_updating = false;
+bool remote_stream_active(void) { return false; }
+bool remote_blob_streaming(void) { return false; }
+bool remote_plugin_blob_active(void) { return false; }
 uint64_t g_ota_start_ms = 0;
 volatile uint64_t g_ota_last_packet_ms = 0; /* volatile in remote_state.h */
 uint32_t g_ota_total_bytes = 0;
