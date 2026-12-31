@@ -92,11 +92,12 @@ BB_PRUNE_K6=(
 )
 # The remote's BusyBox keeps these: cttyhack and pivot_root (build/kernel6_remote/init), ubiupdatevol
 # (init, remote/factory_reset.sh, tools/install_remote_kernel6.py), and the other UBI and NAND
-# tools, which no script calls, to look at and repair the remote's UBI flash by hand
+# tools, which no script calls, to look at and repair the remote's UBI flash by hand. lzop: for
+# tools on a computer that read the remote's screen over USB SSH, faster than gzip -1 there
 BB_KEEP_REMOTE=(
     CONFIG_CTTYHACK CONFIG_PIVOT_ROOT
     CONFIG_UBIATTACH CONFIG_UBIDETACH CONFIG_UBIMKVOL CONFIG_UBIRMVOL CONFIG_UBIRSVOL
-    CONFIG_UBIRENAME CONFIG_UBIUPDATEVOL CONFIG_NANDDUMP CONFIG_NANDWRITE
+    CONFIG_UBIRENAME CONFIG_UBIUPDATEVOL CONFIG_NANDDUMP CONFIG_NANDWRITE CONFIG_LZOP
 )
 
 # prune_config <option>...: switch the options off in ./.config (BB_KEEP: options to leave on)
