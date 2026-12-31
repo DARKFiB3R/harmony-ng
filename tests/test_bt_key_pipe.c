@@ -81,6 +81,7 @@ bool g_host_connected = false;
 bool g_host_pairing = false;
 uint8_t g_pairing_profile = 0;
 uint8_t g_pairing_pages = BT_PAGES_ALL;
+bool g_pairing_keep_bond = false;
 bool g_pairing_new_key_valid = false;
 char g_host_name[64];
 int g_bthid_fifo_fd = -1;
@@ -150,6 +151,7 @@ void update_bthid_status(void) {}
 void read_current_activity(char *out, size_t outlen) { snprintf(out, outlen, "-1"); }
 void bt_remote_invalidate_map(void) { record("reload_map"); }
 bool get_reconnect_target(bd_addr_t out) { UNUSED(out); return false; }
+bool host_auto_reconnect_disabled(const bd_addr_t host) { UNUSED(host); return false; }
 bool is_host_connected(const bd_addr_t addr) { UNUSED(addr); return true; }
 void set_host_manual_disconnect(const bd_addr_t addr, bool on) { UNUSED(addr); UNUSED(on); }
 void start_host_reconnect(const bd_addr_t target, int max_attempts) { UNUSED(target); UNUSED(max_attempts); }

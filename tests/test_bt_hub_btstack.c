@@ -496,6 +496,9 @@ static void test_page_of_another(void) {
     CHECK(SIM_A.refused + SIM_B.refused == 0 && SIM_A.pages >= 6 && SIM_B.pages >= 6, "to the end: A %d, B %d pages, %d refused", SIM_A.pages, SIM_B.pages, SIM_A.refused + SIM_B.refused);
 
     sim_begin("1");
+    write_file(DEVICES_FILE, "{\"devices\":[{\"id\":\"1\",\"type\":\"BT\",\"bdaddr\":\"00:11:22:33:44:01\"},"
+                             "{\"id\":\"2\",\"type\":\"BT\",\"bdaddr\":\"00:11:22:33:44:02\"},"
+                             "{\"id\":\"3\",\"type\":\"BT\",\"bdaddr\":\"00:11:22:33:44:03\"}]}");
     g_hosts[1].connected = true;
     g_hosts[1].hid_cid = 0x42;
     g_hosts[1].acl_handle = 0x4d;
@@ -506,6 +509,9 @@ static void test_page_of_another(void) {
     CHECK(loop_for(ADDR_B), "the keys' host B loses its link while A is paged: the loop is B's");
     sim_run(60);
     CHECK(SIM_B.refused == 0 && after_page(&SIM_B, 2), "its page begins when A's ended (%d ms, %d refused; it lost its turn)", (int)SIM_B.first, SIM_B.refused);
+    write_file(DEVICES_FILE, "{\"devices\":[{\"id\":\"1\",\"type\":\"BT\",\"bdaddr\":\"00:11:22:33:44:01\"},"
+                             "{\"id\":\"2\",\"type\":\"BT\",\"bdaddr\":\"00:11:22:33:44:02\",\"btAutoReconnect\":0},"
+                             "{\"id\":\"3\",\"type\":\"BT\",\"bdaddr\":\"00:11:22:33:44:03\"}]}");
 
     sim_begin("1");
     sim_run(2);
