@@ -395,13 +395,25 @@ class Components(Case):
         for name in pi.TARGETS:
             with self.subTest(target=name):
                 folders = [c.folder for c in pi.COMPONENTS[name]]
-                self.assertEqual(folders, ["7zip", "openssh"] if name == "windows-x64" else ["7zip"])
+                expected = {
+                    "windows-x64": ["7zip", "openssh", "e2fsprogs"],
+                    "macos-arm64": ["7zip", "e2fsprogs"],
+                    "macos-x64": ["7zip", "e2fsprogs"],
+                    "linux-x64": ["7zip"],
+                }[name]
+                self.assertEqual(folders, expected)
                 for component in (*pi.COMPONENTS[name], *(c.via for c in pi.COMPONENTS[name] if c.via)):
                     download = component.download if isinstance(component, pi.Component) else component
                     self.assertRegex(download.sha256, r"^[0-9a-f]{64}$")
-                    self.assertTrue(download.url.startswith("https://github.com/"))
+                    self.assertTrue(
+                        download.url.startswith(("https://github.com/", "https://dl.google.com/android/repository/")),
+                        download.url,
+                    )
                 for component in pi.COMPONENTS[name]:
-                    self.assertTrue(any("licen" in kept.lower() for _, kept in component.files), component.title)
+                    self.assertTrue(
+                        any("licen" in kept.lower() or "notice" in kept.lower() for _, kept in component.files),
+                        component.title,
+                    )
                     self.assertIn(component.probe[0], [kept for _, kept in component.files])
 
     def test_the_bundled_7z_is_where_the_tools_look(self):

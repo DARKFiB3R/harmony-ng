@@ -55,7 +55,9 @@ if str(HERE) not in sys.path:
     sys.path.append(str(HERE))
 import backup_skip  # noqa: E402
 import hub_discovery  # noqa: E402
+import host_usb_stick  # noqa: E402
 import install_kernel6  # noqa: E402
+import network_conflict  # noqa: E402
 import root_hub_usb  # noqa: E402
 import set_wifi_usb  # noqa: E402
 import ssh_hostkeys  # noqa: E402
@@ -64,7 +66,7 @@ from install_core import (  # noqa: E402,F401  (clip, json_stdout, redact, REPLY
     dated_backups, earlier_backup, json_stdout, new_backup, redact, setup_error, stop_result, text)
 import install_core  # noqa: E402
 
-STEPS = ("detect", "wifi", "root", "backup", "kernel6", "deploy", "verify")
+STEPS = ("detect", "wifi", "root", "backup", "kernel6", "deploy", "verify", "usb_stick")
 WEB_UI_PORT = 8089
 # The Hub's plugin API on its loopback, where root's requests need no token (http_auth.c)
 PLUGIN_API = "http://127.0.0.1:8089/api/plugins"
@@ -81,7 +83,9 @@ PROBE = root_hub_usb.HUB_STOCK_CHECK + "; cat /proc/mtd"
 # texts); test_each_tool_question_gets_its_prompt_id fails until it is listed.
 QUESTIONS = (
     FIRMWARE_QUESTION,
-    (r"Build (?P<file>\S*icons\S*) now .*\? \[Y/n\] $", "icons", "confirm", True, "prompt.icons"),
+    (r"Your Hub's configuration needs (?P<count>\w+) stock icon\(s\)\. Download .* \[Y/n\] $", "icons", "confirm",
+     True, "prompt.icons"),
+    (r"Build (?P<file>\S*icons\S*) now .*\? \[Y/n\] $", "icons_archive", "confirm", True, "prompt.icons_archive"),
     (r"SSID cannot be empty\. Enter Wi-Fi SSID: $", "wifi_ssid", "text", None, "prompt.wifi_ssid_empty"),
     (r"Enter Wi-Fi SSID(?: \(2\.4 GHz\))?: $", "wifi_ssid", "text", None, "prompt.root_wifi_ssid"),
     (r"Enter Wi-Fi password for '(?P<ssid>.*)': $", "wifi_password", "secret", None,
@@ -103,13 +107,22 @@ class Ui(install_core.Ui):
                        **({"version": hub.version} if hub.version else {})})
 
     def result(self, status: str, hub: dict[str, str] | None = None, backup: str | None = None,
-               rollback: str | None = None, error: dict[str, Any] | None = None) -> None:
+               rollback: str | None = None, error: dict[str, Any] | None = None,
+               reconnect_network: bool = False, usb_stick_ready: bool = False) -> None:
         """error: step, code, message and hint (Text or str); rollback "none" when the stock backup was
         skipped and none is on this computer"""
-        self.finish(status, {"hub": hub, "backup": backup, "rollback": rollback}, error,
+        extra: dict[str, Any] = {}
+        if reconnect_network:
+            extra["reconnect_network"] = True
+        if usb_stick_ready:
+            extra["usb_stick_ready"] = True
+        self.finish(status, {"hub": hub, "backup": backup, "rollback": rollback, **extra}, error,
                     lambda: f"Harmony-NG is installed. Web UI: {hub['web_ui']}" + (
                         " No stock backup of this Hub exists: there is no way back to Logitech's firmware."
-                        if rollback == "none" else ""))
+                        if rollback == "none" else "") + (
+                        " USB boot stick is ready: unplug the Hub and stick, connect them together with a "
+                        "powered USB hub or OTG Y-cable, and power on." if usb_stick_ready else "") + (
+                        " Reconnect your network now." if reconnect_network else ""))
 
 
 # deploy_hub.py keep_migration_report(): the stock commands the import left out
@@ -144,6 +157,87 @@ class Installer(ToolSteps):
         self.backup: pathlib.Path | None = None
         self.rollback: str | None = None   # "none": the stock backup was skipped (--no-backup), and none is here
         self.kernel_write = False        # install_kernel6.py has started: a stop there must not restart
+        self.disconnected_network = False  # user disconnected a conflicting 192.168.7.x network for USB
+        self.usb_stick_ready = False     # host-side USB boot stick formatted and seeded in this run
+
+    # ---- network conflicts (192.168.7.x) --------------------------------------------------
+    def network_interfaces(self) -> list[network_conflict.NetInterface]:
+        return network_conflict.list_interfaces()
+
+    def wait_network(self, previous_sig, *, until_clear: str | None = None,
+                     until_connected: bool = False, on_tick=None) -> tuple[bool, list[network_conflict.NetInterface]]:
+        return network_conflict.wait_for_network_change(
+            previous_sig, until_clear=until_clear, until_connected=until_connected,
+            on_tick=on_tick, probe=self.network_interfaces,
+        )
+
+    def ensure_network_reconnected(self, step: str = "detect") -> None:
+        """Wait for a non-gadget LAN interface to return after the user disconnected for USB."""
+        if not self.disconnected_network:
+            return
+        ifaces = self.network_interfaces()
+        if network_conflict.non_gadget_interfaces(ifaces):
+            self.disconnected_network = False
+            return
+        self.ui.prompt("network_reconnect", "confirm",
+                       text("prompt.network_reconnect_hub", "Reconnect your network now so the installer can reach "
+                            "the Hub over your local network. Ready to wait for the network to reconnect?"),
+                       default=True, when_yes=None)
+        prev_sig = network_conflict.network_signature(ifaces)
+        label = text("detect.waiting_reconnect", "Waiting for your network to reconnect")
+        ok, _ = self.wait_network(
+            prev_sig, until_connected=True,
+            on_tick=lambda elapsed, limit: self.ui.step(step, "progress", label, counts={"elapsed_s": elapsed, "limit_s": limit}),
+        )
+        if not ok:
+            raise StepFailed("network_reconnect",
+                             text("error.network_reconnect", "No local network connection was detected before "
+                                  "switching to network install."),
+                             text("hint.network_reconnect", "Reconnect your Wi-Fi or Ethernet network, then run "
+                                  "the install again."))
+        self.disconnected_network = False
+
+    def handle_hub_usb_conflict(self) -> str:
+        """Check for non-gadget 192.168.7.x interfaces before probing the Hub's USB network.
+
+        Returns 'usb' to continue over USB or 'lan' to switch to network install.
+        """
+        ifaces = self.network_interfaces()
+        conflicts = network_conflict.find_conflicts(network_conflict.HUB_USB_SUBNET, ifaces)
+        if not conflicts:
+            return "usb"
+        summary = network_conflict.format_conflicts(conflicts)
+        self.ui.log("warn", f"Network conflict: {summary} overlaps the Hub's USB network (192.168.7.x).")
+        choice = self.ui.prompt(
+            "network_conflict", "choice",
+            text("prompt.network_conflict_hub", "This computer is connected to {interfaces}, which overlaps the "
+                 "Hub's USB network (192.168.7.x). How do you want to continue?", interfaces=summary),
+            default="usb",
+            choices=[
+                self.ui.choice("usb", text("prompt.conflict_usb", "Continue over USB (disconnect network temporarily)")),
+                self.ui.choice("lan", text("prompt.conflict_lan", "Switch to installing over the network (LAN)")),
+            ],
+        )
+        if choice == "lan":
+            self.ensure_network_reconnected("detect")
+            return "lan"
+        prev_sig = network_conflict.network_signature(ifaces)
+        self.ui.log("info", f"Disconnect {summary} now; waiting for the network state to change before trying USB.")
+        label = text("detect.waiting_disconnect", "Waiting for {interfaces} to disconnect", interfaces=summary)
+        ok, _ = self.wait_network(
+            prev_sig, until_clear=network_conflict.HUB_USB_SUBNET,
+            on_tick=lambda elapsed, limit: self.ui.step("detect", "progress", label, counts={"elapsed_s": elapsed, "limit_s": limit}),
+        )
+        if not ok:
+            raise StepFailed(
+                "network_conflict",
+                text("error.network_conflict", "The conflicting network ({interfaces}) is still active, so the USB "
+                     "device was not retried.", interfaces=summary),
+                text("hint.network_conflict", "Disconnect {interfaces} (Wi-Fi, Ethernet, or VPN), then run the "
+                     "install again.", interfaces=summary),
+            )
+        self.disconnected_network = True
+        return "usb"
 
     # read at each stop: this module's limits
     @property
@@ -393,6 +487,16 @@ class Installer(ToolSteps):
         if not self.method:
             self.choose_method()
         if self.method == "lan":
+            self.ensure_network_reconnected("detect")
+            self.need_ip()
+            self.ui.step("detect", "done", text("detect.lan", "Hub on the network at {ip} (not rooted yet)", ip=self.ip))
+        elif self.handle_hub_usb_conflict() == "lan":
+            self.method = "lan"
+            self.ensure_network_reconnected("detect")
+            self.need_ip()
+            if self.probe():
+                self.detected_ssh()
+                return
             self.ui.step("detect", "done", text("detect.lan", "Hub on the network at {ip} (not rooted yet)", ip=self.ip))
         elif usb_ip := self.usb_ng_address():
             self.ip = usb_ip
@@ -756,6 +860,157 @@ class Installer(ToolSteps):
         return [str(p.get("name") or p["id"]) for p in after
                 if p.get("id") in ids and p.get("compatible") is False]
 
+    # ---- host-side USB stick boot preparation ---------------------------------------------
+    def usb_sticks(self) -> list[host_usb_stick.UsbStick]:
+        return host_usb_stick.list_sticks()
+
+    def usb_stick_files(self) -> tuple[pathlib.Path, pathlib.Path, list[pathlib.Path]]:
+        kdir = install_kernel6.default_files(HERE.parent)
+        if not (kdir / "harmony-hub-usb.uImage").is_file():
+            kdir = host_usb_stick.default_kernel6_dir()
+        kernel = kdir / "harmony-hub-usb.uImage"
+        rootfs = kdir / "harmony-hub-rootfs.sqfs"
+        kpkgs = sorted((kdir / "kpkg").glob("*.tar.gz")) if (kdir / "kpkg").is_dir() else []
+        return kernel, rootfs, kpkgs
+
+    def find_mke2fs(self) -> pathlib.Path | None:
+        return host_usb_stick.find_mke2fs()
+
+    def format_usb_stick(self, stick: host_usb_stick.UsbStick, staging_dir: pathlib.Path,
+                         mke2fs: pathlib.Path) -> None:
+        host_usb_stick.format_and_write(stick, staging_dir, mke2fs=mke2fs)
+
+    def pull_hub_seed(self, dest_dir: pathlib.Path, *, copy_data: bool) -> tuple[pathlib.Path | None, pathlib.Path | None, list[pathlib.Path]]:
+        """Pull lossless Hub overlay upper, cache, and Bluetooth PSKEYs as tarballs/files over SSH."""
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        upper_tar: pathlib.Path | None = None
+        cache_tar: pathlib.Path | None = None
+        pskeys: list[pathlib.Path] = []
+        if copy_data:
+            upper_cmd = (
+                'u=/overlay/upper; '
+                'grep -q " /usb " /proc/mounts && u=$(sed -n "s/.*upperdir=\\([^,]*\\).*/\\1/p" /proc/mounts | head -n 1); '
+                'tar -czf - -C "$u" .'
+            )
+            upper_path = dest_dir / "upper.tar.gz"
+            res = subprocess.run(self.ssh_command(upper_cmd), stdin=subprocess.DEVNULL, capture_output=True, timeout=180)
+            if res.returncode != 0 or not res.stdout:
+                raise StepFailed("usb_stick_seed", text("error.usb_stick_seed", "Could not copy the Hub's data for the USB stick."))
+            upper_path.write_bytes(res.stdout)
+            upper_tar = upper_path
+
+            cache_path = dest_dir / "cache.tar.gz"
+            res = subprocess.run(
+                self.ssh_command("tar -czf - --exclude=./kernel6 -C /cache ."),
+                stdin=subprocess.DEVNULL, capture_output=True, timeout=180,
+            )
+            if res.returncode == 0 and res.stdout:
+                cache_path.write_bytes(res.stdout)
+                cache_tar = cache_path
+
+        ps_res = self.ssh("ls /lib/firmware/csr8811-*.psr 2>/dev/null; true")
+        for line in (ps_res.stdout or "").splitlines():
+            remote_psr = line.strip()
+            if not remote_psr:
+                continue
+            local_psr = dest_dir / pathlib.PurePosixPath(remote_psr).name
+            cat_res = subprocess.run(
+                self.ssh_command(f"cat {shlex.quote(remote_psr)}"),
+                stdin=subprocess.DEVNULL, capture_output=True, timeout=30,
+            )
+            if cat_res.returncode == 0 and cat_res.stdout:
+                local_psr.write_bytes(cat_res.stdout)
+                pskeys.append(local_psr)
+        return upper_tar, cache_tar, pskeys
+
+    def step_usb_stick(self) -> None:
+        if not self.args.usb_stick:
+            self.ui.step("usb_stick", "skipped", text("usb_stick.skipped", "USB boot stick preparation was not selected"))
+            return
+        import tempfile
+        import shutil as _shutil
+
+        system = self.args.usb_stick_system
+        if not host_usb_stick.valid_system_name(system):
+            raise StepFailed("usb_stick_args", text("error.usb_stick_name", "Invalid USB stick system name: {name}.", name=system))
+        kernel, rootfs, kpkgs = self.usb_stick_files()
+        if not kernel.is_file() or not rootfs.is_file():
+            raise StepFailed("usb_stick_images",
+                             text("error.usb_stick_images", "harmony-hub-usb.uImage or harmony-hub-rootfs.sqfs is missing from this release."),
+                             text("hint.usb_stick_images", "Use a complete release bundle that includes kernel6/harmony-hub-usb.uImage."))
+        mke2fs = self.find_mke2fs()
+        if mke2fs is None:
+            raise StepFailed("usb_stick_mke2fs",
+                             text("error.usb_stick_mke2fs", "mke2fs (e2fsprogs) was not found on this computer, so the USB stick cannot be formatted as ext4."),
+                             text("hint.usb_stick_mke2fs", "Install e2fsprogs (Linux/macOS) or use the complete installer bundle, then run again."))
+        check = self.ssh("cat /proc/mtd /proc/cmdline 2>/dev/null; true")
+        if '"u-boot-ng"' not in (check.stdout or "") and "harmony.usb=" not in (check.stdout or ""):
+            raise StepFailed("no_uboot_ng",
+                             text("error.usb_stick_no_uboot", "This Hub does not have U-Boot-NG installed, which is required to boot from a USB stick."),
+                             text("hint.usb_stick_no_uboot", "Run the install again with USB recovery (U-Boot-NG) enabled."))
+
+        self.ui.step("usb_stick", "start", text("usb_stick.looking", "Looking for a removable USB stick on this computer"))
+        while True:
+            sticks = self.usb_sticks()
+            if sticks:
+                break
+            if not self.ui.prompt("usb_stick_retry", "confirm",
+                                  text("prompt.usb_stick_none", "No removable USB stick was found on this computer. "
+                                       "Plug a USB stick into this computer and check again? (No skips stick preparation.)"),
+                                  default=True, when_yes=None):
+                self.ui.step("usb_stick", "skipped", text("usb_stick.none_skipped", "No USB stick selected; Hub remains on flash"))
+                return
+
+        choice = self.ui.prompt(
+            "usb_stick_device", "choice",
+            text("prompt.usb_stick_device", "Choose the USB stick to erase and prepare for booting this Hub"),
+            default=sticks[0].id,
+            choices=[
+                *[self.ui.choice(s.id, text("prompt.usb_stick_option", "{label}", label=s.display_label())) for s in sticks],
+                self.ui.choice("skip", text("prompt.usb_stick_skip", "Skip USB stick preparation (keep Hub on flash)")),
+            ],
+        )
+        if choice == "skip":
+            self.ui.step("usb_stick", "skipped", text("usb_stick.none_skipped", "No USB stick selected; Hub remains on flash"))
+            return
+        stick = next((s for s in sticks if s.id == choice), None)
+        if stick is None:
+            raise StepFailed("usb_stick_missing", text("error.usb_stick_missing", "The selected USB stick is no longer available."))
+
+        confirm = self.ui.prompt(
+            "usb_stick_format", "confirm",
+            text("prompt.usb_stick_format", "Erase ALL data on {label} (serial {serial}) and install the Hub boot "
+                 "system '{system}' on it?", label=stick.display_label(), serial=stick.serial or "unknown",
+                 system=system),
+            default=False, when_yes=None,
+        )
+        if not confirm:
+            self.ui.step("usb_stick", "skipped", text("usb_stick.cancelled_format", "Format declined; USB stick was not modified"))
+            return
+
+        tmp = pathlib.Path(tempfile.mkdtemp(prefix="hng-usb-stick-"))
+        try:
+            self.ui.step("usb_stick", "progress", text("usb_stick.copying", "Copying the Hub's configuration and firmware files"))
+            upper_tar, cache_tar, pskeys = self.pull_hub_seed(tmp / "seed", copy_data=self.args.usb_stick_copy_data)
+            staging = tmp / "stage"
+            host_usb_stick.stage_usb_boot_tree(
+                staging, system=system, kernel=kernel, rootfs=rootfs,
+                kpkgs=kpkgs, upper_tar=upper_tar, cache_tar=cache_tar, pskeys=pskeys,
+            )
+            self.ui.step("usb_stick", "progress", text("usb_stick.formatting", "Formatting {label} as ext4 and writing files",
+                                                       label=stick.display_label()))
+            try:
+                self.format_usb_stick(stick, staging, mke2fs)
+            except RuntimeError as e:
+                raise StepFailed("usb_stick_format", text("error.usb_stick_format", "Could not prepare the USB stick: {error}", error=str(e))) from None
+        finally:
+            _shutil.rmtree(tmp, ignore_errors=True)
+
+        self.usb_stick_ready = True
+        self.ui.step("usb_stick", "done",
+                     text("usb_stick.done", "USB boot stick is ready. Unplug the Hub and the stick, connect them "
+                          "together with a powered USB hub or OTG Y-cable, and power on."))
+
 
 def _relocated_ip(output: str) -> str | None:
     """Return a validated private IPv4 address from a HUB_RELOCATED_IP= line, or None."""
@@ -782,11 +1037,15 @@ def install(ui: Ui, installer: Installer) -> int:
         # the address once known: the window retries with --hub-ip, which a USB-rooted Hub needs
         ui.result(status, hub={"address": installer.ip} if installer.ip else None, rollback=installer.rollback,
                   error={"step": installer.current, "code": code, "message": message,
-                         "hint": getattr(e, "hint", None) or installer.rerun_hint()})
+                         "hint": getattr(e, "hint", None) or installer.rerun_hint()},
+                  reconnect_network=installer.disconnected_network,
+                  usb_stick_ready=installer.usb_stick_ready)
         return 1 if status == "failed" else 2
     ip = installer.ip
     ui.result("ok", hub={"address": ip, "web_ui": f"http://{ip}:{WEB_UI_PORT}/app/"},
-              backup=str(installer.backup) if installer.backup else None, rollback=installer.rollback)
+              backup=str(installer.backup) if installer.backup else None, rollback=installer.rollback,
+              reconnect_network=installer.disconnected_network,
+              usb_stick_ready=installer.usb_stick_ready)
     return 0
 
 
@@ -804,6 +1063,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                    help="U-Boot-NG, the USB recovery bootloader (a Pro 2400: recovery over the network): installed "
                         "by default when the Hub has none or an older one. Online updates with a new Linux system "
                         "need it. With it, Pair held at power-on starts USB recovery, not the factory reset")
+    p.add_argument("--usb-stick", action="store_true",
+                   help="prepare a removable USB stick plugged into this computer to boot the Hub over USB")
+    p.add_argument("--usb-stick-system", default="main",
+                   help="system name on the USB boot stick (default: main)")
+    p.add_argument("--usb-stick-copy-data", action=argparse.BooleanOptionalAction, default=True,
+                   help="copy the Hub's Harmony-NG settings, Wi-Fi, and SSH keys to the USB stick (default: yes)")
     p.add_argument("--skip-fw-check", action="store_true", help="no Logitech firmware check in the USB root step")
     p.add_argument("--no-backup", action="store_true",
                    help="passed to the root tools: no stock backup of the Hub; they ask first (not with --yes), as it is "

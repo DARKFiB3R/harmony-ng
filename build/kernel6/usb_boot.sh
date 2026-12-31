@@ -50,6 +50,7 @@ LOCK=${USB_BOOT_LOCK:-/tmp/ota_update.lock}
 PROC_MTD=${USB_BOOT_MTD:-/proc/mtd}
 KPKG=${USB_BOOT_KPKG:-/cache/kernel6/pkg}
 KPKG_BUILD=${USB_BOOT_KPKG_BUILD:-/usr/lib/kernel6/kpkg.build}
+SYS_BLOCK=${USB_BOOT_SYS_BLOCK:-/sys/block}
 
 die() { echo "$ME: $*" >&2; [ "$MNT" = /tmp/usbboot ] && umount /tmp/usbboot 2>/dev/null; exit 1; }
 # a system name: 1 to 32 letters, digits, . _ -, not starting with a dot (no . or .., and the
@@ -149,9 +150,14 @@ format)
     dev="$2"
     [ "$3" = --yes ] || die "format erases $dev: run it with --yes"
     case "$dev" in /dev/sd[a-z]) ;; *) die "$dev is not a USB disk (/dev/sdX)" ;; esac
+    take_lock
     grep -q " $USB " "$MOUNTS" && die "booted from a USB stick: format from the flash system"
     [ -n "$(sh "$USB_STORAGE" devices 2>/dev/null)" ] || sh "$USB_STORAGE" scan > /dev/null || die "no USB host mode"
     [ -b "$dev" ] || die "$dev not found"
+    if [ -e "$SYS_BLOCK/${dev#/dev/}" ]; then
+        sys_path=$(readlink -f "$SYS_BLOCK/${dev#/dev/}" 2>/dev/null || true)
+        case "$sys_path" in */usb*) ;; *) die "$dev is not on the USB bus" ;; esac
+    fi
     for m in $(grep "^$dev" "$MOUNTS" | cut -d' ' -f2); do umount "$m" || die "$m busy"; done
     MKFS=$(ls /cache/kernel6/pkg/*/usb-storage/bin/mke2fs 2>/dev/null | head -n 1)
     [ -x "$MKFS" ] || MKFS=$(command -v mkfs.ext4) || die "mke2fs missing (the usb-storage package)"
@@ -180,6 +186,7 @@ install)
         *) die "usage: install <name> <uImage> <rootfs.sqfs> [--copy-data] [--replace]" ;;
         esac
     done
+    take_lock
     stick
     S=$MNT/harmony/$2
     T=$MNT/harmony/.$2.new
@@ -258,6 +265,7 @@ packages)
     [ -n "$3" ] || die "usage: packages <name> <package.tar.gz>..."
     sys=$2
     shift 2
+    take_lock
     stick
     S=$MNT/harmony/$sys
     [ -f "$S/uImage" ] || die "no system $sys"

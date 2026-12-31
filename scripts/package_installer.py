@@ -142,14 +142,44 @@ def seven_zip_unix(archive: str, sha: str, binary: str) -> Component:
                      ((binary, "7zz"), *SEVEN_ZIP_TEXTS), ("7zz", "i"), "SquashFS", SEVEN_ZIP_WHY)
 
 
+PLATFORM_TOOLS = "https://dl.google.com/android/repository/"
+MKE2FS_WHY = "formats a Harmony Hub USB boot stick as ext4 from this computer (tools/host_usb_stick.py)"
+MKE2FS_LICENCE = "GNU GPL v2 (e2fsprogs) and Apache 2.0 (Android SDK Platform-Tools, NOTICE.txt)"
+MKE2FS_MACOS_DL = Download(
+    PLATFORM_TOOLS + "platform-tools_r35.0.2-darwin.zip",
+    "1820078db90bf21628d257ff052528af1c61bb48f754b3555648f5652fa35d78",
+)
+MKE2FS_MACOS = Component(
+    "e2fsprogs",
+    "e2fsprogs mke2fs (Android SDK Platform-Tools r35.0.2)",
+    MKE2FS_LICENCE,
+    MKE2FS_MACOS_DL,
+    (
+        ("platform-tools/mke2fs", "mke2fs"),
+        ("platform-tools/mke2fs.conf", "mke2fs.conf"),
+        ("platform-tools/lib64/libc++.dylib", "lib64/libc++.dylib"),
+        ("platform-tools/NOTICE.txt", "NOTICE.txt"),
+    ),
+    ("mke2fs", "-V"),
+    "mke2fs",
+    MKE2FS_WHY,
+)
+
+
 COMPONENTS: dict[str, tuple[Component, ...]] = {
     # 7zzs: the static build, for any glibc
     "linux-x64": (seven_zip_unix("7z2606-linux-x64.tar.xz",
                                  "2b539cf067b2ad48e1baa5093dbaa8818b73542d1222a0ffde9dc5f2922ea62e", "7zzs"),),
-    "macos-arm64": (seven_zip_unix("7z2606-mac.tar.xz",
-                                   "b6f17920b4240940461dac8ef4009891881ac44d2a5ead625ede2ec8472185dd", "7zz"),),
-    "macos-x64": (seven_zip_unix("7z2606-mac-x64.tar.xz",
-                                 "3af68b124052da7fc2a246c96b0bea6a68bfee389baa788f4cead1a133445586", "7zz"),),
+    "macos-arm64": (
+        seven_zip_unix("7z2606-mac.tar.xz",
+                       "b6f17920b4240940461dac8ef4009891881ac44d2a5ead625ede2ec8472185dd", "7zz"),
+        MKE2FS_MACOS,
+    ),
+    "macos-x64": (
+        seven_zip_unix("7z2606-mac-x64.tar.xz",
+                       "3af68b124052da7fc2a246c96b0bea6a68bfee389baa788f4cead1a133445586", "7zz"),
+        MKE2FS_MACOS,
+    ),
     "windows-x64": (
         # The installer is a 7z archive: 7zr.exe unpacks it, nothing is installed
         Component("7zip", "7-Zip 26.06", SEVEN_ZIP_LICENCE,
@@ -165,6 +195,23 @@ COMPONENTS: dict[str, tuple[Component, ...]] = {
                   ("ssh.exe", "-V"), "OpenSSH",
                   "ssh, scp and ssh-keygen reach the Hub and the remotes; Windows' optional OpenSSH Client may be "
                   "missing (LTSC, Server, removed); used only when PATH has none"),
+        Component(
+            "e2fsprogs",
+            "e2fsprogs mke2fs (Android SDK Platform-Tools r35.0.2)",
+            MKE2FS_LICENCE,
+            Download(
+                PLATFORM_TOOLS + "platform-tools_r35.0.2-win.zip",
+                "2975a3eac0b19182748d64195375ad056986561d994fffbdc64332a516300bb9",
+            ),
+            (
+                ("platform-tools/mke2fs.exe", "mke2fs.exe"),
+                ("platform-tools/mke2fs.conf", "mke2fs.conf"),
+                ("platform-tools/NOTICE.txt", "NOTICE.txt"),
+            ),
+            ("mke2fs.exe", "-V"),
+            "mke2fs",
+            MKE2FS_WHY,
+        ),
     ),
 }
 
@@ -255,7 +302,9 @@ def unpack_component(component: Component, archive: pathlib.Path, via: pathlib.P
         folder = bundle / component.folder
         folder.mkdir()
         for member, name in component.files:
-            shutil.copy2(work / member, folder / name)
+            dest = folder / name
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(work / member, dest)
     write_source(folder, component.title, component.download, component.licence)
     return folder
 

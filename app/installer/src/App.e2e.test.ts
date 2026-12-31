@@ -458,6 +458,7 @@ describe('the installer window', () => {
       'Linux 6.18 system',
       'Install Harmony-NG',
       'Check the Hub',
+      'USB boot stick',
     ]);
   });
 

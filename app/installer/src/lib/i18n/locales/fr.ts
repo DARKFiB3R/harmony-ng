@@ -29,6 +29,10 @@ const fr: InstallerCatalog = {
     uboot_ng: 'Installer la récupération USB (U-Boot-NG)',
     uboot_ng_hint:
       'Recommandé. Un chargeur d’amorçage qui permet de réparer par USB, ou par le réseau pour un Hub Pro 2400, un Hub qui ne démarre plus, sans câble série. Les mises à jour en ligne avec un nouveau système Linux en ont besoin. Avec lui, maintenir Pair à la mise sous tension lance la récupération USB au lieu de la réinitialisation d’usine. Un Hub qui a déjà cette version reste tel quel.',
+    usb_stick: 'Préparer une clé USB de démarrage',
+    usb_stick_hint:
+      'Formater une clé USB amovible branchée sur cet ordinateur (ext4, fichiers Harmony-NG, réglages et pilotes copiés) pour démarrer le Hub avec un hub USB alimenté ou un câble en Y OTG.',
+
     stopped: 'L’installation a été arrêtée.',
     network: 'Hubs sur votre réseau',
     searching: 'Recherche des Hubs sur votre réseau…',
@@ -60,6 +64,7 @@ const fr: InstallerCatalog = {
     deploy: 'Installer Harmony-NG',
     kernel6: 'Système Linux 6.18',
     verify: 'Vérifier le Hub',
+    usb_stick: 'Clé USB de démarrage',
   },
   steps_remote: {
     detect: 'Trouver la télécommande',
@@ -132,6 +137,9 @@ const fr: InstallerCatalog = {
     confirm_uncut: 'Arrêter après cette partie',
   },
   done: {
+    reconnect_network: 'Reconnectez maintenant votre réseau (Wi-Fi, Ethernet ou VPN).',
+    usb_stick_ready:
+      'La clé USB de démarrage est prête. Débranchez le Hub et la clé de l’ordinateur, reliez-les avec un hub USB alimenté ou un câble en Y OTG (2 A ou plus), puis allumez le Hub.',
     recovery_title: 'Le Hub est réparé',
     recovery_hint:
       'Le Hub fonctionne avec le système Linux 6.18 de cette version, avec ses réglages. Un Hub dont l’installation ou le retour arrière a été interrompu doit relancer cet outil. Son interface web peut mettre une minute à répondre.',
@@ -283,7 +291,18 @@ const fr: InstallerCatalog = {
     unknown: 'Un problème est survenu : {detail}',
   },
   script: {
+    usb_stick: {
+      skipped: 'La préparation d’une clé USB de démarrage n’a pas été sélectionnée',
+      looking: 'Recherche d’une clé USB amovible sur cet ordinateur',
+      none_skipped: 'Aucune clé USB sélectionnée ; le Hub reste sur la mémoire flash',
+      cancelled_format: 'Formatage refusé ; la clé USB n’a pas été modifiée',
+      copying: 'Copie de la configuration et des fichiers firmware du Hub',
+      formatting: 'Formatage de {label} en ext4 et écriture des fichiers',
+      done: 'La clé USB de démarrage est prête. Débranchez le Hub et la clé, reliez-les avec un hub USB alimenté ou un câble en Y OTG, puis allumez le Hub.',
+    },
     check: {
+      network_conflict_hub: 'Le réseau {interfaces} chevauche le réseau USB du Hub (192.168.7.x)',
+      network_conflict_remote: 'Le réseau {interfaces} chevauche le réseau USB de la télécommande (192.168.2.x)',
       system: '{system}',
       ssh_client: '{version}',
       no_ssh_client: 'Le client OpenSSH est introuvable ({missing})',
@@ -324,6 +343,9 @@ const fr: InstallerCatalog = {
       speed: 'Liaison : {up} Ko/s à l’envoi, {down} Ko/s à la réception',
     },
     detect: {
+      waiting_disconnect: 'En attente de la déconnexion de {interfaces}',
+      waiting_reconnect: 'En attente de la reconnexion du réseau',
+      remote_waiting_disconnect: 'En attente de la déconnexion de {interfaces}',
       recovery_searching: 'Recherche d’un Hub en récupération USB, par USB et sur le réseau',
       recovery_usb: 'Hub en récupération USB trouvé par USB ({version})',
       recovery_udp: 'Hub en récupération trouvé sur le réseau à {address} ({version})',
@@ -429,6 +451,17 @@ const fr: InstallerCatalog = {
         'L’interface de la télécommande {version} tourne ; la télécommande n’est pas encore appairée avec un Hub',
     },
     prompt: {
+      icons_archive: 'Créer {file} maintenant (environ 1 350 icônes d’appareils et d’activités, à partir d’une sauvegarde de télécommande sur cet ordinateur s’il y en a une, sinon depuis le firmware Logitech) ?',
+      network_conflict_hub: 'Cet ordinateur est connecté à {interfaces}, ce qui chevauche le réseau USB du Hub (192.168.7.x). Comment souhaitez-vous continuer ?',
+      conflict_usb: 'Continuer par USB (déconnecter le réseau temporairement)',
+      conflict_lan: 'Passer à l’installation par le réseau (LAN)',
+      network_reconnect_hub: 'Reconnectez votre réseau maintenant afin que l’installateur puisse joindre le Hub sur votre réseau local. Prêt à attendre la reconnexion ?',
+      network_conflict_remote: 'Cet ordinateur est connecté à {interfaces}, ce qui chevauche le réseau USB de la télécommande (192.168.2.x). Déconnectez ce réseau temporairement avant de continuer (gardez-le connecté seulement si vous avez encore besoin de vérifier le firmware en ligne). Prêt à déconnecter et attendre ?',
+      usb_stick_none: 'Aucune clé USB amovible n’a été trouvée sur cet ordinateur. Branchez une clé USB et vérifiez à nouveau ? (Non ignore la préparation.)',
+      usb_stick_device: 'Choisissez la clé USB à effacer et préparer pour démarrer ce Hub',
+      usb_stick_option: '{label}',
+      usb_stick_skip: 'Ignorer la préparation de la clé USB (laisser le Hub sur la flash)',
+      usb_stick_format: 'Effacer TOUTES les données sur {label} (série {serial}) et y installer le système de démarrage du Hub « {system} » ?',
       host_key:
         'La clé d’hôte SSH de {ip} a changé (Hub rouvert, réinitialisé ou remplacé ?). Oublier l’ancienne clé et faire confiance à la nouvelle ?',
       hub_ip: 'L’adresse IP du Hub sur votre réseau',
@@ -450,8 +483,7 @@ const fr: InstallerCatalog = {
         'Le Hub est-il alimenté par une source sur batterie (batterie externe, ordinateur portable) ? Une coupure de courant pendant l’écriture du noyau peut le rendre inutilisable. Tout le contenu de /cache sauf les indicateurs de démarrage est effacé (l’installation remet ensuite les fichiers de Harmony-NG).',
       firmware_update:
         'Le firmware n’est pas le plus récent. Télécharger et installer d’abord le dernier firmware officiel ({version}) ?',
-      icons:
-        '{file} est introuvable. Le créer maintenant (environ 1 350 icônes d’appareils et d’activités, depuis une sauvegarde de télécommande sur cet ordinateur s’il y en a une, sinon depuis le firmware de télécommande de Logitech) ?',
+      icons: 'La configuration de votre Hub nécessite {count} icône(s) standard. Télécharger le firmware de la télécommande Logitech pour extraire et transférer uniquement ces icônes (pas l’archive complète) ?',
       fallback_wifi_ssid:
         'Nom du réseau Wi-Fi de secours (laisser vide pour passer, Ethernet seulement)',
       fallback_wifi_password: 'Mot de passe Wi-Fi de secours (vide pour un réseau ouvert)',
@@ -466,6 +498,16 @@ const fr: InstallerCatalog = {
         'La télécommande redémarre sur le système Linux 6.18, plusieurs fois avec la récupération USB (U-Boot-NG). Gardez-la chargée et sur son câble USB jusqu’à son retour (10 à 40 minutes avec sa sauvegarde, plus avec la récupération USB). Continuer ?',
     },
     error: {
+      network_conflict: 'Le réseau en conflit ({interfaces}) est toujours actif : le périphérique USB n’a pas été retesté.',
+      network_reconnect: 'Aucune connexion réseau locale n’a été détectée avant le passage à l’installation réseau.',
+      remote_network_conflict: 'Le réseau en conflit ({interfaces}) est toujours actif : la télécommande n’a pas été retestée.',
+      usb_stick_name: 'Nom de système invalide pour la clé USB : {name}.',
+      usb_stick_images: 'harmony-hub-usb.uImage ou harmony-hub-rootfs.sqfs est absent de cette version.',
+      usb_stick_mke2fs: 'mke2fs (e2fsprogs) est introuvable sur cet ordinateur : la clé USB ne peut pas être formatée en ext4.',
+      usb_stick_no_uboot: 'Ce Hub n’a pas U-Boot-NG d’installé, indispensable pour démarrer sur une clé USB.',
+      usb_stick_missing: 'La clé USB sélectionnée n’est plus disponible.',
+      usb_stick_seed: 'Impossible de copier les données du Hub pour la clé USB.',
+      usb_stick_format: 'Impossible de préparer la clé USB : {error}',
       recovery_not_found: 'Aucun Hub en récupération USB n’a été trouvé en {limit} s.',
       recovery_several: '{count} Hubs en récupération USB ont été trouvés.',
       recovery_images: 'Le système Linux 6.18 de cette version est inutilisable : {detail}',
@@ -543,6 +585,12 @@ const fr: InstallerCatalog = {
       remote_hub_on_usb: 'Un Harmony Hub est sur USB, pas une télécommande.',
     },
     hint: {
+      network_conflict: 'Déconnectez {interfaces} (Wi-Fi, Ethernet ou VPN), puis relancez l’installation.',
+      network_reconnect: 'Reconnectez votre réseau Wi-Fi ou Ethernet, puis relancez l’installation.',
+      remote_network_conflict: 'Déconnectez {interfaces} (Wi-Fi, Ethernet ou VPN), puis relancez l’installation.',
+      usb_stick_images: 'Utilisez une archive de version complète incluant kernel6/harmony-hub-usb.uImage.',
+      usb_stick_mke2fs: 'Installez e2fsprogs (Linux/macOS) ou utilisez l’archive complète de l’installateur, puis réessayez.',
+      usb_stick_no_uboot: 'Relancez l’installation avec la récupération USB (U-Boot-NG) activée.',
       recovery_not_found:
         'Maintenez Pair enfoncé en branchant le Hub, jusqu’à ce que son voyant devienne orange, puis recommencez. Un Hub Pro 2400, ou un Hub avec un adaptateur Ethernet USB, doit être sur ce réseau en Ethernet.',
       recovery_several: 'Ne branchez que le Hub à réparer, puis recommencez.',

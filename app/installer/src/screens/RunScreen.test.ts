@@ -127,7 +127,7 @@ describe('RunScreen', () => {
     await tick();
     expect(
       within(screen.getByRole('list', { name: 'Install steps' })).getAllByRole('listitem'),
-    ).toHaveLength(7);
+    ).toHaveLength(8);
     expect(row('Find the Hub')).toHaveTextContent('Done');
     expect(row('Find the Hub')).toHaveTextContent('detect done');
     expect(row('Wi-Fi')).toHaveTextContent('Skipped');

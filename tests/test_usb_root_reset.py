@@ -201,5 +201,61 @@ class Convert(unittest.TestCase):
         self.assertTrue((self.top / "data/upper/etc/devices.json").exists(), "an ordinary system: nothing moves")
 
 
+@unittest.skipUnless(SH, "no sh")
+class Seed(unittest.TestCase):
+    """usb_root.sh --seed: unpack a host-prepared stick's .seed/ tarballs, PSKEYs, and kpkgs."""
+
+    def setUp(self):
+        import io
+        import tarfile
+
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.s = pathlib.Path(self.tmp.name) / "main"
+        seed = self.s / ".seed"
+        (seed / "firmware").mkdir(parents=True)
+        (seed / "kpkg").mkdir(parents=True)
+        (seed / "firmware" / PSR).write_bytes(b"pskey-seed")
+
+        def write_tar(path: pathlib.Path, files: dict[str, bytes], symlinks: dict[str, str] | None = None) -> None:
+            with tarfile.open(path, "w:gz") as tar:
+                for name, data in files.items():
+                    info = tarfile.TarInfo(name)
+                    info.size = len(data)
+                    info.mode = 0o644
+                    tar.addfile(info, io.BytesIO(data))
+                for name, target in (symlinks or {}).items():
+                    info = tarfile.TarInfo(name)
+                    info.type = tarfile.SYMTYPE
+                    info.linkname = target
+                    tar.addfile(info)
+
+        write_tar(
+            seed / "upper.tar.gz",
+            {"harmony/config/devices.json": b'{"ok":true}'},
+            {"harmony/icons.tar.gz": "/cache/icons.tar.gz"},
+        )
+        write_tar(seed / "cache.tar.gz", {"plugins/p.so": b"plugin-bin"})
+        write_tar(seed / "kpkg" / "usb-wifi.tar.gz", {"PACKAGE": b"name=usb-wifi\nbuild=abcd1234\n"})
+
+    def seed(self) -> subprocess.CompletedProcess:
+        return subprocess.run([SH, str(SCRIPT), "--seed", str(self.s)], capture_output=True, text=True)
+
+    def test_seed_unpacks_data_cache_pskeys_kpkg_and_cleans_up(self):
+        res = self.seed()
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertEqual((self.s / "data/upper/harmony/config/devices.json").read_bytes(), b'{"ok":true}')
+        self.assertEqual((self.s / "data/upper/harmony/icons.tar.gz").readlink().as_posix(), "/cache/icons.tar.gz")
+        self.assertEqual((self.s / "cache/plugins/p.so").read_bytes(), b"plugin-bin")
+        self.assertEqual((self.s / "data/upper/kernel6/firmware" / PSR).read_bytes(), b"pskey-seed")
+        self.assertTrue((self.s / "cache/kernel6/pkg/abcd1234/usb-wifi/PACKAGE").is_file())
+        self.assertFalse((self.s / ".seed").exists())
+
+    def test_seed_is_idempotent_without_seed_dir(self):
+        shutil.rmtree(self.s / ".seed")
+        res = self.seed()
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

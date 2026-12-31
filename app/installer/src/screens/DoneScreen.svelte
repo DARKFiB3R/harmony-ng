@@ -18,6 +18,8 @@
   const remote = $derived(install.result?.remote);
   const backup = $derived(install.result?.backup);
   const noWayBack = $derived(install.result?.rollback === 'none');
+  const reconnectNetwork = $derived(install.result?.reconnect_network === true);
+  const usbStickReady = $derived(install.result?.usb_stick_ready === true);
 </script>
 
 {#if install.device === 'recovery'}
@@ -36,6 +38,9 @@
   <ScreenTitle title={ti('done.remote_title')} />
   {#if noWayBack}
     <Banner tone="warning" message={ti('done.no_rollback_remote')} />
+  {/if}
+  {#if reconnectNetwork}
+    <Banner tone="info" message={ti('done.reconnect_network')} />
   {/if}
   <ListGroup>
     {#if remote?.version}
@@ -62,6 +67,12 @@
   <ScreenTitle title={ti('done.title')} />
   {#if noWayBack}
     <Banner tone="warning" message={ti('done.no_rollback')} />
+  {/if}
+  {#if usbStickReady}
+    <Banner tone="info" message={ti('done.usb_stick_ready')} />
+  {/if}
+  {#if reconnectNetwork}
+    <Banner tone="info" message={ti('done.reconnect_network')} />
   {/if}
   <ListGroup>
     {#if hub}

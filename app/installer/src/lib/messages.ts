@@ -92,7 +92,7 @@ export function failureText(failure: Failure): { message: string; hint?: string 
 
 /** A step's name, for the device it installs (`network` is the remote's alone). */
 export function stepLabel(id: StepId, device: Device): string {
-  if (id === 'network' || (device === 'remote' && id !== 'wifi')) {
+  if (id === 'network' || (device === 'remote' && id !== 'wifi' && id !== 'usb_stick')) {
     return ti(`steps_remote.${id}` as const);
   }
   return ti(`steps.${id}` as const);

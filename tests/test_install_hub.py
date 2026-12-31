@@ -50,7 +50,7 @@ SOURCES = {"tool", "usb", "ssh", "hub", "http", "lan"}
 RESULT_STATUS = {"ok", "failed", "cancelled"}
 KEY = re.compile(r"[a-z0-9_]+\.[a-z0-9_]+")
 # a message key of the script: a step id, or a kind of text
-SCRIPT_KEY = re.compile(r"(?:detect|wifi|root|backup|kernel6|deploy|verify|prompt|error|hint|stop)\.[a-z0-9_]+")
+SCRIPT_KEY = re.compile(r"(?:detect|wifi|root|backup|kernel6|deploy|verify|usb_stick|prompt|error|hint|stop)\.[a-z0-9_]+")
 MADE: set[str] = set()   # the message keys the tests made the script produce
 RAN: set[type] = set()   # the test classes that ran (the key check needs them all)
 
@@ -481,7 +481,7 @@ class HappyPaths(Base):
         self.assertEqual(self.run_json(answers=USB_ANSWERS), 0)
         self.assertEqual(self.tools(), ["root_hub_usb.py", "install_kernel6.py", "deploy_hub.py"])
         self.assertEqual(self.final_status(), {"detect": "done", "wifi": "skipped", "root": "done", "backup": "done",
-                                               "kernel6": "done", "deploy": "done", "verify": "done"})
+                                               "kernel6": "done", "deploy": "done", "verify": "done", "usb_stick": "skipped"})
         order = [e["id"] for e in self.events if e["type"] == "step"]
         self.assertEqual(sorted(set(order), key=order.index), list(ih.STEPS), "steps come in the contract's order")
         self.assertEqual(self.result["hub"], {"address": IP, "web_ui": f"http://{IP}:8089/app/"})
@@ -610,7 +610,7 @@ class Resume(Base):
         self.hub.rooted = True
         self.run_json("--hub-ip", IP, answers=[{"id": "battery", "value": True}])
         self.assertEqual(self.final_status(), {"detect": "done", "wifi": "skipped", "root": "skipped", "backup": "done",
-                                               "kernel6": "done", "deploy": "done", "verify": "done"})
+                                               "kernel6": "done", "deploy": "done", "verify": "done", "usb_stick": "skipped"})
         self.assertEqual(self.tools(), ["root_hub_usb.py", "install_kernel6.py", "deploy_hub.py"])
         self.assertIn("--backup-only", self.inst.calls[0][1], "a rooted Hub is never rooted again")
 
@@ -627,7 +627,7 @@ class Resume(Base):
         self.run_json("--hub-ip", IP, answers=[{"id": "battery", "value": True}])
         self.assertEqual(self.final_status(), {"detect": "done", "wifi": "skipped", "root": "skipped",
                                                "backup": "skipped", "kernel6": "skipped", "deploy": "done",
-                                               "verify": "done"})
+                                               "verify": "done", "usb_stick": "skipped"})
         self.assertEqual(self.tools(), ["install_kernel6.py", "deploy_hub.py"])
 
     def test_no_kernel6_on_6_18_skips_it(self):
@@ -930,7 +930,7 @@ class UsbHarmonyNg(Base):
         self.assertEqual(self.tools(), ["install_kernel6.py", "deploy_hub.py"], "no root tool, no key sent")
         self.assertEqual(self.final_status(), {"detect": "done", "wifi": "skipped", "root": "skipped",
                                                "backup": "skipped", "kernel6": "done", "deploy": "done",
-                                               "verify": "done"})
+                                               "verify": "done", "usb_stick": "skipped"})
         self.assertEqual(self.keys()["detect"], "detect.ssh_system")
         self.assertEqual(self.keys()["wifi"], "wifi.rooted")
         self.assertEqual(self.keys()["backup"], "backup.system")
@@ -948,7 +948,7 @@ class UsbHarmonyNg(Base):
         self.assertEqual(self.inst.calls[0][1], ["--ssh-key", f"{key}.pub"])
         self.assertEqual(self.keys(), {"detect": "detect.usb_ng", "wifi": "wifi.harmony_ng", "root": "root.done",
                                        "backup": "backup.system", "kernel6": "kernel6.done", "deploy": "deploy.done",
-                                       "verify": "verify.done"})
+                                       "verify": "verify.done", "usb_stick": "usb_stick.skipped"})
         root = [e for e in self.events if e["type"] == "step" and e["id"] == "root"]
         self.assertEqual([e["key"] for e in root], ["root.usb_key", "root.done"])
         self.assertEqual(set(self.hub.ssh_keys), {key})
@@ -1205,11 +1205,12 @@ class PromptDefaults(Case):
 
     def test_relayed_tool_questions_send_booleans(self):
         inst = ih.Installer(ih.Ui(True, out=(out := EventSink([])), err=io.StringIO(),
-                                  inp=io.StringIO('{"id":"icons","value":true}\n{"id":"tool_confirm","value":false}\n')),
+                                  inp=io.StringIO('{"id":"icons","value":true}\n{"id":"icons_archive","value":true}\n{"id":"tool_confirm","value":false}\n')),
                             ih.parse_args([]))
+        self.assertEqual(inst.answer("Your Hub's configuration needs 7 stock icon(s). Download Logitech's remote firmware to extract and transfer only those icons (not the full archive)? [Y/n] "), "y")
         self.assertEqual(inst.answer("Build icons.tar.gz now (about 1,350 device and activity icons: ...)? [Y/n] "), "y")
         self.assertEqual(inst.answer("Go on? [y/N] "), "n")
-        self.assertEqual([e["default"] for e in out.events if e["type"] == "prompt"], [True, False])
+        self.assertEqual([e["default"] for e in out.events if e["type"] == "prompt"], [True, True, False])
 
 
 class OrderRule(Base):
@@ -1317,7 +1318,7 @@ class Discovery(Base):
         self.assertEqual(self.result["status"], "ok")
         self.assertEqual(self.final_status(), {"detect": "done", "wifi": "skipped", "root": "skipped",
                                                "backup": "skipped", "kernel6": "skipped", "deploy": "done",
-                                               "verify": "done"})
+                                               "verify": "done", "usb_stick": "skipped"})
         self.assertEqual(self.tools(), ["install_kernel6.py", "deploy_hub.py"])
         self.assertEqual(self.hub.ng_asked, [], "SSH let it in: nothing more to ask")
         searching = [e for e in self.events if e["type"] == "step" and e["status"] == "progress"]
@@ -1640,7 +1641,8 @@ class ToolQuestions(Base):
         "battery-backed power source": "tool_confirm",
         "runs the stock kernel": "tool_confirm",
         "Write these local images": "tool_confirm",
-        "icons": "icons",
+        "stock icon(s)": "icons",
+        "Build self.icons_tar.name": "icons_archive",
         "Enter fallback Wi-Fi SSID": "fallback_wifi_ssid",
         "Enter fallback Wi-Fi password": "fallback_wifi_password",
     }
@@ -1722,12 +1724,14 @@ class ToolQuestions(Base):
         """The window translates a tool's question by its key, with what the question names; a question
         it has no key for keeps the tool's own words"""
         code = ("input('[?] Download and install latest official firmware (4.15.600) first? (y/N): ')\n"
+                "input(\"Your Hub's configuration needs 7 stock icon(s). Download Logitech's remote firmware to extract and transfer only those icons (not the full archive)? [Y/n] \")\n"
                 "input('Build icons.tar.gz now (about 1,350 icons: ...)? [Y/n] ')\n"
                 "input('SSID cannot be empty. Enter Wi-Fi SSID: ')\n"
                 "input(\"Enter Wi-Fi password for 'Home': \")\n"
                 "input('    Enter fallback Wi-Fi SSID (leave blank to skip for Ethernet-only): ')\n"
                 "input('Go on? [y/N] ')\n")
         rc, text, _ = self.run_child(code, [{"id": "firmware_update", "value": False}, {"id": "icons", "value": True},
+                                            {"id": "icons_archive", "value": True},
                                             {"id": "wifi_ssid", "value": "Home"},
                                             {"id": "wifi_password", "value": PASSWORD},
                                             {"id": "fallback_wifi_ssid", "value": ""},
@@ -1735,7 +1739,8 @@ class ToolQuestions(Base):
         self.assertEqual(rc, 0, text)
         self.assertEqual([(e["id"], e.get("key"), e.get("params")) for e in self.out.events if e["type"] == "prompt"],
                          [("firmware_update", "prompt.firmware_update", {"version": "4.15.600"}),
-                          ("icons", "prompt.icons", {"file": "icons.tar.gz"}),
+                          ("icons", "prompt.icons", {"count": "7"}),
+                          ("icons_archive", "prompt.icons_archive", {"file": "icons.tar.gz"}),
                           ("wifi_ssid", "prompt.wifi_ssid_empty", None),
                           ("wifi_password", "prompt.root_wifi_password", {"ssid": "Home"}),
                           ("fallback_wifi_ssid", "prompt.fallback_wifi_ssid", None),
@@ -2177,6 +2182,187 @@ class VerifyRelocation(unittest.TestCase):
             with self.assertRaises(ih.StepFailed) as ctx:
                 inst.step_verify()
         self.assertEqual(ctx.exception.code, "verify_failed")
+
+
+class NetworkConflictAndUsbStick(Case):
+    """Covers 192.168.7.x conflict flows (default USB, switch to LAN) and --usb-stick steps."""
+
+    def _inst(self, answers: list[dict], args: list[str]) -> tuple[ih.Installer, EventSink]:
+        sink = EventSink([])
+        inp = io.StringIO("".join(json.dumps(a) + "\n" for a in answers))
+        return ih.Installer(ih.Ui(True, out=sink, err=io.StringIO(), inp=inp), ih.parse_args(args)), sink
+
+    def test_hub_conflict_usb_waits_and_timeout_fails(self):
+        conflict = [ih.network_conflict.NetInterface("wlan0", "192.168.7.50", 24, False)]
+        inst, sink = self._inst([{"id": "network_conflict", "value": "usb"}], ["--method", "usb"])
+        inst.network_interfaces = lambda: conflict
+        inst.wait_network = lambda prev, *, until_clear=None, until_connected=False, on_tick=None: (
+            (on_tick(1, 180) if on_tick else None) or (True, [])
+        )
+        self.assertEqual(inst.handle_hub_usb_conflict(), "usb")
+        self.assertTrue(inst.disconnected_network)
+        prompt = next(e for e in sink.events if e["type"] == "prompt" and e["id"] == "network_conflict")
+        self.assertEqual(prompt["default"], "usb")
+
+        inst2, _ = self._inst([{"id": "network_conflict", "value": "usb"}], ["--method", "usb"])
+        inst2.network_interfaces = lambda: conflict
+        inst2.wait_network = lambda *a, **kw: (False, conflict)
+        with self.assertRaises(ih.StepFailed) as ctx:
+            inst2.handle_hub_usb_conflict()
+        self.assertEqual(ctx.exception.code, "network_conflict")
+
+    def test_hub_conflict_lan_reconnect_waits_and_timeout_fails(self):
+        conflict = [ih.network_conflict.NetInterface("wlan0", "192.168.7.50", 24, False)]
+        inst, _ = self._inst([
+            {"id": "network_conflict", "value": "lan"},
+            {"id": "network_reconnect", "value": True},
+        ], [])
+        inst.disconnected_network = True
+        seq = iter([conflict, []])
+        inst.network_interfaces = lambda: next(seq)
+        inst.wait_network = lambda prev, *, until_clear=None, until_connected=False, on_tick=None: (
+            (on_tick(1, 180) if on_tick else None) or (True, conflict)
+        )
+        self.assertEqual(inst.handle_hub_usb_conflict(), "lan")
+        self.assertFalse(inst.disconnected_network)
+
+        inst2, _ = self._inst([{"id": "network_reconnect", "value": True}], [])
+        inst2.disconnected_network = True
+        inst2.network_interfaces = lambda: []
+        inst2.wait_network = lambda *a, **kw: (False, [])
+        with self.assertRaises(ih.StepFailed) as ctx:
+            inst2.ensure_network_reconnected("detect")
+        self.assertEqual(ctx.exception.code, "network_reconnect")
+
+    def test_usb_stick_all_paths(self):
+        stick = ih.host_usb_stick.UsbStick(
+            id="/dev/sde", model="Ultra", vendor="SanDisk", serial="SER-42",
+            size_bytes=16 * 1024**3, is_usb=True, is_removable=True,
+        )
+        with tempfile.TemporaryDirectory() as td:
+            kdir = pathlib.Path(td)
+            kernel = kdir / "harmony-hub-usb.uImage"
+            rootfs = kdir / "harmony-hub-rootfs.sqfs"
+            mke2fs = kdir / "mke2fs"
+
+            # Missing images
+            inst, _ = self._inst([], ["--usb-stick"])
+            inst.usb_stick_files = lambda: (kernel, rootfs, [])
+            with self.assertRaises(ih.StepFailed) as ctx:
+                inst.step_usb_stick()
+            self.assertEqual(ctx.exception.code, "usb_stick_images")
+
+            kernel.write_bytes(b"k")
+            rootfs.write_bytes(b"r")
+
+            # Bad system name
+            inst, _ = self._inst([], ["--usb-stick", "--usb-stick-system", "../bad"])
+            with self.assertRaises(ih.StepFailed) as ctx:
+                inst.step_usb_stick()
+            self.assertEqual(ctx.exception.code, "usb_stick_args")
+
+            # Missing mke2fs
+            inst, _ = self._inst([], ["--usb-stick"])
+            inst.usb_stick_files = lambda: (kernel, rootfs, [])
+            inst.find_mke2fs = lambda: None
+            with self.assertRaises(ih.StepFailed) as ctx:
+                inst.step_usb_stick()
+            self.assertEqual(ctx.exception.code, "usb_stick_mke2fs")
+
+            mke2fs.write_bytes(b"m")
+
+            # Missing U-Boot-NG
+            inst, _ = self._inst([], ["--usb-stick"])
+            inst.usb_stick_files = lambda: (kernel, rootfs, [])
+            inst.find_mke2fs = lambda: mke2fs
+            inst.ssh = lambda cmd, **kw: mock.Mock(returncode=0, stdout="")
+            with self.assertRaises(ih.StepFailed) as ctx:
+                inst.step_usb_stick()
+            self.assertEqual(ctx.exception.code, "no_uboot_ng")
+
+            # No sticks found, declined retry
+            inst, _ = self._inst([{"id": "usb_stick_retry", "value": False}], ["--usb-stick"])
+            inst.usb_stick_files = lambda: (kernel, rootfs, [])
+            inst.find_mke2fs = lambda: mke2fs
+            inst.ssh = lambda cmd, **kw: mock.Mock(returncode=0, stdout='"u-boot-ng"\n')
+            inst.usb_sticks = lambda: []
+            inst.step_usb_stick()
+
+            # Missing stick after choice
+            inst, _ = self._inst([], ["--usb-stick"])
+            inst.usb_stick_files = lambda: (kernel, rootfs, [])
+            inst.find_mke2fs = lambda: mke2fs
+            inst.ssh = lambda cmd, **kw: mock.Mock(returncode=0, stdout='"u-boot-ng"\n')
+            inst.usb_sticks = lambda: [stick]
+            inst.ui.prompt = lambda *a, **kw: "/dev/ghost"
+            with self.assertRaises(ih.StepFailed) as ctx:
+                inst.step_usb_stick()
+            self.assertEqual(ctx.exception.code, "usb_stick_missing")
+
+            # Skip explicitly
+            inst, _ = self._inst([{"id": "usb_stick_device", "value": "skip"}], ["--usb-stick"])
+            inst.usb_stick_files = lambda: (kernel, rootfs, [])
+            inst.find_mke2fs = lambda: mke2fs
+            inst.ssh = lambda cmd, **kw: mock.Mock(returncode=0, stdout='"u-boot-ng"\n')
+            inst.usb_sticks = lambda: [stick]
+            inst.step_usb_stick()
+
+            # Declined format
+            inst, _ = self._inst([
+                {"id": "usb_stick_device", "value": "/dev/sde"},
+                {"id": "usb_stick_format", "value": False},
+            ], ["--usb-stick"])
+            inst.usb_stick_files = lambda: (kernel, rootfs, [])
+            inst.find_mke2fs = lambda: mke2fs
+            inst.ssh = lambda cmd, **kw: mock.Mock(returncode=0, stdout='"u-boot-ng"\n')
+            inst.usb_sticks = lambda: [stick]
+            inst.step_usb_stick()
+
+            # Seed pull error
+            inst, _ = self._inst([
+                {"id": "usb_stick_device", "value": "/dev/sde"},
+                {"id": "usb_stick_format", "value": True},
+            ], ["--usb-stick"])
+            inst.usb_stick_files = lambda: (kernel, rootfs, [])
+            inst.find_mke2fs = lambda: mke2fs
+            inst.ssh = lambda cmd, **kw: mock.Mock(returncode=0, stdout='"u-boot-ng"\n')
+            inst.usb_sticks = lambda: [stick]
+            inst.pull_hub_seed = lambda dest, copy_data: (_ for _ in ()).throw(
+                ih.StepFailed("usb_stick_seed", ih.text("error.usb_stick_seed", "Could not copy the Hub's data for the USB stick."))
+            )
+            with self.assertRaises(ih.StepFailed) as ctx:
+                inst.step_usb_stick()
+            self.assertEqual(ctx.exception.code, "usb_stick_seed")
+
+            # Format error
+            inst, _ = self._inst([
+                {"id": "usb_stick_device", "value": "/dev/sde"},
+                {"id": "usb_stick_format", "value": True},
+            ], ["--usb-stick"])
+            inst.usb_stick_files = lambda: (kernel, rootfs, [])
+            inst.find_mke2fs = lambda: mke2fs
+            inst.ssh = lambda cmd, **kw: mock.Mock(returncode=0, stdout='"u-boot-ng"\n')
+            inst.usb_sticks = lambda: [stick]
+            inst.pull_hub_seed = lambda dest, copy_data: (None, None, [])
+            inst.format_usb_stick = lambda s, staging, tool: (_ for _ in ()).throw(RuntimeError("boom"))
+            with self.assertRaises(ih.StepFailed) as ctx:
+                inst.step_usb_stick()
+            self.assertEqual(ctx.exception.code, "usb_stick_format")
+
+            # Happy path
+            inst, sink = self._inst([
+                {"id": "usb_stick_device", "value": "/dev/sde"},
+                {"id": "usb_stick_format", "value": True},
+            ], ["--usb-stick"])
+            inst.usb_stick_files = lambda: (kernel, rootfs, [])
+            inst.find_mke2fs = lambda: mke2fs
+            inst.ssh = lambda cmd, **kw: mock.Mock(returncode=0, stdout='"u-boot-ng"\n')
+            inst.usb_sticks = lambda: [stick]
+            inst.pull_hub_seed = lambda dest, copy_data: (None, None, [])
+            inst.format_usb_stick = lambda s, staging, tool: None
+            inst.step_usb_stick()
+            self.assertTrue(inst.usb_stick_ready)
+            self.assertTrue(any(e.get("id") == "usb_stick" and e.get("status") == "done" for e in sink.events))
 
 
 if __name__ == "__main__":

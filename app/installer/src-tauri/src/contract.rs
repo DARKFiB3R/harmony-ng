@@ -28,6 +28,8 @@ pub enum StepId {
     Kernel6,
     Deploy,
     Verify,
+    /// Host-side preparation of a bootable USB stick for the Hub (`install_hub.py --usb-stick`).
+    UsbStick,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -234,6 +236,12 @@ pub struct ResultEvent {
     /// The end of `diagnose.py`, whose findings are its [`CheckEvent`]s.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub diagnosed: bool,
+    /// True when the user disconnected a conflicting network for USB and should reconnect it now.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reconnect_network: bool,
+    /// True when a host-side USB boot stick was formatted and seeded in this run.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub usb_stick_ready: bool,
     /// Boxed: with its texts and keys, it would make every event as large as a result.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<Box<ResultError>>,

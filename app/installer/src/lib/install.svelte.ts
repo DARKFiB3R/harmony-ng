@@ -146,6 +146,8 @@ export class Install {
   startFresh = $state(false);
   /** The Linux 6.18 step also installs U-Boot-NG, USB recovery; off: --no-uboot-ng. */
   ubootNg = $state(true);
+  /** Prepare a removable USB stick on this computer to boot the Hub over USB (--usb-stick). */
+  usbStick = $state(false);
   /** The address of the Hub to repair, as typed; empty: the repair looks on USB and the network. */
   recoveryAddress = $state('');
   /** The next run takes no backup (--no-backup): chosen for one device, never kept for another. */
@@ -286,8 +288,15 @@ export class Install {
    * address an earlier result named. It inspects the Hub there and skips what is done if it answers.
    */
   async start(hubIp: string | null = this.#hubAddress): Promise<void> {
-    const { startFresh, skipBackup, ubootNg } = this;
-    await this.#run({ device: 'hub', hubIp, startFresh, skipBackup, ubootNg });
+    const { startFresh, skipBackup, ubootNg, usbStick } = this;
+    await this.#run({
+      device: 'hub',
+      hubIp,
+      startFresh,
+      skipBackup,
+      ubootNg: ubootNg || usbStick,
+      usbStick,
+    });
   }
 
   /** Starts a remote's run: install_remote.py finds the remote on USB and skips what is done. */

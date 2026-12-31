@@ -41,7 +41,7 @@ STOCK_REL, K6_REL = "2.6.37-ge384483", "6.18.2-harmony"
 GUID = "{4D36E972-E325-11CE-BFC1-08002BE10318}"
 REMOTE_UI = b"remote_ui of this release"
 REMOTE_UI_MD5 = hashlib.md5(REMOTE_UI).hexdigest()
-SCRIPT_KEY = re.compile(r"(?:detect|network|wifi|root|backup|kernel6|deploy|verify|prompt|error|hint|stop)\.[a-z0-9_]+")
+SCRIPT_KEY = re.compile(r"(?:detect|network|wifi|root|backup|kernel6|deploy|verify|usb_stick|prompt|error|hint|stop)\.[a-z0-9_]+")
 MADE: set[str] = set()   # the message keys the tests made the script produce
 REAL_TEXT = ir.text
 
@@ -1266,6 +1266,31 @@ class Process(unittest.TestCase):
         check_event(events[-1])
         self.assertEqual((res.returncode, events[-1]["error"]["code"]), (1, "no_ssh_client"))
         self.assertEqual(res.stderr, "", "no traceback")
+
+
+class RemoteNetworkConflict(Base):
+    def _inst(self, answers: list[dict]) -> tuple[ir.Installer, EventSink]:
+        sink = EventSink([])
+        inp = io.StringIO("".join(json.dumps(a) + "\n" for a in answers))
+        return ir.Installer(ir.Ui(True, out=sink, err=io.StringIO(), inp=inp), ir.parse_args([])), sink
+
+    def test_remote_conflict_waits_and_timeout_fails(self):
+        conflict = [ir.network_conflict.NetInterface("eth0", "192.168.2.99", 24, False)]
+        inst, sink = self._inst([{"id": "network_conflict", "value": True}])
+        inst.network_interfaces = lambda: conflict
+        inst.wait_network = lambda prev, *, until_clear=None, on_tick=None: (
+            (on_tick(1, 180) if on_tick else None) or (True, [])
+        )
+        inst.ensure_remote_subnet_clear("detect")
+        self.assertTrue(inst.disconnected_network)
+        self.assertTrue(any(e["type"] == "prompt" and e["id"] == "network_conflict" for e in sink.events))
+
+        inst2, _ = self._inst([{"id": "network_conflict", "value": True}])
+        inst2.network_interfaces = lambda: conflict
+        inst2.wait_network = lambda *a, **kw: (False, conflict)
+        with self.assertRaises(ir.StepFailed) as ctx:
+            inst2.ensure_remote_subnet_clear("detect")
+        self.assertEqual(ctx.exception.code, "network_conflict")
 
 
 if __name__ == "__main__":

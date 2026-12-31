@@ -29,6 +29,10 @@ const nl: InstallerCatalog = {
     uboot_ng: 'USB-herstel installeren (U-Boot-NG)',
     uboot_ng_hint:
       'Aanbevolen. Een bootloader waarmee een Hub die niet meer start via USB, of via het netwerk bij een Hub Pro 2400, hersteld kan worden, zonder seriële kabel. Online updates met een nieuw Linux-systeem hebben hem nodig. Daarmee start Pair ingedrukt bij het aanzetten het USB-herstel in plaats van de fabrieksreset. Een Hub die deze versie al heeft, blijft zoals hij is.',
+    usb_stick: 'USB-opstartstick voorbereiden',
+    usb_stick_hint:
+      'Een verwijderbare USB-stick op deze computer formatteren (ext4, Harmony-NG-bestanden, instellingen en stuurprogramma’s gekopieerd) zodat de Hub ervan kan opstarten met een gevoede USB-hub of OTG Y-kabel.',
+
     stopped: 'De installatie is gestopt.',
     network: 'Hubs op uw netwerk',
     searching: 'Hubs op uw netwerk zoeken…',
@@ -60,6 +64,7 @@ const nl: InstallerCatalog = {
     deploy: 'Harmony-NG installeren',
     kernel6: 'Linux 6.18-systeem',
     verify: 'De Hub controleren',
+    usb_stick: 'USB-opstartstick',
   },
   steps_remote: {
     detect: 'De afstandsbediening zoeken',
@@ -132,6 +137,9 @@ const nl: InstallerCatalog = {
     confirm_uncut: 'Stoppen na dit deel',
   },
   done: {
+    reconnect_network: 'Maak nu weer verbinding met je netwerk (wifi, ethernet of VPN).',
+    usb_stick_ready:
+      'De USB-opstartstick is klaar. Koppel de Hub en de stick los van deze computer, verbind ze met een gevoede USB-hub of OTG Y-kabel (2 A of meer) en schakel in.',
     recovery_title: 'De Hub is hersteld',
     recovery_hint:
       'De Hub draait het Linux 6.18-systeem van deze release, met zijn instellingen. Bij een Hub waarvan de installatie of terugzetting werd afgebroken, moet dat hulpmiddel opnieuw lopen. De webinterface kan een minuut nodig hebben om te antwoorden.',
@@ -283,7 +291,18 @@ const nl: InstallerCatalog = {
     unknown: 'Er ging iets mis: {detail}',
   },
   script: {
+    usb_stick: {
+      skipped: 'Voorbereiden van een USB-opstartstick is niet gekozen',
+      looking: 'Zoeken naar een verwijderbare USB-stick op deze computer',
+      none_skipped: 'Geen USB-stick gekozen; de Hub blijft op het flashgeheugen',
+      cancelled_format: 'Formatteren geweigerd; de USB-stick is niet gewijzigd',
+      copying: 'Configuratie en firmwarebestanden van de Hub kopiëren',
+      formatting: '{label} formatteren als ext4 en bestanden schrijven',
+      done: 'De USB-opstartstick is klaar. Koppel de Hub en de stick los, verbind ze met een gevoede USB-hub of OTG Y-kabel en schakel in.',
+    },
     check: {
+      network_conflict_hub: 'Netwerk {interfaces} overlapt met het USB-netwerk van de Hub (192.168.7.x)',
+      network_conflict_remote: 'Netwerk {interfaces} overlapt met het USB-netwerk van de afstandsbediening (192.168.2.x)',
       system: '{system}',
       ssh_client: '{version}',
       no_ssh_client: 'De OpenSSH-client is niet gevonden ({missing})',
@@ -325,6 +344,9 @@ const nl: InstallerCatalog = {
       speed: 'Verbinding: {up} KB/s heen, {down} KB/s terug',
     },
     detect: {
+      waiting_disconnect: 'Wachten tot {interfaces} wordt losgekoppeld',
+      waiting_reconnect: 'Wachten tot het netwerk weer verbinding maakt',
+      remote_waiting_disconnect: 'Wachten tot {interfaces} wordt losgekoppeld',
       recovery_searching: 'Een Hub in USB-herstel zoeken, via USB en op het netwerk',
       recovery_usb: 'Een Hub in USB-herstel gevonden via USB ({version})',
       recovery_udp: 'Een Hub in herstel gevonden op het netwerk op {address} ({version})',
@@ -429,6 +451,17 @@ const nl: InstallerCatalog = {
         'De interface van de afstandsbediening {version} draait; de afstandsbediening is nog niet gekoppeld aan een Hub',
     },
     prompt: {
+      icons_archive: '{file} nu maken (ongeveer 1.350 apparaat- en activiteitspictogrammen, uit een back-up van een afstandsbediening op deze computer als die er is, anders uit de firmware van Logitech)?',
+      network_conflict_hub: 'Deze computer is verbonden met {interfaces}, wat overlapt met het USB-netwerk van de Hub (192.168.7.x). Hoe wil je doorgaan?',
+      conflict_usb: 'Doorgaan via USB (netwerk tijdelijk loskoppelen)',
+      conflict_lan: 'Overschakelen naar installatie via het netwerk (LAN)',
+      network_reconnect_hub: 'Maak nu weer verbinding met je netwerk zodat de installer de Hub op je lokale netwerk kan bereiken. Klaar om te wachten tot de verbinding terug is?',
+      network_conflict_remote: 'Deze computer is verbonden met {interfaces}, wat overlapt met het USB-netwerk van de afstandsbediening (192.168.2.x). Verbreek dat netwerk tijdelijk voordat je doorgaat (houd het alleen verbonden als je nog de online firmwarecontrole nodig hebt). Klaar om los te koppelen en te wachten?',
+      usb_stick_none: 'Er is geen verwijderbare USB-stick gevonden op deze computer. Sluit een USB-stick aan en controleer opnieuw? (Nee slaat het voorbereiden over.)',
+      usb_stick_device: 'Kies de USB-stick die gewist en voorbereid wordt om deze Hub op te starten',
+      usb_stick_option: '{label}',
+      usb_stick_skip: 'Voorbereiden van USB-stick overslaan (Hub op flash houden)',
+      usb_stick_format: 'ALLE gegevens op {label} (serienummer {serial}) wissen en het Hub-opstartsysteem ‘{system}’ erop installeren?',
       host_key:
         'De SSH-hostsleutel van {ip} is veranderd (Hub opnieuw geopend, gereset of vervangen?). De oude sleutel vergeten en de nieuwe vertrouwen?',
       hub_ip: 'Het IP-adres van de Hub op je netwerk',
@@ -449,8 +482,7 @@ const nl: InstallerCatalog = {
         'Krijgt de Hub stroom van een bron met accu (powerbank, laptop)? Een stroomonderbreking terwijl de kernel wordt geschreven kan hem onbruikbaar maken. Alles in /cache behalve de opstartvlaggen wordt gewist (de installatie zet daarna de bestanden van Harmony-NG terug).',
       firmware_update:
         'De firmware is niet de nieuwste. Eerst de nieuwste officiële firmware ({version}) downloaden en installeren?',
-      icons:
-        '{file} is niet gevonden. Nu maken (ongeveer 1.350 apparaat- en activiteitpictogrammen, uit een back-up van een afstandsbediening op deze computer als die er is, anders uit de afstandsbedieningsfirmware van Logitech)?',
+      icons: 'De configuratie van je Hub heeft {count} standaardpictogram(men) nodig. De firmware van Logitechs afstandsbediening downloaden om alleen die pictogrammen uit te pakken en over te zetten (niet het hele archief)?',
       fallback_wifi_ssid:
         'Naam van het reserve-wifinetwerk (leeg laten om over te slaan, alleen Ethernet)',
       fallback_wifi_password: 'Wachtwoord van het reserve-wifinetwerk (leeg voor een open netwerk)',
@@ -464,6 +496,16 @@ const nl: InstallerCatalog = {
         'De afstandsbediening start opnieuw op met het Linux 6.18-systeem, een paar keer met USB-herstel (U-Boot-NG). Houd hem opgeladen en aan de USB-kabel tot hij terug is (10 tot 40 minuten met de back-up, langer met USB-herstel). Doorgaan?',
     },
     error: {
+      network_conflict: 'Het conflicterende netwerk ({interfaces}) is nog actief, dus het USB-apparaat is niet opnieuw geprobeerd.',
+      network_reconnect: 'Er is geen lokale netwerkverbinding gevonden voor de overstap naar netwerkinstallatie.',
+      remote_network_conflict: 'Het conflicterende netwerk ({interfaces}) is nog actief, dus de afstandsbediening is niet opnieuw geprobeerd.',
+      usb_stick_name: 'Ongeldige systeemnaam voor USB-stick: {name}.',
+      usb_stick_images: 'harmony-hub-usb.uImage of harmony-hub-rootfs.sqfs ontbreekt in deze uitgave.',
+      usb_stick_mke2fs: 'mke2fs (e2fsprogs) is niet gevonden op deze computer, dus de USB-stick kan niet als ext4 worden geformatteerd.',
+      usb_stick_no_uboot: 'Op deze Hub is geen U-Boot-NG geïnstalleerd; dat is nodig om vanaf een USB-stick op te starten.',
+      usb_stick_missing: 'De gekozen USB-stick is niet meer beschikbaar.',
+      usb_stick_seed: 'Kon de gegevens van de Hub niet kopiëren voor de USB-stick.',
+      usb_stick_format: 'Kon de USB-stick niet voorbereiden: {error}',
       recovery_not_found: 'Binnen {limit} s is geen Hub in USB-herstel gevonden.',
       recovery_several: 'Er zijn {count} Hubs in USB-herstel gevonden.',
       recovery_images: 'Het Linux 6.18-systeem van deze release is niet bruikbaar: {detail}',
@@ -543,6 +585,12 @@ const nl: InstallerCatalog = {
       remote_hub_on_usb: 'Er zit een Harmony Hub op USB, geen afstandsbediening.',
     },
     hint: {
+      network_conflict: 'Verbreek {interfaces} (wifi, ethernet of VPN) en start de installatie opnieuw.',
+      network_reconnect: 'Maak weer verbinding met je wifi- of ethernetnetwerk en start de installatie opnieuw.',
+      remote_network_conflict: 'Verbreek {interfaces} (wifi, ethernet of VPN) en start de installatie opnieuw.',
+      usb_stick_images: 'Gebruik een compleet uitgavepakket met kernel6/harmony-hub-usb.uImage.',
+      usb_stick_mke2fs: 'Installeer e2fsprogs (Linux/macOS) of gebruik het volledige installatiepakket en probeer opnieuw.',
+      usb_stick_no_uboot: 'Start de installatie opnieuw met USB-herstel (U-Boot-NG) ingeschakeld.',
       recovery_not_found:
         'Houd Pair ingedrukt terwijl u de Hub aansluit, tot het lampje oranje wordt, en begin opnieuw. Een Hub Pro 2400, of een Hub met een USB-ethernetadapter, moet via Ethernet op dit netwerk zitten.',
       recovery_several: 'Sluit alleen de Hub aan die u wilt herstellen en begin opnieuw.',

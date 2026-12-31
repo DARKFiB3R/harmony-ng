@@ -15,7 +15,7 @@ describe('Install', () => {
     const install = await started(backend);
     expect(backend.start).toHaveBeenCalledWith(
       READY.script,
-      { device: 'hub', hubIp: null, startFresh: false, skipBackup: false, ubootNg: true },
+      { device: 'hub', hubIp: null, startFresh: false, skipBackup: false, ubootNg: true, usbStick: false },
       expect.any(Function),
     );
     expect(install.screen).toBe('run');
@@ -100,6 +100,7 @@ describe('Install', () => {
         startFresh: false,
         skipBackup: false,
         ubootNg: true,
+        usbStick: false,
       },
       expect.any(Function),
     );
@@ -292,7 +293,7 @@ describe('Install', () => {
     await install.start();
     expect(backend.start).toHaveBeenLastCalledWith(
       READY.script,
-      { device: 'hub', hubIp: '192.0.2.10', startFresh: false, skipBackup: false, ubootNg: true },
+      { device: 'hub', hubIp: '192.0.2.10', startFresh: false, skipBackup: false, ubootNg: true, usbStick: false },
       expect.any(Function),
     );
     // A stop in kernel6 names the Hub as well.
@@ -302,7 +303,7 @@ describe('Install', () => {
     await install.start();
     expect(backend.start).toHaveBeenLastCalledWith(
       READY.script,
-      { device: 'hub', hubIp: '192.0.2.20', startFresh: false, skipBackup: false, ubootNg: true },
+      { device: 'hub', hubIp: '192.0.2.20', startFresh: false, skipBackup: false, ubootNg: true, usbStick: false },
       expect.any(Function),
     );
   });
@@ -318,7 +319,7 @@ describe('Install', () => {
     await install.start();
     expect(backend.start).toHaveBeenLastCalledWith(
       READY.script,
-      { device: 'hub', hubIp: null, startFresh: false, skipBackup: false, ubootNg: true },
+      { device: 'hub', hubIp: null, startFresh: false, skipBackup: false, ubootNg: true, usbStick: false },
       expect.any(Function),
     );
   });
@@ -331,7 +332,7 @@ describe('Install', () => {
     await install.start();
     expect(backend.start).toHaveBeenLastCalledWith(
       READY.script,
-      { device: 'hub', hubIp: null, startFresh: false, skipBackup: false, ubootNg: true },
+      { device: 'hub', hubIp: null, startFresh: false, skipBackup: false, ubootNg: true, usbStick: false },
       expect.any(Function),
     );
   });

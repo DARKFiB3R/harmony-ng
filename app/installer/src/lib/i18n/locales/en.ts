@@ -32,6 +32,10 @@ const en = {
     uboot_ng: 'Install USB recovery (U-Boot-NG)',
     uboot_ng_hint:
       'Recommended. A boot loader that lets a Hub that no longer starts be repaired over USB, or over the network for a Hub Pro 2400, with no serial cable. Online updates that bring a new Linux system need it. With it, the Pair button held at power-on starts USB recovery instead of the factory reset. A Hub that has this version already is left as it is.',
+    usb_stick: 'Prepare a USB boot stick',
+    usb_stick_hint:
+      'Format a removable USB stick plugged into this computer (ext4, Harmony-NG files, settings and drivers copied) so the Hub can boot from it when connected with a powered USB hub or OTG Y-cable.',
+
     stopped: 'The install was stopped.',
     network: 'Hubs on your network',
     searching: 'Looking for Hubs on your network…',
@@ -63,6 +67,7 @@ const en = {
     deploy: 'Install Harmony-NG',
     kernel6: 'Linux 6.18 system',
     verify: 'Check the Hub',
+    usb_stick: 'USB boot stick',
   },
   steps_remote: {
     detect: 'Find the remote',
@@ -135,6 +140,9 @@ const en = {
     confirm_uncut: 'Stop after this part',
   },
   done: {
+    reconnect_network: 'Reconnect your network (Wi-Fi, Ethernet, or VPN) now.',
+    usb_stick_ready:
+      'USB boot stick is ready. Unplug the Hub and the stick from this computer, connect them together with a powered USB hub or OTG Y-cable (2 A or more), and power on to boot over USB.',
     recovery_title: 'The Hub is repaired',
     recovery_hint:
       'The Hub runs the Linux 6.18 system of this release, with its settings. A Hub whose install or rollback was cut short needs that tool run again. Its web UI can take a minute to answer.',
@@ -285,7 +293,18 @@ const en = {
   // install_hub.py's and install_remote.py's texts, by their message keys (docs/INSTALL_HUB_EVENTS.md,
   // Translated texts).
   script: {
+    usb_stick: {
+      skipped: 'USB boot stick preparation was not selected',
+      looking: 'Looking for a removable USB stick on this computer',
+      none_skipped: 'No USB stick selected; Hub remains on flash',
+      cancelled_format: 'Format declined; USB stick was not modified',
+      copying: 'Copying the Hub’s configuration and firmware files',
+      formatting: 'Formatting {label} as ext4 and writing files',
+      done: 'USB boot stick is ready. Unplug the Hub and the stick, connect them together with a powered USB hub or OTG Y-cable, and power on.',
+    },
     check: {
+      network_conflict_hub: 'Network {interfaces} overlaps the Hub’s USB network (192.168.7.x)',
+      network_conflict_remote: 'Network {interfaces} overlaps the remote’s USB network (192.168.2.x)',
       system: '{system}',
       ssh_client: '{version}',
       no_ssh_client: 'The OpenSSH client was not found ({missing})',
@@ -323,6 +342,9 @@ const en = {
       speed: 'Link: {up} KB/s up, {down} KB/s down',
     },
     detect: {
+      waiting_disconnect: 'Waiting for {interfaces} to disconnect',
+      waiting_reconnect: 'Waiting for your network to reconnect',
+      remote_waiting_disconnect: 'Waiting for {interfaces} to disconnect',
       recovery_searching: 'Looking for a Hub in USB recovery, on USB and on the network',
       recovery_usb: 'Found a Hub in USB recovery on USB ({version})',
       recovery_udp: 'Found a Hub in recovery on the network at {address} ({version})',
@@ -424,6 +446,17 @@ const en = {
         'The remote’s interface {version} runs; the remote is not paired with a Hub yet',
     },
     prompt: {
+      icons_archive: 'Build {file} now (about 1,350 device and activity icons, from a remote backup on this computer when there is one, else from Logitech’s remote firmware)?',
+      network_conflict_hub: 'This computer is connected to {interfaces}, which overlaps the Hub’s USB network (192.168.7.x). How do you want to continue?',
+      conflict_usb: 'Continue over USB (disconnect network temporarily)',
+      conflict_lan: 'Switch to installing over the network (LAN)',
+      network_reconnect_hub: 'Reconnect your network now so the installer can reach the Hub over your local network. Ready to wait for the network to reconnect?',
+      network_conflict_remote: 'This computer is connected to {interfaces}, which overlaps the remote’s USB network (192.168.2.x). Disconnect that network temporarily before continuing (keep it connected only if you still need the online firmware check). Ready to disconnect and wait?',
+      usb_stick_none: 'No removable USB stick was found on this computer. Plug a USB stick into this computer and check again? (No skips stick preparation.)',
+      usb_stick_device: 'Choose the USB stick to erase and prepare for booting this Hub',
+      usb_stick_option: '{label}',
+      usb_stick_skip: 'Skip USB stick preparation (keep Hub on flash)',
+      usb_stick_format: 'Erase ALL data on {label} (serial {serial}) and install the Hub boot system ‘{system}’ on it?',
       host_key:
         'The SSH host key of {ip} changed (Hub opened again, reset or replaced?). Forget the old key and trust the new one?',
       hub_ip: 'The Hub’s IP address on your network',
@@ -444,8 +477,7 @@ const en = {
         'Is the Hub powered from a battery-backed source (power bank, laptop)? A power cut while the kernel is written can brick it. Everything in /cache except the boot flags goes (the install then puts Harmony-NG’s files back).',
       firmware_update:
         'The firmware is not the latest. Download and install the latest official firmware ({version}) first?',
-      icons:
-        '{file} was not found. Build it now (about 1,350 device and activity icons, from a remote backup on this computer when there is one, else from Logitech’s remote firmware)?',
+      icons: 'Your Hub’s configuration needs {count} stock icon(s). Download Logitech’s remote firmware to extract and transfer only those icons (not the full archive)?',
       fallback_wifi_ssid: 'Fallback Wi-Fi network name (leave it empty to skip, for Ethernet only)',
       fallback_wifi_password: 'Fallback Wi-Fi password (empty for an open network)',
       fastboot_password: 'The recovery password of this Hub',
@@ -458,6 +490,16 @@ const en = {
         'The remote restarts on the Linux 6.18 system, a few times with USB recovery (U-Boot-NG). Keep it charged and on its USB cable until it is back (10 to 40 minutes with its backup, longer with USB recovery). Continue?',
     },
     error: {
+      network_conflict: 'The conflicting network ({interfaces}) is still active, so the USB device was not retried.',
+      network_reconnect: 'No local network connection was detected before switching to network install.',
+      remote_network_conflict: 'The conflicting network ({interfaces}) is still active, so the remote was not retried.',
+      usb_stick_name: 'Invalid USB stick system name: {name}.',
+      usb_stick_images: 'harmony-hub-usb.uImage or harmony-hub-rootfs.sqfs is missing from this release.',
+      usb_stick_mke2fs: 'mke2fs (e2fsprogs) was not found on this computer, so the USB stick cannot be formatted as ext4.',
+      usb_stick_no_uboot: 'This Hub does not have U-Boot-NG installed, which is required to boot from a USB stick.',
+      usb_stick_missing: 'The selected USB stick is no longer available.',
+      usb_stick_seed: 'Could not copy the Hub’s data for the USB stick.',
+      usb_stick_format: 'Could not prepare the USB stick: {error}',
       recovery_not_found: 'No Hub in USB recovery was found within {limit} s.',
       recovery_several: '{count} Hubs in USB recovery were found.',
       recovery_images: 'The Linux 6.18 system of this release cannot be used: {detail}',
@@ -526,6 +568,12 @@ const en = {
       remote_hub_on_usb: 'A Harmony Hub is on USB, not a remote.',
     },
     hint: {
+      network_conflict: 'Disconnect {interfaces} (Wi-Fi, Ethernet, or VPN), then run the install again.',
+      network_reconnect: 'Reconnect your Wi-Fi or Ethernet network, then run the install again.',
+      remote_network_conflict: 'Disconnect {interfaces} (Wi-Fi, Ethernet, or VPN), then run the install again.',
+      usb_stick_images: 'Use a complete release bundle that includes kernel6/harmony-hub-usb.uImage.',
+      usb_stick_mke2fs: 'Install e2fsprogs (Linux/macOS) or use the complete installer bundle, then run again.',
+      usb_stick_no_uboot: 'Run the install again with USB recovery (U-Boot-NG) enabled.',
       recovery_not_found:
         'Hold Pair while you plug in the Hub, until its light turns amber, then start again. A Hub Pro 2400, or a Hub with a USB Ethernet adapter, must be on this network over Ethernet.',
       recovery_several: 'Connect only the Hub to repair, then start again.',

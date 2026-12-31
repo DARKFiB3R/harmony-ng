@@ -29,6 +29,10 @@ const de: InstallerCatalog = {
     uboot_ng: 'USB-Wiederherstellung installieren (U-Boot-NG)',
     uboot_ng_hint:
       'Empfohlen. Ein Bootloader, mit dem ein Hub, der nicht mehr startet, über USB oder, beim Hub Pro 2400, über das Netzwerk repariert werden kann, ohne serielles Kabel. Online-Updates mit einem neuen Linux-System brauchen ihn. Damit startet die beim Einschalten gehaltene Pair-Taste die USB-Wiederherstellung statt des Zurücksetzens auf Werkseinstellungen. Ein Hub, der diese Version schon hat, bleibt unverändert.',
+    usb_stick: 'USB-Boot-Stick vorbereiten',
+    usb_stick_hint:
+      'Einen an diesem Computer angeschlossenen USB-Stick formatieren (ext4, Harmony-NG-Dateien, Einstellungen und Treiber kopiert), damit der Hub mit einem aktiven USB-Hub oder OTG-Y-Kabel davon starten kann.',
+
     stopped: 'Die Installation wurde angehalten.',
     network: 'Hubs in Ihrem Netzwerk',
     searching: 'Hubs in Ihrem Netzwerk werden gesucht…',
@@ -61,6 +65,7 @@ const de: InstallerCatalog = {
     deploy: 'Harmony-NG installieren',
     kernel6: 'Linux-6.18-System',
     verify: 'Hub prüfen',
+    usb_stick: 'USB-Boot-Stick',
   },
   steps_remote: {
     detect: 'Fernbedienung finden',
@@ -133,6 +138,9 @@ const de: InstallerCatalog = {
     confirm_uncut: 'Nach diesem Teil beenden',
   },
   done: {
+    reconnect_network: 'Stelle deine Netzwerkverbindung (WLAN, Ethernet oder VPN) jetzt wieder her.',
+    usb_stick_ready:
+      'Der USB-Boot-Stick ist bereit. Trenne Hub und Stick vom Computer, verbinde sie über einen aktiven USB-Hub oder ein OTG-Y-Kabel (mindestens 2 A) und schalte den Hub ein.',
     recovery_title: 'Der Hub ist repariert',
     recovery_hint:
       'Der Hub läuft mit dem Linux-6.18-System dieser Version, mit seinen Einstellungen. Bei einem Hub, dessen Installation oder Rückkehr abgebrochen wurde, muss dieses Werkzeug erneut laufen. Seine Weboberfläche kann eine Minute brauchen, bis sie antwortet.',
@@ -284,7 +292,18 @@ const de: InstallerCatalog = {
     unknown: 'Etwas ist schiefgelaufen: {detail}',
   },
   script: {
+    usb_stick: {
+      skipped: 'Vorbereitung des USB-Boot-Sticks wurde nicht ausgewählt',
+      looking: 'Suche nach einem entfernbaren USB-Stick an diesem Computer',
+      none_skipped: 'Kein USB-Stick ausgewählt; der Hub bleibt auf dem Flash-Speicher',
+      cancelled_format: 'Formatierung abgelehnt; der USB-Stick wurde nicht verändert',
+      copying: 'Konfiguration und Firmware-Dateien des Hubs werden kopiert',
+      formatting: '{label} wird als ext4 formatiert und beschrieben',
+      done: 'Der USB-Boot-Stick ist bereit. Trenne Hub und Stick vom Computer, verbinde sie über einen aktiven USB-Hub oder ein OTG-Y-Kabel und schalte den Hub ein.',
+    },
     check: {
+      network_conflict_hub: 'Das Netzwerk {interfaces} überschneidet sich mit dem USB-Netzwerk des Hubs (192.168.7.x)',
+      network_conflict_remote: 'Das Netzwerk {interfaces} überschneidet sich mit dem USB-Netzwerk der Fernbedienung (192.168.2.x)',
       system: '{system}',
       ssh_client: '{version}',
       no_ssh_client: 'Der OpenSSH-Client wurde nicht gefunden ({missing})',
@@ -327,6 +346,9 @@ const de: InstallerCatalog = {
       speed: 'Verbindung: {up} KB/s hin, {down} KB/s zurück',
     },
     detect: {
+      waiting_disconnect: 'Warten, bis {interfaces} getrennt wird',
+      waiting_reconnect: 'Warten auf Wiederverbindung des Netzwerks',
+      remote_waiting_disconnect: 'Warten, bis {interfaces} getrennt wird',
       recovery_searching:
         'Suche nach einem Hub in der USB-Wiederherstellung, über USB und im Netzwerk',
       recovery_usb: 'Hub in der USB-Wiederherstellung über USB gefunden ({version})',
@@ -433,6 +455,17 @@ const de: InstallerCatalog = {
         'Die Oberfläche der Fernbedienung {version} läuft; die Fernbedienung ist noch nicht mit einem Hub gekoppelt',
     },
     prompt: {
+      icons_archive: '{file} jetzt erstellen (etwa 1.350 Geräte- und Aktivitätssymbole, aus einer Sicherung einer Fernbedienung auf diesem Computer, sonst aus Logitechs Fernbedienungs-Firmware)?',
+      network_conflict_hub: 'Dieser Computer ist mit {interfaces} verbunden, was sich mit dem USB-Netzwerk des Hubs (192.168.7.x) überschneidet. Wie möchtest du fortfahren?',
+      conflict_usb: 'Über USB fortfahren (Netzwerk vorübergehend trennen)',
+      conflict_lan: 'Zur Installation über das Netzwerk (LAN) wechseln',
+      network_reconnect_hub: 'Verbinde dein Netzwerk jetzt wieder, damit der Installer den Hub im lokalen Netzwerk erreichen kann. Bereit, auf die Wiederverbindung zu warten?',
+      network_conflict_remote: 'Dieser Computer ist mit {interfaces} verbunden, was sich mit dem USB-Netzwerk der Fernbedienung (192.168.2.x) überschneidet. Trenne dieses Netzwerk vorübergehend, bevor es weitergeht (lass es nur verbunden, wenn du noch die Online-Firmware-Prüfung brauchst). Bereit zum Trennen und Warten?',
+      usb_stick_none: 'An diesem Computer wurde kein entfernbarer USB-Stick gefunden. Stecke einen USB-Stick ein und prüfe erneut? (Nein überspringt die Stick-Vorbereitung.)',
+      usb_stick_device: 'Wähle den USB-Stick aus, der gelöscht und zum Booten dieses Hubs vorbereitet werden soll',
+      usb_stick_option: '{label}',
+      usb_stick_skip: 'USB-Stick-Vorbereitung überspringen (Hub auf Flash lassen)',
+      usb_stick_format: 'ALLE Daten auf {label} (Seriennummer {serial}) löschen und das Hub-Boot-System „{system}“ darauf installieren?',
       host_key:
         'Der SSH-Hostschlüssel von {ip} hat sich geändert (Hub erneut geöffnet, zurückgesetzt oder ersetzt?). Den alten Schlüssel vergessen und dem neuen vertrauen?',
       hub_ip: 'Die IP-Adresse des Hubs in Ihrem Netzwerk',
@@ -454,8 +487,7 @@ const de: InstallerCatalog = {
         'Wird der Hub über eine akkugestützte Quelle versorgt (Powerbank, Laptop)? Ein Stromausfall, während der Kernel geschrieben wird, kann ihn unbrauchbar machen. Alles in /cache außer den Boot-Flags wird gelöscht (die Installation stellt danach die Dateien von Harmony-NG wieder her).',
       firmware_update:
         'Die Firmware ist nicht die neueste. Zuerst die neueste offizielle Firmware ({version}) herunterladen und installieren?',
-      icons:
-        '{file} wurde nicht gefunden. Jetzt erstellen (etwa 1.350 Geräte- und Aktivitätssymbole, aus einer Fernbedienungssicherung auf diesem Computer, falls vorhanden, sonst aus der Fernbedienungs-Firmware von Logitech)?',
+      icons: 'Die Konfiguration deines Hubs benötigt {count} Standard-Symbol(e). Logitechs Fernbedienungs-Firmware herunterladen, um nur diese Symbole zu extrahieren und zu übertragen (nicht das ganze Archiv)?',
       fallback_wifi_ssid: 'Name des Ersatz-WLANs (leer lassen zum Überspringen, nur Ethernet)',
       fallback_wifi_password: 'Passwort des Ersatz-WLANs (leer für ein offenes Netzwerk)',
       fastboot_password: 'Das Wiederherstellungspasswort dieses Hubs',
@@ -469,6 +501,16 @@ const de: InstallerCatalog = {
         'Die Fernbedienung startet mit dem Linux-6.18-System neu, mit USB-Wiederherstellung (U-Boot-NG) einige Male. Lassen Sie sie geladen und am USB-Kabel, bis sie zurück ist (10 bis 40 Minuten mit ihrer Sicherung, länger mit USB-Wiederherstellung). Fortfahren?',
     },
     error: {
+      network_conflict: 'Das störende Netzwerk ({interfaces}) ist noch aktiv; das USB-Gerät wurde nicht erneut geprüft.',
+      network_reconnect: 'Vor dem Wechsel zur Netzwerk-Installation wurde keine lokale Netzwerkverbindung erkannt.',
+      remote_network_conflict: 'Das störende Netzwerk ({interfaces}) ist noch aktiv; die Fernbedienung wurde nicht erneut geprüft.',
+      usb_stick_name: 'Ungültiger Systemname für den USB-Stick: {name}.',
+      usb_stick_images: 'harmony-hub-usb.uImage oder harmony-hub-rootfs.sqfs fehlt in diesem Release.',
+      usb_stick_mke2fs: 'mke2fs (e2fsprogs) wurde auf diesem Computer nicht gefunden, daher kann der USB-Stick nicht als ext4 formatiert werden.',
+      usb_stick_no_uboot: 'Auf diesem Hub ist kein U-Boot-NG installiert, das zum Booten von einem USB-Stick erforderlich ist.',
+      usb_stick_missing: 'Der ausgewählte USB-Stick ist nicht mehr verfügbar.',
+      usb_stick_seed: 'Die Daten des Hubs konnten nicht für den USB-Stick kopiert werden.',
+      usb_stick_format: 'Der USB-Stick konnte nicht vorbereitet werden: {error}',
       recovery_not_found:
         'Innerhalb von {limit} s wurde kein Hub in der USB-Wiederherstellung gefunden.',
       recovery_several: 'Es wurden {count} Hubs in der USB-Wiederherstellung gefunden.',
@@ -549,6 +591,12 @@ const de: InstallerCatalog = {
       remote_hub_on_usb: 'An USB ist ein Harmony Hub, keine Fernbedienung.',
     },
     hint: {
+      network_conflict: 'Trenne {interfaces} (WLAN, Ethernet oder VPN) und starte die Installation erneut.',
+      network_reconnect: 'Verbinde dein WLAN- oder Ethernet-Netzwerk wieder und starte die Installation erneut.',
+      remote_network_conflict: 'Trenne {interfaces} (WLAN, Ethernet oder VPN) und starte die Installation erneut.',
+      usb_stick_images: 'Verwende ein vollständiges Release-Paket mit kernel6/harmony-hub-usb.uImage.',
+      usb_stick_mke2fs: 'Installiere e2fsprogs (Linux/macOS) oder verwende das vollständige Installer-Paket und versuche es erneut.',
+      usb_stick_no_uboot: 'Starte die Installation erneut mit aktivierter USB-Wiederherstellung (U-Boot-NG).',
       recovery_not_found:
         'Halten Sie Pair gedrückt, während Sie den Hub anschließen, bis seine Leuchte gelb wird, und starten Sie erneut. Ein Hub Pro 2400 oder ein Hub mit USB-Ethernet-Adapter muss per Ethernet in diesem Netzwerk sein.',
       recovery_several: 'Schließen Sie nur den zu reparierenden Hub an und starten Sie erneut.',
