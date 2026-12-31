@@ -20,11 +20,12 @@ typedef struct {
     double min, max, step;    /* slider, in its own unit; a percentage is 0, 100, 1; a colour 0, 360, 1 */
     const char *unit;         /* NULL for a percentage, a light's white or colour, and a select */
     const cJSON *options;     /* select: the array of the manifest */
+    int by;                   /* slider: the plugin can change it by a step ("by") */
 } cmd_control_t;
 
 /* The fields of a control one after the other, NULL after the last */
 static inline const char *cmd_control_field_name(size_t index) {
-    static const char *const names[] = { "kind", "stateField", "range", "step", "unit", "options" };
+    static const char *const names[] = { "kind", "stateField", "range", "step", "unit", "options", "by" };
     return index < sizeof(names) / sizeof(names[0]) ? names[index] : NULL;
 }
 
@@ -161,6 +162,18 @@ static inline const char *cmd_control_read_select(const cJSON *entry, cmd_contro
     return NULL;
 }
 
+/* Reads "by": true for a slider a key may change by a step. A colour has no up and down. NULL, or
+ * what is wrong */
+static inline const char *cmd_control_read_by(const cJSON *entry, cmd_control_t *out) {
+    const cJSON *by = cmd_control_field(entry, "by");
+    if (!by) return NULL;
+    if (!cJSON_IsBool(by)) return "by must be true or false";
+    out->by = cJSON_IsTrue(by);
+    if (out->by && (out->kind != CMD_CONTROL_SLIDER || strcmp(out->state_field, "hue") == 0))
+        return "by is only for a slider, not with stateField hue";
+    return NULL;
+}
+
 /* Reads one entry of the manifest into out; kind is CMD_CONTROL_NONE for a plain command, whose
  * other fields are not looked at. NULL, or what is wrong with it */
 static inline const char *cmd_control_read(const cJSON *entry, cmd_control_t *out) {
@@ -172,6 +185,7 @@ static inline const char *cmd_control_read(const cJSON *entry, cmd_control_t *ou
     else return "kind must be slider or select";
 
     const char *why = cmd_control_read_state_field(entry, out);
+    if (!why) why = cmd_control_read_by(entry, out);
     if (why) return why;
     return out->kind == CMD_CONTROL_SLIDER ? cmd_control_read_slider(entry, out) : cmd_control_read_select(entry, out);
 }
@@ -210,10 +224,25 @@ static inline int cmd_control_slider_value(const cmd_control_t *control, double 
     return 1;
 }
 
-/* A checked value for a control: the slider's number on its step, or the select's option */
+/* Moves "by" to whole steps of the slider, at least one: less than a step would change nothing. More
+ * than the whole range counts as the range, so the number of steps stays small */
+static inline double cmd_control_slider_by(const cmd_control_t *control, double by) {
+    double width = control->max - control->min, size = by < 0 ? -by : by;
+    if (size > width) size = width;
+    double steps = (double)(long)(size / control->step + 0.5 + 1e-9);
+    if (steps < 1) steps = 1;
+    /* 3 * 0.1 is not quite 0.3, as in cmd_control_slider_value() */
+    char text[40];
+    snprintf(text, sizeof(text), "%.10g", (by < 0 ? -steps : steps) * control->step);
+    return strtod(text, NULL);
+}
+
+/* A checked value for a control: the slider's number on its step, or the select's option, or
+ * instead of them how much the slider changes */
 typedef struct {
     cmd_control_kind_t kind; /* also set when the value is missing or refused */
     double number;
+    double by; /* 0 for none */
     char option[HA_OPTION_MAX + 1];
 } cmd_control_value_t;
 
@@ -221,6 +250,8 @@ typedef enum {
     CMD_VALUE_OK = 0,
     CMD_VALUE_MISSING,       /* a control, and no value was given */
     CMD_VALUE_REFUSED,       /* a control that does not take this value */
+    CMD_VALUE_BY_REFUSED,    /* "by" is no number other than 0, or came with a value */
+    CMD_VALUE_NO_BY,         /* "by" for a select, or for a slider the manifest does not mark */
     CMD_VALUE_PLAIN,         /* no control: a plain command */
     CMD_VALUE_NOT_INSTALLED  /* the plugin is not there: nobody knows what the command is */
 } cmd_value_result_t;
@@ -249,6 +280,28 @@ static inline cmd_value_result_t cmd_control_take(const cmd_control_t *control, 
         return cmd_control_slider_value(control, value->valuedouble, &out->number) ? CMD_VALUE_OK : CMD_VALUE_REFUSED;
     if (!cmd_control_has_option(control, value->valuestring)) return CMD_VALUE_REFUSED;
     snprintf(out->option, sizeof(out->option), "%s", value->valuestring);
+    return CMD_VALUE_OK;
+}
+
+/* 1 for a "by" some slider could take, given without a value */
+static inline int cmd_control_by_ok(const cJSON *value, const cJSON *by) {
+    return (!value || cJSON_IsNull(value)) && cJSON_IsNumber(by) && by->valuedouble >= -HA_BY_MAX &&
+           by->valuedouble <= HA_BY_MAX && by->valuedouble != 0;
+}
+
+/* The same for "by", how much a slider changes, given instead of a value. The plugin adds it: the
+ * Hub's state can be old, or none. at_save: the manifest need not mark the slider, as with an option
+ * an update dropped */
+static inline cmd_value_result_t cmd_control_take_by(const cmd_control_t *control, const cJSON *value, const cJSON *by,
+                                                     int at_save, cmd_control_value_t *out) {
+    memset(out, 0, sizeof(*out));
+    out->kind = control->kind;
+    if (control->kind == CMD_CONTROL_NONE) return CMD_VALUE_PLAIN;
+    if (control->kind != CMD_CONTROL_SLIDER) return CMD_VALUE_NO_BY;
+    if (!cmd_control_by_ok(value, by)) return CMD_VALUE_BY_REFUSED;
+    if (at_save) return CMD_VALUE_OK;
+    if (!control->by) return CMD_VALUE_NO_BY;
+    out->by = cmd_control_slider_by(control, by->valuedouble);
     return CMD_VALUE_OK;
 }
 

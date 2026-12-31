@@ -29,6 +29,10 @@ describe('MQTT requests', () => {
       topic: 'home/harmony/sync',
       payload: 'PRESS',
     });
+
+    // The user role may not use that topic: the Hub publishes when it connects again.
+    await requestRediscovery(http, 'home/harmony', 'user');
+    expect(http.post).toHaveBeenLastCalledWith('/api/mqtt-save', {});
   });
 
   it('publishes a test pulse and gives back the topic it went to', async () => {

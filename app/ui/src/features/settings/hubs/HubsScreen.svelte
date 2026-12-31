@@ -12,10 +12,11 @@
   import { appSnackbar } from '../../../lib/components/snackbar.svelte.js';
   import { t } from '../../../lib/i18n/index.svelte';
   import { phosphorPaths } from '../../../lib/icons/phosphor';
-  import { appHubs, removeAppHub, selectAppHub } from '../../../lib/services/app-hub';
+  import { appHubHttp, appHubs, removeAppHub, selectAppHub } from '../../../lib/services/app-hub';
   import { getHub, type HubStore } from '../../../lib/services/hub.svelte';
   import { HubScan, type FoundHub } from '../../../lib/services/hub-scan.svelte';
   import { canChooseHub, type HubsStore, type SavedHub } from '../../../lib/services/hubs.svelte';
+  import { findOtherHubs } from '../../../lib/services/network';
   import { canSearchHubs, servedByHub } from '../../../lib/services/platform';
   import type { HubFormDeps, SavedHubResult } from './saved-hub-form';
   import HubSheet from './HubSheet.svelte';
@@ -24,7 +25,8 @@
   /**
    * The Hubs this app knows (docs/UI_DESIGN.md 7.6 Hubs, docs/UI_INVENTORY.md 17.01 to 17.04):
    * the active one marked, connect, add, edit, delete, and the network scan. A page a Hub served
-   * talks only to that Hub (canChooseHub): it shows that Hub alone.
+   * talks only to that Hub (canChooseHub): it shows that Hub, and the others that Hub finds on the
+   * network as links to their own pages.
    */
   interface Props {
     hubs?: HubFormDeps['hubs'] & Pick<HubsStore, 'activeId'>;
@@ -41,7 +43,7 @@
     canChoose = canChooseHub(),
     select = selectAppHub,
     remove = removeAppHub,
-    scan = new HubScan(),
+    scan = new HubScan(canChoose ? {} : { find: (signal) => findOtherHubs(appHubHttp, signal) }),
   }: Props = $props();
 
   const hubPaths = phosphorPaths(hubIcon);
@@ -132,6 +134,7 @@
 
 {#if !canChoose}
   <p class="note">{t('hubs.web_only')}</p>
+  <ScanSection {scan} auto />
 {:else if canSearchHubs()}
   <ScanSection saved={hubs.hubs} {scan} onadd={(hubFound) => openSheet(null, hubFound)} />
 {/if}

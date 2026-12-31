@@ -67,7 +67,8 @@ void hub_events_emit(hub_event_type_t type, cJSON *payload) { (void)type; cJSON_
 int device_state_report(const cJSON *obj, int sender, cJSON **answer) {
     (void)obj; (void)sender; if (answer) *answer = NULL; return 200;
 }
-cmd_value_result_t plugin_mgr_control_value(const char *p, const char *k, const cJSON *v, int s, cmd_control_value_t *o) {
+cmd_value_result_t plugin_mgr_control_value(const char *p, const char *k, const cJSON *v, const cJSON *b, int s, cmd_control_value_t *o) {
+    (void)b;
     (void)p; (void)k; (void)v; (void)s; (void)o; return CMD_VALUE_PLAIN;
 }
 int plugin_mgr_is_on_demand(const char *p) { (void)p; return 0; }

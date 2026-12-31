@@ -76,7 +76,8 @@ Over the API these are `led_mode`, `led_ack`, `led_night_enabled`, `led_night_st
 Over MQTT the light is the retained topic `<base>/led`
 (`{"type":"led","mode":"green","night":false,"value":4}`), and `<base>/led/set` takes `green`,
 `amber`, `red` or `off` (publish without retain). With Home Assistant discovery on, the Hub adds a **Front light** select
-entity to its device.
+entity to its device. Both need the MQTT setting `commandRole` to be `admin`, the default
+([API.md](API.md), section 8.1).
 
 ## What to do when the light stays red
 

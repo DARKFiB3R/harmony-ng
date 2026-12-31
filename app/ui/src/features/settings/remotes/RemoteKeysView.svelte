@@ -61,7 +61,7 @@
     apps: readonly RemoteApp[] | null;
     swipeOrder: string;
     onswipeorder: (order: string) => void;
-    http: Pick<HubHttpClient, 'get' | 'baseUrl'>;
+    http: Pick<HubHttpClient, 'get' | 'getBlob' | 'baseUrl'>;
     activities: readonly Activity[];
     devices: readonly Device[];
     remoteMap: RemoteSlotMap;

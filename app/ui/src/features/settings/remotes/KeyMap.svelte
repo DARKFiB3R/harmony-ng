@@ -90,7 +90,7 @@
     activities: Activity[];
     devices: readonly Device[];
     sequences?: readonly GlobalSequence[];
-    http: Pick<HubHttpClient, 'get' | 'baseUrl'>;
+    http: Pick<HubHttpClient, 'get' | 'getBlob' | 'baseUrl'>;
     loadRenderer?: typeof loadRemoteRenderer;
     /** The apps on the slot's remote, null while the Hub has not said. */
     apps?: readonly RemoteApp[] | null;

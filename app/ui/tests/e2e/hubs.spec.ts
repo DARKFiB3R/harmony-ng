@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { FakeHub } from './support/fake-hub.ts';
 
@@ -104,6 +105,59 @@ test('cancels a search under way', async ({ page }) => {
   await expect(page.getByText('Search stopped.')).toBeVisible();
   await expect(page.getByRole('progressbar')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Search again' })).toBeVisible();
+});
+
+test.describe('the page a Hub serves', () => {
+  // Names of this computer, where the preview server answers, that the app does not take for a
+  // development server (canChooseHub): each stands for a Hub's address.
+  const LIVING = 'http://living.localhost:4173';
+  const BEDROOM = 'http://bedroom.localhost:4173';
+
+  const others = (page: Page) => page.getByRole('list', { name: 'On this network' });
+  const bedroom = (page: Page) => others(page).getByRole('link', { name: /^Bedroom/ });
+
+  test.beforeEach(async ({ context, page }) => {
+    const living = new FakeHub({ authEnabled: false, name: 'Living room' });
+    living.others = [
+      { name: 'Bedroom', address: 'bedroom.localhost', port: 4173, version: '4.1.1' },
+      { name: 'Study', address: 'study.localhost', port: 4173, version: '4.1.3' },
+    ];
+    await living.install(context, LIVING);
+    await new FakeHub({ authEnabled: false, name: 'Bedroom' }).install(context, BEDROOM);
+    await page.goto(`${LIVING}/#/settings/hubs`);
+    await expect(others(page).getByRole('link')).toHaveCount(2);
+  });
+
+  test('opens another Hub in the same tab, and Back returns to the list', async ({ page }) => {
+    await expect(others(page)).toContainText('bedroom.localhost · 4.1.1');
+
+    await bedroom(page).click();
+    await expect(page).toHaveURL(new RegExp(`^${BEDROOM}/`));
+    await expect(page.getByRole('heading', { name: 'Remote' })).toBeVisible();
+
+    await page.goBack();
+    await expect(page).toHaveURL(`${LIVING}/#/settings/hubs`);
+    await expect(others(page).getByRole('link')).toHaveCount(2);
+  });
+
+  test('opens another Hub in a new tab when the browser is told to', async ({ context, page }) => {
+    const opened = context.waitForEvent('page');
+    await bedroom(page).click({ modifiers: ['ControlOrMeta'] });
+
+    await expect(await opened).toHaveURL(new RegExp(`^${BEDROOM}/`));
+    await expect(page).toHaveURL(`${LIVING}/#/settings/hubs`);
+  });
+
+  test('is used with the keyboard, and passes the accessibility rules', async ({ page }) => {
+    const { violations } = await new AxeBuilder({ page }).analyze();
+    expect(violations.map(({ id, nodes }) => [id, nodes.map((node) => node.target)])).toEqual([]);
+
+    await page.getByRole('button', { name: 'Search again' }).focus();
+    await page.keyboard.press('Tab');
+    await expect(bedroom(page)).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(new RegExp(`^${BEDROOM}/`));
+  });
 });
 
 test.describe('first run of a wrapped app', () => {

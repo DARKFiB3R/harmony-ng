@@ -507,7 +507,7 @@ A list of groups; each row has an icon tile, a title, one line of status and a c
 | Users and access | "Sign-in required" | users, roles, tokens, sign-in on or off |
 | Backup | "Last backup 3 days ago" | download, restore, rolling backups |
 | System | "Uptime 4 d · 2 MB free" | status, storage, services, logs, reboot |
-| Hubs | "Living room" | known Hubs, discover, switch (wrapped apps and multi-Hub users) |
+| Hubs | "Living room" | known Hubs, discover, switch (wrapped apps and multi-Hub users). The page a Hub serves shows that Hub and, as links to their own pages, the other Hubs it finds on the network: it searches when the page opens |
 | App | theme, language | theme (system, dark, light, Signature, then the Hub's app theme plugins and one theme imported from a file, docs/PLUGINS.md), language, phone home screen, control layout, about (version, licences, support); haptics once the native shell offers them |
 
 **The remotes' page** ("Edit remotes", `#/settings/remotes/<slot>/buttons/<activity>`): one tab per

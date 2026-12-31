@@ -155,7 +155,8 @@ store. Feature-specific logic stays in `src/features/`.
   request there, for an app that reaches only the Hubs the user chose. The subnet scan is then
   left out: `HubScan` lists the Hubs of its `findHubs(signal)` instead, if it has one, and
   `canSearchHubs()` says whether there is a search at all. Null in a browser, where nothing
-  changes.
+  changes. The page a Hub serves (`canChooseHub()` false) cannot reach another Hub: there `HubScan`
+  lists the Hubs of `findOtherHubs()` in `network.ts`, which that Hub finds (docs/API.md 1.11).
 - `storage.ts` — small key-value interface, the `localStorage` implementation under the
   `harmony-ng.` prefix (`appStorage()`), and a Tauri implementation later.
 

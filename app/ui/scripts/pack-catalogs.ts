@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { transformWithOxc, type Plugin } from 'vite';
 import type { Catalog } from '../src/lib/i18n/locales/en.ts';
-import { keysOf, packMessages } from '../src/lib/i18n/catalog-pack.ts';
+import { keysOf, packMessages, withFrenchSpaces } from '../src/lib/i18n/catalog-pack.ts';
 
 /** A catalogue module, `src/lib/i18n/locales/<code>.ts`. */
 const CATALOG = /[\\/]src[\\/]lib[\\/]i18n[\\/]locales[\\/][a-z]{2}\.ts$/;
@@ -19,8 +19,9 @@ async function evaluate(code: string): Promise<Catalog> {
  * Ships each catalogue as its messages along English's keys, and those keys once, in
  * `catalog-keys.ts` (src/lib/i18n/catalog-pack.ts): a catalogue module still exports the
  * catalogue, rebuilt when it loads, without importing English. A key English does not have stops
- * the build; a key the translation lacks gets English's message, with a warning. Runs once
- * TypeScript is stripped, on the module's own code.
+ * the build; a key the translation lacks gets English's message, with a warning. French gets its
+ * no-break spaces here (`withFrenchSpaces`). Runs once TypeScript is stripped, on the module's own
+ * code.
  */
 export function packCatalogs(): Plugin {
   /** English as last read: the file is read on each transform, evaluated when it changed. */
@@ -60,11 +61,12 @@ export function packCatalogs(): Plugin {
       }
       if (missing.length > 0)
         this.warn(`${file}: missing, shown in English: ${missing.join(', ')}`);
+      const shipped = file === 'fr.ts' ? messages.map(withFrenchSpaces) : messages;
       return {
         code: [
           "import keys from '../catalog-keys';",
           "import { unpackMessages } from '../catalog-pack';",
-          `export default unpackMessages(keys, ${JSON.stringify(messages)});`,
+          `export default unpackMessages(keys, ${JSON.stringify(shipped)});`,
         ].join('\n'),
         map: null,
       };

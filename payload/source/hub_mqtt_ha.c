@@ -248,34 +248,47 @@ static void build_activity_value_template(const struct daemon_activity_list *act
 static const char *const k_discovery_objects[] = {
     "select/%s_activity/config", "sensor/%s_activity_id/config", "sensor/%s_ip/config",
     "sensor/%s_firmware/config", "sensor/%s_ir_devices/config", "sensor/%s_ir_commands/config",
-    "button/%s_power_off/config", "button/%s_sync/config", "select/%s_led/config", NULL
+    "button/%s_power_off/config", NULL
 };
+/* Their commands need the admin role, as do those of the sleep button of every remote slot */
+static const char *const k_admin_objects[] = { "button/%s_sync/config", "select/%s_led/config", NULL };
 
-void clear_ha_discovery(const char *cid, const char *discovery_prefix) {
-    if (!mqtt_is_connected()) return;
-    char ident[64];
-    safe_id(cid, ident, sizeof(ident));
+static void clear_objects(const char *const *objects, const char *ident, const char *discovery_prefix) {
     char obj[128], top[256];
-    for (int i = 0; k_discovery_objects[i]; i++) {
-        snprintf(obj, sizeof(obj), k_discovery_objects[i], ident);
+    for (int i = 0; objects[i]; i++) {
+        snprintf(obj, sizeof(obj), objects[i], ident);
         snprintf(top, sizeof(top), "%s/%s", discovery_prefix, obj);
         mqtt_publish_ex(top, "", 0, 1, 1);
     }
-    /* The same slots publish_ha_discovery() announces a sleep button for */
+}
+
+static void clear_admin_objects(const char *ident, const char *discovery_prefix) {
+    clear_objects(k_admin_objects, ident, discovery_prefix);
+    char top[256];
     for (int s = 1; s <= REMOTE_SLOT_MAX; s++) {
         snprintf(top, sizeof(top), "%s/button/%s_remote_%d_sleep/config", discovery_prefix, ident, s);
         mqtt_publish_ex(top, "", 0, 1, 1);
     }
 }
 
+void clear_ha_discovery(const char *cid, const char *discovery_prefix) {
+    if (!mqtt_is_connected()) return;
+    char ident[64];
+    safe_id(cid, ident, sizeof(ident));
+    clear_objects(k_discovery_objects, ident, discovery_prefix);
+    clear_admin_objects(ident, discovery_prefix);
+}
+
 void publish_ha_discovery(const char *cid, const char *name, const char *hub_id,
                           const char *base_topic, const char *discovery_prefix,
                           const char *status_topic, const char *mqtt_host,
-                          int ha_discovery_enabled) {
+                          int ha_discovery_enabled, int admin_commands) {
     if (!mqtt_is_connected() || !ha_discovery_enabled) return;
 
     char ident[64];
     safe_id(cid, ident, sizeof(ident));
+
+    if (!admin_commands) clear_admin_objects(ident, discovery_prefix);
 
     char ip[64] = {0};
     get_local_ip(mqtt_host, ip, sizeof(ip));
@@ -326,7 +339,7 @@ void publish_ha_discovery(const char *cid, const char *name, const char *hub_id,
 
     /* select/<ident>_led/config: the front light's colour, or off (<base>/led, docs/HUB_LED.md) */
     snprintf(top, sizeof(top), "%s/select/%s_led/config", discovery_prefix, ident);
-    cJSON *cl = cJSON_CreateObject();
+    cJSON *cl = admin_commands ? cJSON_CreateObject() : NULL;
     if (cl) {
         char led_state[160], led_cmd[160];
         snprintf(led_state, sizeof(led_state), "%s/led", base_topic);
@@ -502,7 +515,7 @@ void publish_ha_discovery(const char *cid, const char *name, const char *hub_id,
 
     /* 8. button/<ident>_sync/config */
     snprintf(top, sizeof(top), "%s/button/%s_sync/config", discovery_prefix, ident);
-    cJSON *c4 = cJSON_CreateObject();
+    cJSON *c4 = admin_commands ? cJSON_CreateObject() : NULL;
     if (c4) {
         cJSON_AddStringToObject(c4, "name", "Sync");
         snprintf(uid, sizeof(uid), "%s_sync", ident);
@@ -526,7 +539,7 @@ void publish_ha_discovery(const char *cid, const char *name, const char *hub_id,
     }
 
     /* 9. button/<ident>_remote_<slot>_sleep/config for every remote slot */
-    for (int s = 1; s <= REMOTE_SLOT_MAX; s++) {
+    for (int s = 1; admin_commands && s <= REMOTE_SLOT_MAX; s++) {
         char sleep_top[160];
         snprintf(sleep_top, sizeof(sleep_top), "%s/remote/%d/sleep", base_topic, s);
         snprintf(top, sizeof(top), "%s/button/%s_remote_%d_sleep/config", discovery_prefix, ident, s);

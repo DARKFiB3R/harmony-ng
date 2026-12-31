@@ -1,8 +1,10 @@
-import type { HubHttpClient } from './http';
+import { HubError, type HubHttpClient } from './http';
+import type { FoundHub } from './hub-scan.svelte';
 import type {
   EthernetSaveRequest,
   EthernetSaveResponse,
   NetworkStatus,
+  OtherHubsResponse,
   WifiCountryResponse,
   WifiRequest,
   WifiSaveRequest,
@@ -21,6 +23,60 @@ const WIFI_COUNTRY_TIMEOUT_MS = 45_000;
 /** The Hub's network (docs/API.md 1.5). */
 export function getNetworkStatus(http: Pick<HubHttpClient, 'get'>): Promise<NetworkStatus> {
   return http.get<NetworkStatus>('/api/network-status');
+}
+
+/**
+ * The Hub's search for the other Harmony-NG Hubs of its network (docs/API.md 1.11): about 2 s. The
+ * page a Hub serves cannot search itself, as the other Hubs refuse its requests.
+ */
+export function getOtherHubs(
+  http: Pick<HubHttpClient, 'get'>,
+  signal?: AbortSignal,
+): Promise<OtherHubsResponse> {
+  return http.get<OtherHubsResponse>('/api/hubs', { signal });
+}
+
+// The Hub finishes a search whose page is gone. After a few quick cancels it has enough requests
+// waiting and answers 503, until that search ends, at most 2 s later.
+const SEARCH_BUSY_RETRY_MS = 1000;
+const SEARCH_BUSY_RETRIES = 3;
+
+/** Resolves after `ms`, or as soon as the signal is aborted. */
+function delay(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const done = (): void => {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    if (signal.aborted) done();
+    else signal.addEventListener('abort', done);
+  });
+}
+
+/** {@link getOtherHubs} as the `find` of a `HubScan`; asks again while the Hub is busy searching. */
+export async function findOtherHubs(
+  http: Pick<HubHttpClient, 'get'>,
+  signal: AbortSignal,
+): Promise<FoundHub[]> {
+  let answer: OtherHubsResponse | null = null;
+  for (let retries = 0; !answer; retries += 1) {
+    try {
+      answer = await getOtherHubs(http, signal);
+    } catch (error) {
+      const busy = error instanceof HubError && error.status === 503;
+      if (!busy || retries === SEARCH_BUSY_RETRIES) throw error;
+      await delay(SEARCH_BUSY_RETRY_MS, signal);
+      if (signal.aborted) throw error;
+    }
+  }
+  return answer.hubs.map(({ name, address, port, version }) => ({
+    url: `http://${address}:${port}`,
+    host: address,
+    name: name || null,
+    version,
+  }));
 }
 
 /** Rewrites the whole `ethernet.conf`: a field left out gets its default, not its stored value. */

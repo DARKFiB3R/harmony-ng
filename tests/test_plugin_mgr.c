@@ -790,9 +790,9 @@ int main(void) {
     assert(rc == 0);
     cmd_control_value_t taken;
     cJSON *cool = cJSON_CreateString("Cool"), *dry = cJSON_CreateString("Dry");
-    assert(plugin_mgr_control_value("aircon", "PLUGIN:aircon:Mode", cool, 0, &taken) == CMD_VALUE_OK);
-    assert(plugin_mgr_control_value("aircon", "PLUGIN:aircon:Mode", dry, 0, &taken) == CMD_VALUE_REFUSED);
-    assert(plugin_mgr_control_value("aircon", "PLUGIN:aircon:Other", dry, 0, &taken) == CMD_VALUE_PLAIN);
+    assert(plugin_mgr_control_value("aircon", "PLUGIN:aircon:Mode", cool, NULL, 0, &taken) == CMD_VALUE_OK);
+    assert(plugin_mgr_control_value("aircon", "PLUGIN:aircon:Mode", dry, NULL, 0, &taken) == CMD_VALUE_REFUSED);
+    assert(plugin_mgr_control_value("aircon", "PLUGIN:aircon:Other", dry, NULL, 0, &taken) == CMD_VALUE_PLAIN);
     /* an update changes the options */
     make_src("aircon", "2", "exec sleep 300");
     write_file(SRC "/manifest.json",
@@ -802,10 +802,10 @@ int main(void) {
     rc = plugin_mgr_install_archive("/tmp/test_aircon.tar.gz", NULL, err, sizeof(err));
     if (rc != 0) fprintf(stderr, "slider and select update: rc=%d err=%s\n", rc, err);
     assert(rc == 0);
-    assert(plugin_mgr_control_value("aircon", "PLUGIN:aircon:Mode", cool, 0, &taken) == CMD_VALUE_REFUSED);
-    assert(plugin_mgr_control_value("aircon", "PLUGIN:aircon:Mode", dry, 0, &taken) == CMD_VALUE_OK);
+    assert(plugin_mgr_control_value("aircon", "PLUGIN:aircon:Mode", cool, NULL, 0, &taken) == CMD_VALUE_REFUSED);
+    assert(plugin_mgr_control_value("aircon", "PLUGIN:aircon:Mode", dry, NULL, 0, &taken) == CMD_VALUE_OK);
     plugin_mgr_uninstall("aircon");
-    assert(plugin_mgr_control_value("aircon", "PLUGIN:aircon:Mode", dry, 0, &taken) == CMD_VALUE_NOT_INSTALLED);
+    assert(plugin_mgr_control_value("aircon", "PLUGIN:aircon:Mode", dry, NULL, 0, &taken) == CMD_VALUE_NOT_INSTALLED);
     cJSON_Delete(cool);
     cJSON_Delete(dry);
     unlink("/tmp/test_aircon.tar.gz");

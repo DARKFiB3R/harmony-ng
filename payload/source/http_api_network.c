@@ -2,6 +2,7 @@
 #include "platform.h"
 #include "bt_route.h"
 #include "hub_network_util.h"
+#include "hub_mdns.h"
 #include "http_util.h"
 #include "config_store.h"
 #include "cJSON.h"
@@ -675,6 +676,36 @@ int http_api_network_handle(int client_fd, const char *method, const char *clean
 
         send_cjson_resp(client_fd, 200, st);
         cJSON_Delete(st);
+        close(client_fd);
+        return 1;
+    }
+
+    /* Route: GET /api/hubs: the other Harmony-NG Hubs that answer on this Hub's network. The page a
+     * Hub serves cannot ask them itself: they refuse requests from another Hub's page (API.md). */
+    if (strcmp(clean_path, "/api/hubs") == 0 && strcmp(method, "GET") == 0) {
+        mdns_hub_t found[MDNS_FIND_MAX];
+        int n = hub_mdns_find(found, MDNS_FIND_MAX);
+        if (n < 0) {
+            send_json_error(client_fd, n == MDNS_FIND_BUSY ? 503 : 500,
+                            n == MDNS_FIND_BUSY ? "A search is already running" : "The network could not be searched");
+            close(client_fd);
+            return 1;
+        }
+        cJSON *resp = cJSON_CreateObject();
+        cJSON_AddBoolToObject(resp, "ok", 1);
+        cJSON *list = cJSON_AddArrayToObject(resp, "hubs");
+        for (int i = 0; i < n; i++) {
+            char address[16];
+            snprintf(address, sizeof(address), "%u.%u.%u.%u", found[i].ip[0], found[i].ip[1], found[i].ip[2], found[i].ip[3]);
+            cJSON *hub = cJSON_CreateObject();
+            cJSON_AddStringToObject(hub, "name", found[i].name);
+            cJSON_AddStringToObject(hub, "address", address);
+            cJSON_AddNumberToObject(hub, "port", found[i].port);
+            cJSON_AddStringToObject(hub, "version", found[i].version);
+            cJSON_AddItemToArray(list, hub);
+        }
+        send_cjson_resp(client_fd, 200, resp);
+        cJSON_Delete(resp);
         close(client_fd);
         return 1;
     }

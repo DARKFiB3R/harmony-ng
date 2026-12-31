@@ -209,8 +209,7 @@ const nl: Catalog = {
       'In stappen van {step}, tot {max} {unit}, vanaf de waarde die het apparaat dan heeft.',
     by_range:
       'Een getal tot {max} {unit}, groter dan 0. Tot dan wordt er zonder waarde opgeslagen en verstuurt de Hub niets.',
-    no_by:
-      'Home Assistant biedt nu geen stappen aan voor dit commando. De Hub verstuurt niets tot dat wel zo is.',
+    no_by: 'Dit commando biedt nu geen stappen aan. De Hub verstuurt niets tot dat wel zo is.',
   },
   device_new: {
     add: 'Apparaat toevoegen',
@@ -635,7 +634,7 @@ const nl: Catalog = {
     token_kept:
       'De Hub kon het vorige toegangstoken van deze app niet verwijderen: een beheerder kan het intrekken bij Gebruikers en toegang.',
     web_only:
-      'Deze pagina praat alleen met de Hub die haar levert. Open voor een andere Hub zijn eigen adres of de Harmony-NG-app.',
+      'Deze pagina praat alleen met de Hub die haar levert. Een andere Hub kiezen opent zijn eigen pagina.',
   },
   scan: {
     title: 'Op dit netwerk',
@@ -648,6 +647,9 @@ const nl: Catalog = {
       other: '{checked} van {total} adressen gecontroleerd · {count} Hubs gevonden',
     },
     none: 'Geen Hub gevonden. Controleer of hij aan staat, of voer zijn adres in.',
+    none_other:
+      'Geen andere Hub gevonden. Controleer of hij aan staat, op hetzelfde netwerk zit en of zijn detectie aan staat.',
+    failed: 'De Hub kon het netwerk niet doorzoeken.',
     cancelled: 'Zoeken gestopt.',
     add: 'Toevoegen',
     add_named: '{name} toevoegen',
@@ -3486,6 +3488,15 @@ const nl: Catalog = {
     fail_cert_name: 'Het certificaat van de broker is voor een ander adres dan dat hierboven.',
     fail_clock:
       'De klok van de Hub staat nog niet goed, dus kan hij het certificaat niet controleren. Hij probeert het vanzelf opnieuw.',
+    command_role: 'Commando’s via MQTT mogen',
+    command_role_admin: 'Alles doen',
+    command_role_user: 'Alleen doen wat een gebruiker mag',
+    command_role_hint:
+      'Een gebruiker bedient apparaten en activiteiten, niet de instellingen van de Hub. Entiteiten voor Home Assistant die meer nodig hebben, worden verwijderd.',
+    trust_hint_user:
+      'Wie naar de broker kan publiceren, kan de apparaten en activiteiten gebruiken, en de verbinding is niet versleuteld: gebruik een broker op een vertrouwd netwerk.',
+    trust_hint_user_tls:
+      'Wie naar de broker kan publiceren, kan de apparaten en activiteiten gebruiken: geef alleen mensen en apparaten die u vertrouwt een account.',
   },
   ha: {
     title: 'Home Assistant',

@@ -21,7 +21,12 @@ export interface RemotePreviewModule {
       remoteMap: RemoteSlotMap;
     },
   ): unknown;
-  loadTheme(module: unknown, name: string): Promise<boolean>;
+  /** `fetchPackage` gets a theme the Hub's web UI does not carry (Dark, Light). */
+  loadTheme(
+    module: unknown,
+    name: string,
+    fetchPackage?: (id: string) => Promise<Uint8Array>,
+  ): Promise<boolean>;
   remoteActivityId(id: string): string;
   render(
     module: unknown,

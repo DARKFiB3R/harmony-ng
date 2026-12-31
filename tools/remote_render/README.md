@@ -76,7 +76,7 @@ $R bench --root ROOT --view activities --layout grid --active 10002 -o last.png
 
 ```sh
 python3 tools/remote_render/build_theme.py                 # every theme in remote/themes, into build/tmp/remote-themes
-python3 tools/remote_render/build_theme.py dark --tar payload/www/assets/themes   # also the Hub web root copy
+python3 tools/remote_render/build_theme.py original --tar payload/www/assets/themes   # also the Hub web root copy (not for Dark and Light: catalog only)
 ```
 
 Builds the theme packages the remote reads from `/data/themes/<name>/` from `remote/themes/<name>/theme.json` and `sources.json`. The sources name icons and fonts in `icon_sets.json`; the script reads them, at pinned versions, from `build/vendor/theme-sources` (never downloads; `THEME_FETCH=1` downloads a file that is not there yet, see `build/vendor/README.md`), rasterises the icons, converts the fonts and adds their licences. `build/compile_all.sh remote` builds the themes into the remote package and OTA package; `--tar` writes the copies the web UI's screen preview loads.

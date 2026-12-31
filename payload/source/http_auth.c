@@ -1094,6 +1094,8 @@ int http_auth_is_user_role_permitted(const char *method, const char *clean_path)
             /* the keys and favorites of the running activity (API.md 4.12, 4.13): routed for GET only */
             (strcmp(clean_path, "/api/activity-keys") == 0 && strcmp(method, "GET") == 0) ||
             (strcmp(clean_path, "/api/favorites") == 0 && strcmp(method, "GET") == 0) ||
+            /* the other Hubs of the network, which tell this to everyone on it (API.md 1.11): GET only */
+            (strcmp(clean_path, "/api/hubs") == 0 && strcmp(method, "GET") == 0) ||
             strcmp(clean_path, "/assets/icons.tar.gz") == 0 ||
             strncmp(clean_path, "/api/icons/", 11) == 0 ||
             strncmp(clean_path, "/assets/", 8) == 0) {

@@ -15,17 +15,19 @@
 
   /**
    * The network scan (docs/UI_INVENTORY.md 17.02): progress and Cancel while it runs, then the
-   * Hubs found, each with Add. Nothing is saved until the user adds one.
+   * Hubs found, each with Add. Nothing is saved until the user adds one. A page a Hub serves
+   * cannot use another Hub: each one found is a link to its own page.
    */
   interface Props {
-    saved: readonly SavedHub[];
-    /** Starts at once, as the first run does (17.05). */
+    saved?: readonly SavedHub[];
+    /** Starts at once, as the first run does (17.05) and the page a Hub serves. */
     auto?: boolean;
     scan: HubScan;
-    onadd: (hub: FoundHub) => void;
+    /** Left out, the Hubs found are links to their own pages. */
+    onadd?: (hub: FoundHub) => void;
   }
 
-  let { saved, auto = false, scan, onadd }: Props = $props();
+  let { saved = [], auto = false, scan, onadd }: Props = $props();
 
   const hubPaths = phosphorPaths(hubIcon);
 
@@ -59,7 +61,7 @@
           max={scan.total}
         />
       {:else}
-        <!-- The wrapped app finds the Hubs: no address count to show. -->
+        <!-- The wrapped app or the page's Hub finds the Hubs: no address count to show. -->
         <Progress label={t('scan.progress_label')} />
       {/if}
     </div>
@@ -78,8 +80,10 @@
   <div class="progress">
     {#if scan.cancelled}
       <p class="status" role="status">{t('scan.cancelled')}</p>
+    {:else if scan.failed && !onadd}
+      <p class="status" role="status">{t('scan.failed')}</p>
     {:else if done && scan.found.length === 0}
-      <p class="status" role="status">{t('scan.none')}</p>
+      <p class="status" role="status">{t(onadd ? 'scan.none' : 'scan.none_other')}</p>
     {/if}
     <Button variant="tonal" onclick={start}>{t(done ? 'scan.again' : 'scan.start')}</Button>
   </div>
@@ -88,33 +92,40 @@
 {#if scan.found.length}
   <ListGroup labelledby="scan-label">
     {#each scan.found as hub (hub.url)}
-      <ListRow
-        title={hub.name ?? hub.host}
-        subtitle={[hub.name ? hub.host : null, hub.version].filter(Boolean).join(' · ')}
-      >
-        {#snippet leading()}
-          <IconTile>
-            {#snippet icon()}<Icon paths={hubPaths} />{/snippet}
-          </IconTile>
-        {/snippet}
-        {#snippet trailing()}
-          {#if savedUrls.has(hub.url)}
-            <span class="saved">{t('scan.saved')}</span>
-          {:else}
-            <Button
-              size="small"
-              variant="tonal"
-              aria-label={t('scan.add_named', { name: hub.name ?? hub.host })}
-              onclick={() => onadd(hub)}
-            >
-              {t('scan.add')}
-            </Button>
-          {/if}
-        {/snippet}
-      </ListRow>
+      {@const title = hub.name ?? hub.host}
+      {@const subtitle = [hub.name ? hub.host : null, hub.version].filter(Boolean).join(' · ')}
+      {#if onadd}
+        <ListRow {title} {subtitle}>
+          {#snippet leading()}{@render tile()}{/snippet}
+          {#snippet trailing()}
+            {#if savedUrls.has(hub.url)}
+              <span class="saved">{t('scan.saved')}</span>
+            {:else}
+              <Button
+                size="small"
+                variant="tonal"
+                aria-label={t('scan.add_named', { name: title })}
+                onclick={() => onadd(hub)}
+              >
+                {t('scan.add')}
+              </Button>
+            {/if}
+          {/snippet}
+        </ListRow>
+      {:else}
+        <ListRow {title} {subtitle} href={`${hub.url}/`} chevron>
+          {#snippet leading()}{@render tile()}{/snippet}
+        </ListRow>
+      {/if}
     {/each}
   </ListGroup>
 {/if}
+
+{#snippet tile()}
+  <IconTile>
+    {#snippet icon()}<Icon paths={hubPaths} />{/snippet}
+  </IconTile>
+{/snippet}
 
 <style>
   .progress {

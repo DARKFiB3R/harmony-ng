@@ -40,7 +40,7 @@
 60-remote 356
 61-remote-command-utf8 12
 62-remote-ha 21
-70-daemon-tests-b 163
+70-daemon-tests-b 205
 71-oidc 9
 77-daemon-tests-c 335
 78-usb-wifi 112

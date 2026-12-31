@@ -200,8 +200,10 @@ their ids.
 
 **Cons.** A small, fixed entity set: no per-device remotes, no key event entities, no IR emitters;
 commands from Home Assistant go through automations or scripts, not entity services. The Hub's own
-authentication does not apply to MQTT: every command that arrives on the Hub's topics runs with
-admin rights, so whoever may publish to the broker controls the Hub. Protect the broker.
+authentication does not apply to MQTT: by default every command that arrives on the Hub's topics runs
+with admin rights, so whoever may publish to the broker controls the Hub. Protect the broker. With
+"Commands from MQTT may" set to "Do only what a user can" they control the devices and activities
+only, and the Hub leaves out `Sync`, `Front light` and the remote sleep buttons.
 
 **Configure.**
 1. Hub: web app, Settings, Integrations, MQTT broker: "Use MQTT", broker address and port, user name

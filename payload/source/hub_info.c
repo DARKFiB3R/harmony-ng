@@ -85,6 +85,7 @@ static const char *const k_capabilities[] = {
     "plugin_controls",     /* a plugin command's kind, slider or select: its fields in the device lists, its
                             * value from bindings and sends, "assumed" states (PLUGINS.md, API.md 5.1, 12.4, 13.4) */
     "plugin_light_color",  /* a plugin's slider may have stateField color_temp or hue (PLUGINS.md) */
+    "plugin_value_by",     /* a plugin's slider may be changed by a step: "by" in its manifest and datagram (PLUGINS.md) */
 #if HARMONY_NOW_PLAYING_V2
     "now_playing",         /* Now Playing & Media Sources (docs/NOW_PLAYING_DESIGN.md) */
 #endif

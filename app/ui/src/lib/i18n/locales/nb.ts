@@ -207,8 +207,7 @@ const nb: Catalog = {
     amount_hint: 'I trinn på {step}, opptil {max} {unit}, fra verdien enheten har da.',
     by_range:
       'Et tall opptil {max} {unit}, større enn 0. Til da lagres den uten verdi, og huben sender ingenting.',
-    no_by:
-      'Home Assistant tilbyr ikke trinn for denne kommandoen nå. Huben sender ingenting før det skjer.',
+    no_by: 'Denne kommandoen tilbyr ikke trinn nå. Huben sender ingenting før det skjer.',
   },
   device_new: {
     add: 'Legg til enhet',
@@ -633,7 +632,7 @@ const nb: Catalog = {
     token_kept:
       'Huben kunne ikke slette det forrige tilgangstokenet til denne appen: en administrator kan tilbakekalle det under Brukere og tilgang.',
     web_only:
-      'Denne siden kommuniserer bare med huben som leverer den. For å bruke en annen hub, åpne dens egen adresse eller Harmony-NG-appen.',
+      'Denne siden kommuniserer bare med huben som leverer den. Når du velger en annen hub, åpnes dens egen side.',
   },
   scan: {
     title: 'På dette nettverket',
@@ -646,6 +645,9 @@ const nb: Catalog = {
       other: '{checked} av {total} adresser sjekket · {count} huber funnet',
     },
     none: 'Fant ingen hub. Sjekk at den er på, eller skriv inn adressen.',
+    none_other:
+      'Fant ingen annen hub. Sjekk at den er på, på samme nettverk, og at oppdaging er på.',
+    failed: 'Huben kunne ikke søke i nettverket.',
     cancelled: 'Søket er stoppet.',
     add: 'Legg til',
     add_named: 'Legg til {name}',
@@ -3440,6 +3442,15 @@ const nb: Catalog = {
     fail_cert_name: 'Meglerens sertifikat gjelder en annen adresse enn den over.',
     fail_clock:
       'Klokken til huben er ikke stilt ennå, så den kan ikke sjekke sertifikatet. Den prøver igjen av seg selv.',
+    command_role: 'Kommandoer fra MQTT kan',
+    command_role_admin: 'Gjøre alt',
+    command_role_user: 'Bare gjøre det en bruker kan',
+    command_role_hint:
+      'En bruker styrer enheter og aktiviteter, ikke innstillingene til huben. Home Assistant-entitetene som trenger mer, blir fjernet.',
+    trust_hint_user:
+      'Alle som kan publisere til megleren, kan bruke enhetene og aktivitetene, og tilkoblingen er ikke kryptert: bruk en megler på et klarert nettverk.',
+    trust_hint_user_tls:
+      'Alle som kan publisere til megleren, kan bruke enhetene og aktivitetene: gi bare konto til personer og enheter du stoler på.',
   },
   ha: {
     title: 'Home Assistant',

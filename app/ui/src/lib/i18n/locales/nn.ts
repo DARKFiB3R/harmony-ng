@@ -208,8 +208,7 @@ const nn: Catalog = {
     amount_hint: 'I steg på {step}, opptil {max} {unit}, frå verdien eininga har då.',
     by_range:
       'Eit tal opptil {max} {unit}, større enn 0. Til då blir han lagra utan verdi, og huben sender ingenting.',
-    no_by:
-      'Home Assistant tilbyr ikkje steg for denne kommandoen no. Huben sender ingenting før det skjer.',
+    no_by: 'Denne kommandoen tilbyr ikkje steg no. Huben sender ingenting før det skjer.',
   },
   device_new: {
     add: 'Legg til eining',
@@ -636,7 +635,7 @@ const nn: Catalog = {
     token_kept:
       'Huben kunne ikkje slette det førre tilgangstokenet til denne appen: ein administrator kan trekkje det tilbake under Brukarar og tilgang.',
     web_only:
-      'Denne sida kommuniserer berre med huben som leverer ho. For å bruke ein annan hub, opne adressa til den huben eller Harmony-NG-appen.',
+      'Denne sida kommuniserer berre med huben som leverer ho. Når du vel ein annan hub, opnar sida til den huben seg.',
   },
   scan: {
     title: 'På dette nettverket',
@@ -649,6 +648,9 @@ const nn: Catalog = {
       other: '{checked} av {total} adresser sjekka · {count} hubar funne',
     },
     none: 'Fann ingen hub. Sjekk at han er på, eller skriv inn adressa.',
+    none_other:
+      'Fann ingen annan hub. Sjekk at han er på, på same nettverk, og at oppdaging er på.',
+    failed: 'Huben kunne ikkje søkje i nettverket.',
     cancelled: 'Søket er stoppa.',
     add: 'Legg til',
     add_named: 'Legg til {name}',
@@ -3447,6 +3449,15 @@ const nn: Catalog = {
     fail_cert_name: 'Sertifikatet til meklaren gjeld ei anna adresse enn den over.',
     fail_clock:
       'Klokka til huben er ikkje stilt enno, så ho kan ikkje sjekke sertifikatet. Huben prøver igjen av seg sjølv.',
+    command_role: 'Kommandoar frå MQTT kan',
+    command_role_admin: 'Gjere alt',
+    command_role_user: 'Berre gjere det ein brukar kan',
+    command_role_hint:
+      'Ein brukar styrer einingar og aktivitetar, ikkje innstillingane til huben. Home Assistant-entitetane som treng meir, blir fjerna.',
+    trust_hint_user:
+      'Alle som kan publisere til meklaren, kan bruke einingane og aktivitetane, og tilkoplinga er ikkje kryptert: bruk ein meklar på eit klarert nettverk.',
+    trust_hint_user_tls:
+      'Alle som kan publisere til meklaren, kan bruke einingane og aktivitetane: gi berre konto til personar og einingar du stoler på.',
   },
   ha: {
     title: 'Home Assistant',

@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { mqttStatusResponseFixture } from '../../../test/fixtures/mqttStatus';
-import { mqttChanges, mqttErrors, mqttForm, mqttStatusOf, setTls } from './mqtt-form';
+import {
+  mqttChanges,
+  mqttErrors,
+  mqttForm,
+  mqttStatusOf,
+  mqttTrustHint,
+  setTls,
+} from './mqtt-form';
 
 const saved = mqttForm(mqttStatusResponseFixture.config);
 
@@ -16,10 +23,29 @@ describe('mqttForm', () => {
       clientId: '',
       discoveryPrefix: 'homeassistant',
       haDiscovery: true,
+      commandRole: 'admin',
       tls: false,
       tlsVerify: 'verify',
       tlsCa: '',
     });
+  });
+});
+
+describe('commandRole', () => {
+  it('is admin unless the Hub stores user, and is sent when it changes', () => {
+    const user = mqttForm({ ...mqttStatusResponseFixture.config, commandRole: 'user' });
+    expect(user.commandRole).toBe('user');
+    expect(mqttForm({ commandRole: 'operator' as 'admin' }).commandRole).toBe('admin');
+    expect(mqttChanges(user, saved)).toEqual({ commandRole: 'user' });
+    expect(mqttChanges(saved, user)).toEqual({ commandRole: 'admin' });
+  });
+
+  it('says who controls what for each role, with and without TLS', () => {
+    const user = { ...saved, commandRole: 'user' as const };
+    expect(mqttTrustHint(saved)).toMatch(/controls the Hub.*not encrypted/);
+    expect(mqttTrustHint({ ...saved, tls: true })).toMatch(/controls the Hub: give accounts/);
+    expect(mqttTrustHint(user)).toMatch(/can use the devices and activities.*not encrypted/);
+    expect(mqttTrustHint({ ...user, tls: true })).toMatch(/devices and activities: give accounts/);
   });
 });
 

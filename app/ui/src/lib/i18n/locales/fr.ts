@@ -209,8 +209,7 @@ const fr: Catalog = {
       'Par pas de {step}, jusqu’à {max} {unit}, à partir de la valeur de l’appareil à ce moment-là.',
     by_range:
       'Un nombre jusqu’à {max} {unit}, supérieur à 0. D’ici là, la valeur n’est pas enregistrée et le Hub n’envoie rien.',
-    no_by:
-      'Home Assistant ne propose pas de pas pour cette commande pour le moment. Le Hub n’envoie rien d’ici là.',
+    no_by: 'Cette commande ne propose pas de pas pour le moment. Le Hub n’envoie rien d’ici là.',
   },
   device_new: {
     add: 'Ajouter un appareil',
@@ -641,7 +640,7 @@ const fr: Catalog = {
     token_kept:
       'Le Hub n’a pas pu supprimer l’ancien jeton d’accès de cette app : un administrateur peut le révoquer dans Utilisateurs et accès.',
     web_only:
-      'Cette page ne communique qu’avec le Hub qui la sert. Pour utiliser un autre Hub, ouvrez sa propre adresse ou l’app Harmony-NG.',
+      'Cette page ne communique qu’avec le Hub qui la sert. Choisir un autre Hub ouvre sa propre page.',
   },
   scan: {
     title: 'Sur ce réseau',
@@ -654,6 +653,9 @@ const fr: Catalog = {
       other: '{checked} adresses sur {total} vérifiées · {count} Hubs trouvés',
     },
     none: 'Aucun Hub trouvé. Vérifiez qu’il est allumé, ou saisissez son adresse.',
+    none_other:
+      'Aucun autre Hub trouvé. Vérifiez qu’il est allumé, sur le même réseau et que sa découverte est activée.',
+    failed: 'Le Hub n’a pas pu rechercher sur le réseau.',
     cancelled: 'Recherche arrêtée.',
     add: 'Ajouter',
     add_named: 'Ajouter {name}',
@@ -3503,6 +3505,15 @@ const fr: Catalog = {
     fail_cert_name: 'Le certificat du broker est fait pour une autre adresse que celle ci-dessus.',
     fail_clock:
       'L’horloge du Hub n’est pas encore à l’heure, il ne peut pas vérifier le certificat. Il réessaie tout seul.',
+    command_role: 'Les commandes MQTT peuvent',
+    command_role_admin: 'Tout faire',
+    command_role_user: 'Faire seulement ce que peut un utilisateur',
+    command_role_hint:
+      'Un utilisateur contrôle les appareils et les activités, pas les réglages du Hub. Les entités Home Assistant qui demandent plus sont retirées.',
+    trust_hint_user:
+      'Quiconque peut publier sur le broker peut utiliser les appareils et les activités, et la connexion n’est pas chiffrée : utilisez un broker sur un réseau de confiance.',
+    trust_hint_user_tls:
+      'Quiconque peut publier sur le broker peut utiliser les appareils et les activités : ne donnez de compte qu’aux personnes et aux appareils de confiance.',
   },
   ha: {
     title: 'Home Assistant',
@@ -4346,7 +4357,7 @@ const fr: Catalog = {
     title: 'Séquences globales',
     link_subtitle: 'Chaînes de commandes multi-appareils réutilisables pour les touches',
     intro:
-      'Créez des séquences réutilisables envoyant des commandes à tout appareil avec des attentes.',
+      'Créez des séquences réutilisables qui envoient des commandes à tout appareil, avec des attentes entre elles. Affectez-les aux touches des télécommandes ou exécutez-les directement.',
     empty: 'Aucune séquence globale pour le moment.',
     new_title: 'Nouvelle séquence globale',
     edit_title: 'Modifier la séquence globale',

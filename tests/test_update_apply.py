@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import io
 import pathlib
+import random
 import re
 import subprocess
 import tarfile
@@ -113,8 +114,9 @@ NOOP = "#!/bin/sh\nexit 0\n"
 
 # The fake flash (the byte budgets of FAKE_CP and FAKE_DF) stores raw bytes: update.sh's
 # flash_bytes, which counts a compressed size for JFFS2, gets its fallback (gzip failed: the raw
-# size). Any other gzip call (tar -z) runs the real one.
+# size). Any other gzip call (tar -z, packed_kb on a plugin) runs the real one.
 NO_GZIP_C = """#!/bin/sh
+case "$*" in "-c "*/data/harmony/plugins/*|"-c "*/data/loggly*|"-c "*/data/resources*) exec /bin/gzip "$@" ;; esac
 [ "$1" = -c ] && [ $# -eq 2 ] && exit 1
 exec /bin/gzip "$@"
 """
@@ -594,7 +596,7 @@ class UpdateApply(unittest.TestCase):
                "data/stock_backup/rcS.local.orig": 500, "data/dropbearmulti": 400, "data/luaworks/prefs": 90,
                "data/harmony/config/devices.json": 150, "data/discovery/x": 10}
         for rel, kb in big.items():
-            self.write(self.root / rel, "z" * kb * 1024)
+            self.write(self.root / rel, random.Random(kb).randbytes(kb * 1024).hex())
         r = self.run_apply(data_budget=self.data_used() + 32 * 1024, cache_budget=64 * 1024 * 1024)
         self.assertNotEqual(r.returncode, 0, r.stdout)
         line = next(l for l in r.stdout.splitlines() if l.startswith("[-] The update needs"))
@@ -608,7 +610,7 @@ class UpdateApply(unittest.TestCase):
     def plugin_setup(self, kb: int = 400) -> bytes:
         """One plugin with a kb KB program and its state; the Hub light and meminfo as files"""
         self.stock_layout()
-        prog = bytes((i * 37 + 11) % 251 for i in range(kb * 1024))
+        prog = random.Random(1).randbytes(kb * 1024)   # flash and packed_kb: does not compress
         self.write(self.data / "plugins/big/manifest.json", '{"id": "big"}\n')
         (self.data / "plugins/big/bin").mkdir(parents=True)
         (self.data / "plugins/big/bin/run").write_bytes(prog)
@@ -702,6 +704,17 @@ class UpdateApply(unittest.TestCase):
         self.assertRegex(r.stdout, r"\[-\] The update needs about [0-9]+ KB on /data")
         self.assertEqual(self.installed(), before)
         self.assertEqual((self.data / "plugins/big/bin/run").read_bytes(), prog)
+
+    def test_plugin_counts_with_its_compressed_size(self):
+        """A 400 KB program that packs to almost nothing frees almost nothing: it is not stopped for
+        an update that is 200 KB short, nor named as removable"""
+        self.plugin_setup()
+        (self.data / "plugins/big/bin/run").write_bytes(b"A" * 400 * 1024)
+        need = self.need_kb()
+        r = self.run_apply(data_budget=self.data_used() + (need - 200) * 1024, cache_budget=64 * 1024 * 1024)
+        self.assertNotEqual(r.returncode, 0, r.stdout)
+        self.assertNotIn("waits in RAM", r.stdout)
+        self.assertNotIn("plugins/big", r.stdout)
 
     def test_plugin_left_in_ram_by_a_killed_run_comes_back(self):
         """A run killed while a program waited in RAM: the next run puts it back first; a program

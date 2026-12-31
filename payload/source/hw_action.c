@@ -1524,19 +1524,29 @@ static int plugin_command_is_ir_now(const cJSON *dev, const cJSON *cmd) {
     return config && cmd_ir_alt_active_cfg(config, cmd);
 }
 
-/* The datagram of a command to its plugin; option: the text of a select, NULL for every other command */
+/* The datagram of a command to its plugin; given: what a slider or select sends, NULL for every other
+ * command, which sends value */
 static int plugin_command_send(const char *plugin_id, const char *dev_id, const char *dev_name, const char *command,
-                               int action, double value, const char *option, const cJSON *config);
+                               int action, int value, const cmd_control_value_t *given, const cJSON *config);
 
-/* The value of a plugin device's slider or select (docs/PLUGINS.md "Sliders and selects"), checked
- * against the plugin's manifest; CMD_VALUE_PLAIN for every other command. at_save: only its kind. */
-static cmd_value_result_t plugin_control_value(const cJSON *dev, const cJSON *cmd, const cJSON *value, int at_save,
-                                               cmd_control_value_t *out) {
+/* The value of a plugin device's slider or select (docs/PLUGINS.md "Sliders and selects"), or "by"
+ * given instead of it, checked against the plugin's manifest; CMD_VALUE_PLAIN for every other
+ * command. at_save: only its kind. */
+static cmd_value_result_t plugin_control_value(const cJSON *dev, const cJSON *cmd, const cJSON *value, const cJSON *by,
+                                               int at_save, cmd_control_value_t *out) {
     char plugin_id[64] = {0}, code[256];
     memset(out, 0, sizeof(*out));
     if (!plugin_command_code(dev, cmd, plugin_id, sizeof(plugin_id), code, sizeof(code))) return CMD_VALUE_PLAIN;
     if (!at_save && plugin_command_is_ir_now(dev, cmd)) return CMD_VALUE_PLAIN;
-    return plugin_mgr_control_value(plugin_id, code, value, at_save, out);
+    return plugin_mgr_control_value(plugin_id, code, value, by, at_save, out);
+}
+
+/* The answer to a send whose slider or select did not take what was given */
+static int control_refusal(cmd_value_result_t result) {
+    if (result == CMD_VALUE_MISSING) return HW_ERR_HA_VALUE_REQUIRED;
+    if (result == CMD_VALUE_BY_REFUSED) return HW_ERR_HA_BY_RANGE;
+    if (result == CMD_VALUE_NO_BY) return HW_ERR_HA_NO_BY;
+    return HW_ERR_VALUE_RANGE;
 }
 
 /* The value the caller of a send gave: the context's, which can be a fraction or a text, else the
@@ -1859,12 +1869,14 @@ static int send_match_in(const cJSON *root, const char *target, int match_mode,
      * must not connect a Bluetooth host first. Only a press or tap needs its value. */
     cmd_control_value_t control;
     cJSON plain_number;
-    cmd_value_result_t control_result = is_ha ? CMD_VALUE_PLAIN
-                                              : plugin_control_value(target_dev, target_cmd, given_value(value, &plain_number), 0, &control);
+    cmd_value_result_t control_result =
+        is_ha ? CMD_VALUE_PLAIN
+              : plugin_control_value(target_dev, target_cmd, given_value(value, &plain_number),
+                                     g_ha_ctx ? g_ha_ctx->by : NULL, 0, &control);
     int is_control = !is_ha && control.kind != CMD_CONTROL_NONE;
     if (is_control && control_result != CMD_VALUE_OK && !t_skip_reason &&
         (action == HW_BTN_ACTION_TAP || action == HW_BTN_ACTION_PRESS)) {
-        int refusal = control_result == CMD_VALUE_MISSING ? HW_ERR_HA_VALUE_REQUIRED : HW_ERR_VALUE_RANGE;
+        int refusal = control_refusal(control_result);
         printf("[!] Command '%s' of device '%s' not sent: %s\n", command, dev_name[0] ? dev_name : target,
                ha_refusal_why(refusal));
         device_command_plugin_id(target_dev, target_cmd, plugin_id, sizeof(plugin_id));
@@ -2032,7 +2044,8 @@ static int send_match_in(const cJSON *root, const char *target, int match_mode,
     /* A plugin command with "range": [min, max] takes only a value in that range, and needs one. For a
      * slider the manifest's counts, checked above, not one an older version stored on the device. */
     if (is_control) {
-        if (control_result == CMD_VALUE_OK && control.kind == CMD_CONTROL_SELECT) dcmd_set_text(control.option);
+        if (control_result == CMD_VALUE_OK && control.by != 0) dcmd_set_by(control.by);
+        else if (control_result == CMD_VALUE_OK && control.kind == CMD_CONTROL_SELECT) dcmd_set_text(control.option);
         else if (control_result == CMD_VALUE_OK) dcmd_set_number(control.number);
     } else if (is_plugin && target_cmd && !t_skip_reason && cmd_range_valid(cJSON_GetObjectItemCaseSensitive(target_cmd, "range"))) {
         if (value == HW_VALUE_NONE) {
@@ -2121,8 +2134,8 @@ static int send_match_in(const cJSON *root, const char *target, int match_mode,
      * as any other: the same one twice would change the slider twice, another one is another key.
      * A sequence's step is no pulse of a remote either: dropped, it would count as sent
      * (g_macro_step, seq_step) */
-    double press_by = is_ha && ha_cmd.has_by ? ha_cmd.by : 0;
-    int has_own_value = (is_ha && ha_cmd.has_value) || is_control;
+    double press_by = is_ha && ha_cmd.has_by ? ha_cmd.by : is_control ? control.by : 0;
+    int has_own_value = (is_ha && ha_cmd.has_value) || (is_control && control.by == 0);
     int is_step = g_macro_step || (g_ha_ctx && g_ha_ctx->seq_step);
     int is_pulse = (action == HW_BTN_ACTION_TAP || action == HW_BTN_ACTION_PRESS) && !has_own_value && !is_step;
 
@@ -2242,9 +2255,8 @@ static int send_match_in(const cJSON *root, const char *target, int match_mode,
         ret = send_ir_command_on_air(target_dev, target_cmd, ir_alt_code, ir_ports, actual_dev_id, command, action, 3);
     } else if (is_plugin && plugin_id[0]) {
         const cJSON *j_cfg = device_plugin_config(target_dev, plugin_id);
-        ret = plugin_command_send(plugin_id, actual_dev_id, dev_name, plug_cmd, action, is_control ? control.number : value,
-                                  is_control && control.kind == CMD_CONTROL_SELECT ? control.option : NULL,
-                                  j_cfg ? j_cfg : target_dev);
+        ret = plugin_command_send(plugin_id, actual_dev_id, dev_name, plug_cmd, action, value,
+                                  is_control ? &control : NULL, j_cfg ? j_cfg : target_dev);
     } else if (net_kind) {
         /* hw_command_is_repeatable() above already enforces auto=fire_once for HTTP/TCP devices,
          * so HW_BTN_ACTION_REPEAT only reaches here when a command explicitly sets
@@ -2540,7 +2552,7 @@ int hw_device_command_needs_value_ref(const char *target, int match_mode,
                  (strcmp(hc.kind, "slider") == 0 || strcmp(hc.kind, "select") == 0)) ? 2 : 0;
     } else if (c) {
         cmd_control_value_t control;
-        if (plugin_control_value(dev, c, NULL, 0, &control) == CMD_VALUE_MISSING) needs = 2;
+        if (plugin_control_value(dev, c, NULL, NULL, 0, &control) == CMD_VALUE_MISSING) needs = 2;
         else needs = plugin_command_is(dev, c) && !plugin_command_is_ir_now(dev, c) &&
                      cmd_range_valid(cJSON_GetObjectItemCaseSensitive(c, "range"));
     }
@@ -2683,13 +2695,16 @@ int hw_device_command_value_check_ref(const char *target, int match_mode,
         /* a command that is not exported is checked too: its value is saved with the binding. A
          * save takes a select option a catalog could offer (at_save) */
         if (r == 0 || r == HW_ERR_HA_NOT_EXPORTED) rc = ha_value_check(devs, dev, c, &hc, value, by, at_save);
-    } else if (c && value && !cJSON_IsNull(value)) {
+    } else if (c) {
         cmd_control_value_t control;
-        cmd_value_result_t result = plugin_control_value(dev, c, value, at_save, &control);
-        /* a plugin that is not installed: a slider's number or a select's text, it takes either */
-        if (result == CMD_VALUE_REFUSED ||
-            (result == CMD_VALUE_NOT_INSTALLED && at_save && !cmd_control_value_kind_ok(CMD_CONTROL_NONE, value)))
-            rc = HW_ERR_VALUE_RANGE;
+        cmd_value_result_t result = plugin_control_value(dev, c, value, by, at_save, &control);
+        /* a plugin that is not installed: a slider's number or step, or a select's text, it takes any */
+        if (result == CMD_VALUE_NOT_INSTALLED && at_save) {
+            if (by && !cJSON_IsNull(by)) result = cmd_control_by_ok(value, by) ? CMD_VALUE_OK : CMD_VALUE_BY_REFUSED;
+            else if (!cmd_control_value_kind_ok(CMD_CONTROL_NONE, value)) result = CMD_VALUE_REFUSED;
+        }
+        if (result == CMD_VALUE_REFUSED || result == CMD_VALUE_BY_REFUSED || result == CMD_VALUE_NO_BY)
+            rc = control_refusal(result);
     }
     release_device_list(&snap);
     return rc;
@@ -2768,7 +2783,7 @@ static int step_value_unused(const cJSON *devs, const cJSON *st, const char *own
     if (!c) return 0;
     if (!routes_to_ha(dev, c)) {
         cmd_control_value_t control;
-        return plugin_control_value(dev, c, NULL, 1, &control) == CMD_VALUE_PLAIN;
+        return plugin_control_value(dev, c, NULL, NULL, 1, &control) == CMD_VALUE_PLAIN;
     }
     ha_cmd_t hc;
     int r = ha_resolve(devs, dev, c, &hc);
@@ -2810,7 +2825,7 @@ int hw_device_command_kind(const char *target, int match_mode, const char *comma
         }
     } else if (c) {
         cmd_control_value_t control;
-        plugin_control_value(dev, c, NULL, 0, &control);
+        plugin_control_value(dev, c, NULL, NULL, 0, &control);
         found = control.kind != CMD_CONTROL_NONE;
         if (found && out && len) snprintf(out, len, "%s", control.kind == CMD_CONTROL_SLIDER ? "slider" : "select");
     }
@@ -3399,18 +3414,21 @@ static void plugin_dropped(const char *req_id, unsigned seq, const char *reason)
 
 static int plugin_command_send_ex(const char *plugin_id, const char *dev_id, const char *dev_name,
                                   const char *command, const char *control,
-                                  int action, double value, const char *option, const cJSON *config);
+                                  int action, int value, const cmd_control_value_t *given, const cJSON *config);
 
 static int plugin_command_send(const char *plugin_id, const char *dev_id, const char *dev_name, const char *command,
-                               int action, double value, const char *option, const cJSON *config) {
-    return plugin_command_send_ex(plugin_id, dev_id, dev_name, command, NULL, action, value, option, config);
+                               int action, int value, const cmd_control_value_t *given, const cJSON *config) {
+    return plugin_command_send_ex(plugin_id, dev_id, dev_name, command, NULL, action, value, given, config);
 }
 
 static int plugin_command_send_ex(const char *plugin_id, const char *dev_id, const char *dev_name,
                                   const char *command, const char *control,
-                                  int action, double value, const char *option, const cJSON *config) {
+                                  int action, int value, const cmd_control_value_t *given, const cJSON *config) {
     /* the id goes into the socket path */
     if (!plugin_mgr_is_safe_id(plugin_id) || !command || !command[0]) return -1;
+    double number = given ? given->number : value;
+    const char *option = given && given->kind == CMD_CONTROL_SELECT ? given->option : NULL;
+    double by = given ? given->by : 0;
 
     char sock_path[128];
     snprintf(sock_path, sizeof(sock_path), HARMONY_PLUGINS_RUN_DIR "/%s.sock", plugin_id);
@@ -3423,8 +3441,9 @@ static int plugin_command_send_ex(const char *plugin_id, const char *dev_id, con
     char hub_name[64];
     hw_get_hub_name(hub_name, sizeof(hub_name));
     if (g_dry_run) {
-        printf("[DRY-RUN] Plugin command simulated: plugin=%s dev=%s (%s) cmd=%s action=%s val=%.10g%s%s hub=%s sock=%s\n",
-               plugin_id, dev_id ? dev_id : "", dev_name ? dev_name : "", command, action_str, value,
+        printf("[DRY-RUN] Plugin command simulated: plugin=%s dev=%s (%s) cmd=%s action=%s %s=%.10g%s%s hub=%s sock=%s\n",
+               plugin_id, dev_id ? dev_id : "", dev_name ? dev_name : "", command, action_str,
+               by != 0 ? "by" : "val", by != 0 ? by : number,
                option ? " option=" : "", option ? option : "", hub_name, sock_path);
         return 0;
     }
@@ -3472,8 +3491,9 @@ static int plugin_command_send_ex(const char *plugin_id, const char *dev_id, con
         (void)control;
 #endif
         cJSON_AddStringToObject(msg, "action", action_str);
-        cJSON_AddNumberToObject(msg, "value", value);
+        cJSON_AddNumberToObject(msg, "value", number);
         if (option) cJSON_AddStringToObject(msg, "option", option);
+        if (by != 0) cJSON_AddNumberToObject(msg, "by", by);
         /* When it was queued (CLOCK_MONOTONIC ms): a plugin drops a repeat that waited too long */
         struct timespec ts;
         clock_gettime(CLOCK_MONOTONIC, &ts);
@@ -3534,12 +3554,12 @@ static int plugin_command_send_ex(const char *plugin_id, const char *dev_id, con
 
 int hw_plugin_command_send(const char *plugin_id, const char *dev_id, const char *dev_name,
                           const char *command, int action, int value, const cJSON *config) {
-    return plugin_command_send_ex(plugin_id, dev_id, dev_name, command, NULL, action, (double)value, NULL, config);
+    return plugin_command_send_ex(plugin_id, dev_id, dev_name, command, NULL, action, value, NULL, config);
 }
 
 #if HARMONY_NOW_PLAYING_V2
 int hw_plugin_media_control_send(const char *plugin_id, const char *dev_id, const char *dev_name,
                                  const char *control, int action, int value, const cJSON *config) {
-    return plugin_command_send_ex(plugin_id, dev_id, dev_name, control, control, action, (double)value, NULL, config);
+    return plugin_command_send_ex(plugin_id, dev_id, dev_name, control, control, action, value, NULL, config);
 }
 #endif

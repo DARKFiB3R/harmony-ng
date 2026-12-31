@@ -218,8 +218,7 @@ const en = {
     amount_hint: 'In steps of {step}, up to {max} {unit}, from the value the device has then.',
     by_range:
       'A number up to {max} {unit}, more than 0. Until then it is saved without a value, and the Hub sends nothing.',
-    no_by:
-      'Home Assistant does not offer steps for this command right now. The Hub sends nothing until it does.',
+    no_by: 'This command does not offer steps right now. The Hub sends nothing until it does.',
   },
   device_new: {
     add: 'Add device',
@@ -635,7 +634,7 @@ const en = {
     token_kept:
       'The Hub could not delete the previous access token of this app: an admin can revoke it in Users and access.',
     web_only:
-      'This page talks only to the Hub that serves it. To use another Hub, open its own address or the Harmony-NG app.',
+      'This page talks only to the Hub that serves it. Choosing another Hub opens its own page.',
   },
   scan: {
     title: 'On this network',
@@ -648,6 +647,9 @@ const en = {
       other: '{checked} of {total} addresses checked · {count} Hubs found',
     },
     none: 'No Hub found. Check that it is on, or enter its address.',
+    none_other:
+      'No other Hub found. Check that it is on, on the same network, and that its Discovery is on.',
+    failed: 'The Hub could not search the network.',
     cancelled: 'Search stopped.',
     add: 'Add',
     add_named: 'Add {name}',
@@ -3394,6 +3396,15 @@ const en = {
     fail_cert_name: 'The broker’s certificate is for another address than the one above.',
     fail_clock:
       'The Hub’s clock is not set yet, so it cannot check the certificate. It tries again by itself.',
+    command_role: 'Commands from MQTT may',
+    command_role_admin: 'Do everything',
+    command_role_user: 'Do only what a user can',
+    command_role_hint:
+      'A user controls devices and activities, not the Hub’s settings. The Home Assistant entities that need more are removed.',
+    trust_hint_user:
+      'Anyone who can publish to the broker can use the devices and activities, and the connection is not encrypted: use a broker on a trusted network.',
+    trust_hint_user_tls:
+      'Anyone who can publish to the broker can use the devices and activities: give accounts only to people and devices you trust.',
   },
   ha: {
     title: 'Home Assistant',

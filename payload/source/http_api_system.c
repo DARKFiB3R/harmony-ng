@@ -632,11 +632,22 @@ int http_api_system_handle(int client_fd, const char *method, const char *clean_
                 cJSON_DeleteItemFromObject(cfg, k_tls_text[i]);
                 if (v[0]) cJSON_AddStringToObject(cfg, k_tls_text[i], v);
             }
-            const char *tls_error = mqtt_tls_config_error(cfg);
-            if (tls_error) {
+            const char *cfg_error = mqtt_tls_config_error(cfg);
+
+            cJSON *p_role = cJSON_GetObjectItemCaseSensitive(params, "commandRole");
+            if (p_role) {
+                const char *role = cJSON_GetStringValue(p_role);
+                if (!role || (strcmp(role, "admin") != 0 && strcmp(role, "user") != 0)) {
+                    cfg_error = "commandRole must be admin or user";
+                } else {
+                    cJSON_DeleteItemFromObject(cfg, "commandRole");
+                    cJSON_AddStringToObject(cfg, "commandRole", role);
+                }
+            }
+            if (cfg_error) {
                 cJSON_Delete(cfg);
                 cJSON_Delete(params);
-                send_json_error(client_fd, 400, tls_error);
+                send_json_error(client_fd, 400, cfg_error);
                 close(client_fd);
                 return 1;
             }

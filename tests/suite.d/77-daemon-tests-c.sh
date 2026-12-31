@@ -8,6 +8,8 @@ python3 "$SCRIPT_DIR/test_init_bt_instances.py"
 python3 "$SCRIPT_DIR/test_mqtt_v2.py"
 # MQTT over TLS (mqtt_tls.c, hub_fetch --tunnel), port 9761
 python3 "$SCRIPT_DIR/test_mqtt_tls.py"
+# commandRole: what commands from the broker may do, port 9762
+python3 "$SCRIPT_DIR/test_mqtt_command_role.py"
 python3 "$SCRIPT_DIR/test_hub_led_settings.py"
 python3 "$SCRIPT_DIR/test_hub_led_scripts.py"
 python3 "$SCRIPT_DIR/test_rf_key_channel.py"

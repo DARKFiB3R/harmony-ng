@@ -3417,6 +3417,12 @@
     "mqtt.fail_cert_expired",
     "mqtt.fail_cert_name",
     "mqtt.fail_clock",
+    "mqtt.command_role",
+    "mqtt.command_role_admin",
+    "mqtt.command_role_user",
+    "mqtt.command_role_hint",
+    "mqtt.trust_hint_user",
+    "mqtt.trust_hint_user_tls",
     "device_inputs.command_macro",
     "device_inputs.macro_hint",
     "device_settings.volume_jumps",
@@ -3436,7 +3442,9 @@
     "activity_editor.media_off",
     "activity_editor.media_bound_hint",
     "activity_editor.media_bound_offer",
-    "activity_editor.media_clear_keys"
+    "activity_editor.media_clear_keys",
+    "scan.none_other",
+    "scan.failed"
   ],
   "es": [
     "remote_map.swipe_order",
@@ -6840,6 +6848,12 @@
     "mqtt.fail_cert_expired",
     "mqtt.fail_cert_name",
     "mqtt.fail_clock",
+    "mqtt.command_role",
+    "mqtt.command_role_admin",
+    "mqtt.command_role_user",
+    "mqtt.command_role_hint",
+    "mqtt.trust_hint_user",
+    "mqtt.trust_hint_user_tls",
     "device_inputs.command_macro",
     "device_inputs.macro_hint",
     "device_settings.volume_jumps",
@@ -6869,7 +6883,9 @@
     "remotes.screen_buttons_section",
     "remotes.action_none",
     "hold_ui.presets_label",
-    "icons.cors_admin_required"
+    "icons.cors_admin_required",
+    "scan.none_other",
+    "scan.failed"
   ],
   "fr": [
     "remote_map.swipe_order",
@@ -10301,6 +10317,12 @@
     "mqtt.fail_cert_expired",
     "mqtt.fail_cert_name",
     "mqtt.fail_clock",
+    "mqtt.command_role",
+    "mqtt.command_role_admin",
+    "mqtt.command_role_user",
+    "mqtt.command_role_hint",
+    "mqtt.trust_hint_user",
+    "mqtt.trust_hint_user_tls",
     "device_inputs.command_macro",
     "device_inputs.macro_hint",
     "device_settings.volume_jumps",
@@ -10320,7 +10342,9 @@
     "activity_editor.media_off",
     "activity_editor.media_bound_hint",
     "activity_editor.media_bound_offer",
-    "activity_editor.media_clear_keys"
+    "activity_editor.media_clear_keys",
+    "scan.none_other",
+    "scan.failed"
   ],
   "it": [
     "remote_map.swipe_order",
@@ -13724,6 +13748,12 @@
     "mqtt.fail_cert_expired",
     "mqtt.fail_cert_name",
     "mqtt.fail_clock",
+    "mqtt.command_role",
+    "mqtt.command_role_admin",
+    "mqtt.command_role_user",
+    "mqtt.command_role_hint",
+    "mqtt.trust_hint_user",
+    "mqtt.trust_hint_user_tls",
     "device_inputs.command_macro",
     "device_inputs.macro_hint",
     "device_settings.volume_jumps",
@@ -13753,7 +13783,9 @@
     "remotes.screen_buttons_section",
     "remotes.layer_on_cmd",
     "remotes.layer_off_cmd",
-    "icons.cors_admin_required"
+    "icons.cors_admin_required",
+    "scan.none_other",
+    "scan.failed"
   ],
   "nl": [
     "remote_map.swipe_order",
@@ -17158,6 +17190,12 @@
     "mqtt.fail_cert_expired",
     "mqtt.fail_cert_name",
     "mqtt.fail_clock",
+    "mqtt.command_role",
+    "mqtt.command_role_admin",
+    "mqtt.command_role_user",
+    "mqtt.command_role_hint",
+    "mqtt.trust_hint_user",
+    "mqtt.trust_hint_user_tls",
     "device_inputs.command_macro",
     "device_inputs.macro_hint",
     "device_settings.volume_jumps",
@@ -17199,7 +17237,9 @@
     "remotes.layer_off_cmd",
     "remotes.map_saved",
     "remotes.config_pushed",
-    "icons.cors_admin_required"
+    "icons.cors_admin_required",
+    "scan.none_other",
+    "scan.failed"
   ],
   "nb": [
     "remote_map.swipe_order",
@@ -20706,6 +20746,12 @@
     "mqtt.fail_cert_expired",
     "mqtt.fail_cert_name",
     "mqtt.fail_clock",
+    "mqtt.command_role",
+    "mqtt.command_role_admin",
+    "mqtt.command_role_user",
+    "mqtt.command_role_hint",
+    "mqtt.trust_hint_user",
+    "mqtt.trust_hint_user_tls",
     "updates.part_hub_version",
     "updates.found_summary",
     "bt.options",
@@ -20720,7 +20766,9 @@
     "activity_editor.media_bound_offer",
     "activity_editor.media_clear_keys",
     "icons.preview_downsized",
-    "icons.cors_admin_required"
+    "icons.cors_admin_required",
+    "scan.none_other",
+    "scan.failed"
   ],
   "nn": [
     "remote_map.swipe_order",
@@ -24227,6 +24275,12 @@
     "mqtt.fail_cert_expired",
     "mqtt.fail_cert_name",
     "mqtt.fail_clock",
+    "mqtt.command_role",
+    "mqtt.command_role_admin",
+    "mqtt.command_role_user",
+    "mqtt.command_role_hint",
+    "mqtt.trust_hint_user",
+    "mqtt.trust_hint_user_tls",
     "updates.part_hub_version",
     "updates.found_summary",
     "bt.options",
@@ -24241,6 +24295,8 @@
     "activity_editor.media_bound_offer",
     "activity_editor.media_clear_keys",
     "icons.preview_downsized",
-    "icons.cors_admin_required"
+    "icons.cors_admin_required",
+    "scan.none_other",
+    "scan.failed"
   ]
 }

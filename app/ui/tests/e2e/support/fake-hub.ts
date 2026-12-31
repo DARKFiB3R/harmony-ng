@@ -31,6 +31,7 @@ const USER_ROUTES = new Set([
   'GET /api/auth/me',
   'GET /api/activities',
   'GET /api/inventory',
+  'GET /api/hubs',
   'GET /api/auth/tokens',
   'POST /api/auth/tokens',
   'DELETE /api/auth/tokens',
@@ -50,6 +51,8 @@ export class FakeHub {
   /** Every request, as `"<METHOD> <path>"`, for the tests to check what was asked. */
   readonly requests: string[] = [];
   readonly name: string;
+  /** The other Hubs this one finds on its network (docs/API.md 1.11). */
+  others: { name: string; address: string; port: number; version: string }[] = [];
   private next = 0;
 
   constructor(
@@ -175,6 +178,8 @@ export class FakeHub {
     switch (key) {
       case 'GET /api/status':
         return { ok: true, hub_name: this.name };
+      case 'GET /api/hubs':
+        return { ok: true, hubs: this.others };
       case 'GET /api/users':
         return {
           ok: true,

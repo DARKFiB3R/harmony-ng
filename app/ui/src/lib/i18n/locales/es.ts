@@ -207,8 +207,7 @@ const es: Catalog = {
       'En pasos de {step}, hasta {max} {unit}, a partir del valor que tenga entonces el dispositivo.',
     by_range:
       'Un número de hasta {max} {unit}, mayor que 0. Mientras tanto se guarda sin valor y el Hub no envía nada.',
-    no_by:
-      'Home Assistant no ofrece pasos para este comando ahora. El Hub no envía nada hasta que los ofrezca.',
+    no_by: 'Este comando no ofrece pasos ahora. El Hub no envía nada hasta que los ofrezca.',
   },
   device_new: {
     add: 'Añadir dispositivo',
@@ -635,7 +634,7 @@ const es: Catalog = {
     token_kept:
       'El Hub no pudo eliminar el token de acceso anterior de esta app: un administrador puede revocarlo en Usuarios y acceso.',
     web_only:
-      'Esta página solo habla con el Hub que la sirve. Para usar otro Hub, abre su propia dirección o la app Harmony-NG.',
+      'Esta página solo habla con el Hub que la sirve. Al elegir otro Hub se abre su propia página.',
   },
   scan: {
     title: 'En esta red',
@@ -648,6 +647,9 @@ const es: Catalog = {
       other: '{checked} de {total} direcciones comprobadas · {count} Hubs encontrados',
     },
     none: 'No se encontró ningún Hub. Comprueba que está encendido o escribe su dirección.',
+    none_other:
+      'No se encontró ningún otro Hub. Comprueba que está encendido, en la misma red y con la detección activada.',
+    failed: 'El Hub no pudo buscar en la red.',
     cancelled: 'Búsqueda detenida.',
     add: 'Añadir',
     add_named: 'Añadir {name}',
@@ -3458,6 +3460,15 @@ const es: Catalog = {
     fail_cert_name: 'El certificado del broker es para otra dirección que la de arriba.',
     fail_clock:
       'El reloj del Hub aún no está en hora y no puede comprobar el certificado. Lo vuelve a intentar solo.',
+    command_role: 'Los comandos por MQTT pueden',
+    command_role_admin: 'Hacer todo',
+    command_role_user: 'Hacer solo lo que puede un usuario',
+    command_role_hint:
+      'Un usuario controla los dispositivos y las actividades, no los ajustes del Hub. Las entidades de Home Assistant que necesitan más se eliminan.',
+    trust_hint_user:
+      'Quien pueda publicar en el broker puede usar los dispositivos y las actividades, y la conexión no está cifrada: usa un broker en una red de confianza.',
+    trust_hint_user_tls:
+      'Quien pueda publicar en el broker puede usar los dispositivos y las actividades: da cuentas solo a personas y dispositivos de confianza.',
   },
   ha: {
     title: 'Home Assistant',

@@ -83,6 +83,21 @@ export function packMessages(english: Catalog, translation: Catalog): Packed {
   return { messages, missing, extra };
 }
 
+/** The space French puts inside « » and before : ; ? !, not one inside a code or an address. */
+const FRENCH_SPACE = /(?<=«) | (?=»|[:;?!](?:[\s»)…]|$))/g;
+
+/**
+ * A French message with no-break spaces where French punctuation takes a space, so that no line
+ * starts with "»" or ":". The catalogue is written with normal spaces. U+00A0 and not the narrow
+ * U+202F, which the app cannot count on: it shows its texts in the fonts of the device.
+ */
+export function withFrenchSpaces(message: Message): Message {
+  if (typeof message === 'string') return message.replace(FRENCH_SPACE, '\u00a0');
+  return Object.fromEntries(
+    Object.entries(message).map(([form, text]) => [form, text.replace(FRENCH_SPACE, '\u00a0')]),
+  ) as PluralMessage;
+}
+
 /** The catalogue with English's keys and the packed messages; see `packMessages`. */
 export function unpackMessages(keys: CatalogKeys, messages: readonly Message[]): Catalog {
   let next = 0;

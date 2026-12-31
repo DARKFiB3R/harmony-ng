@@ -210,8 +210,7 @@ const de: Catalog = {
       'In Schritten von {step}, bis {max} {unit}, ausgehend vom Wert, den das Gerät dann hat.',
     by_range:
       'Eine Zahl bis {max} {unit}, größer als 0. Bis dahin wird ohne Wert gespeichert, und der Hub sendet nichts.',
-    no_by:
-      'Home Assistant bietet für diesen Befehl gerade keine Schritte an. Der Hub sendet nichts, bis es das tut.',
+    no_by: 'Dieser Befehl bietet gerade keine Schritte an. Der Hub sendet nichts, bis er das tut.',
   },
   device_new: {
     add: 'Gerät hinzufügen',
@@ -644,7 +643,7 @@ const de: Catalog = {
     token_kept:
       'Der Hub konnte das vorherige Zugriffstoken dieser App nicht löschen: Ein Administrator kann es unter Benutzer und Zugriff widerrufen.',
     web_only:
-      'Diese Seite spricht nur mit dem Hub, der sie bereitstellt. Für einen anderen Hub öffnen Sie dessen eigene Adresse oder die Harmony-NG-App.',
+      'Diese Seite spricht nur mit dem Hub, der sie bereitstellt. Wenn Sie einen anderen Hub wählen, öffnet sich dessen eigene Seite.',
   },
   scan: {
     title: 'In diesem Netzwerk',
@@ -657,6 +656,9 @@ const de: Catalog = {
       other: '{checked} von {total} Adressen geprüft · {count} Hubs gefunden',
     },
     none: 'Kein Hub gefunden. Prüfen Sie, ob er eingeschaltet ist, oder geben Sie seine Adresse ein.',
+    none_other:
+      'Kein anderer Hub gefunden. Prüfen Sie, ob er eingeschaltet und im selben Netzwerk ist und ob seine Erkennung eingeschaltet ist.',
+    failed: 'Der Hub konnte das Netzwerk nicht durchsuchen.',
     cancelled: 'Suche angehalten.',
     add: 'Hinzufügen',
     add_named: '{name} hinzufügen',
@@ -3514,6 +3516,15 @@ const de: Catalog = {
     fail_cert_name: 'Das Zertifikat des Brokers gilt für eine andere Adresse als die oben.',
     fail_clock:
       'Die Uhr des Hubs ist noch nicht gestellt, er kann das Zertifikat nicht prüfen. Er versucht es von selbst erneut.',
+    command_role: 'Befehle über MQTT dürfen',
+    command_role_admin: 'Alles',
+    command_role_user: 'Nur, was ein Benutzer darf',
+    command_role_hint:
+      'Ein Benutzer steuert Geräte und Aktivitäten, nicht die Einstellungen des Hubs. Entitäten für Home Assistant, die mehr brauchen, werden entfernt.',
+    trust_hint_user:
+      'Wer an den Broker veröffentlichen kann, kann die Geräte und Aktivitäten nutzen, und die Verbindung ist nicht verschlüsselt: Verwenden Sie einen Broker in einem vertrauenswürdigen Netzwerk.',
+    trust_hint_user_tls:
+      'Wer an den Broker veröffentlichen kann, kann die Geräte und Aktivitäten nutzen: Geben Sie nur Personen und Geräten ein Konto, denen Sie vertrauen.',
   },
   ha: {
     title: 'Home Assistant',

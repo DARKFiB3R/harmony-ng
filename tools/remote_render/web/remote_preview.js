@@ -156,7 +156,11 @@ export function writeRemoteConfig(module, { activities = [], devices = [], remot
 export async function fetchTar(url) {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
-  const buf = new Uint8Array(await res.arrayBuffer());
+  return gunzip(new Uint8Array(await res.arrayBuffer()));
+}
+
+// An archive's bytes, unpacked when they are gzip
+async function gunzip(buf) {
   if (buf[0] !== 0x1f || buf[1] !== 0x8b) return buf;
   const stream = new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'));
   return new Uint8Array(await new Response(stream).arrayBuffer());
@@ -227,34 +231,40 @@ export function stockIconId(module, icon, name) {
 
 // Loads a theme package (assets/themes/<name>.tar, built by tools/remote_render/build_theme.py)
 // into the module, where the remote has its themes; resolves to false when there is none.
-// Classic is built in.
+// Classic is built in. A theme this build does not carry (Dark and Light, or one of the remote
+// plugin catalog) comes from fetchPackage(name), its package's bytes, when that is given.
 const themePackages = new WeakMap();
-function loadPackage(module, name) {
+function loadPackage(module, name, fetchPackage) {
   let themes = themePackages.get(module);
   if (!themes) {
     themes = new Map();
     themePackages.set(module, themes);
   }
   if (!themes.has(name)) {
+    const unpack = (tar) => {
+      const dir = `/data/themes/${name}`;
+      writeTar(module, tar, dir);
+      return JSON.parse(module.FS.readFile(`${ROOT}${dir}/theme.json`, { encoding: 'utf8' }));
+    };
     themes.set(name, fetchTar(new URL(`themes/${name}.tar${VERSION}`, import.meta.url).href)
-      .then((tar) => {
-        const dir = `/data/themes/${name}`;
-        writeTar(module, tar, dir);
-        return JSON.parse(module.FS.readFile(`${ROOT}${dir}/theme.json`, { encoding: 'utf8' }));
+      .then(unpack)
+      .catch(async (e) => {
+        if (!fetchPackage) throw e;
+        return unpack(await gunzip(await fetchPackage(name)));
       })
       .catch((e) => { themes.delete(name); throw e; }));
   }
   return themes.get(name);
 }
 
-export async function loadTheme(module, name) {
+export async function loadTheme(module, name, fetchPackage) {
   if (!name || name === 'classic') return true;
   try {
-    const { assets } = await loadPackage(module, name);
+    const { assets } = await loadPackage(module, name, fetchPackage);
     // Joint builds share one set of fonts and icons across colour palettes.
     if (assets !== undefined) {
       if (typeof assets !== 'string' || !/^[A-Za-z0-9_-]{1,31}$/.test(assets)) return false;
-      await loadPackage(module, assets);
+      await loadPackage(module, assets, fetchPackage);
     }
     return true;
   } catch (e) {
