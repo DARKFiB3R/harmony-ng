@@ -214,7 +214,7 @@
           { value: 'admin', label: t('mqtt.command_role_admin') },
           { value: 'user', label: t('mqtt.command_role_user') },
         ]}
-        hint={t('mqtt.command_role_hint')}
+        hint={form.commandRole === 'user' ? t('mqtt.command_role_hint') : undefined}
         bind:value={() => form.commandRole, (role) => (form.commandRole = role as MqttCommandRole)}
       />
     {/if}

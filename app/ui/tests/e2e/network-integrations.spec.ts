@@ -397,9 +397,9 @@ test.describe('Integrations page', () => {
   }) => {
     const hub = await fakeHub(page);
     await page.goto('/#/settings/integrations');
-    await page.getByRole('combobox', { name: 'Command' }).selectOption('InputHdmi1');
+    await page.getByRole('combobox', { name: 'Command', exact: true }).selectOption('InputHdmi1');
     await page.getByRole('button', { name: 'Add' }).click();
-    await page.getByRole('combobox', { name: 'Command' }).selectOption('PowerOn');
+    await page.getByRole('combobox', { name: 'Command', exact: true }).selectOption('PowerOn');
     await page.getByRole('button', { name: 'Add' }).click();
     await page.getByRole('button', { name: 'Move PowerOn up' }).click();
     await expect(page.getByLabel('Generated YAML')).toContainText(

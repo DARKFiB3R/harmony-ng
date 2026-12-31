@@ -204,8 +204,10 @@ describe('IntegrationsScreen', () => {
     const role = await screen.findByRole('combobox', { name: 'Commands from MQTT may' });
     expect(role).toHaveValue('admin');
     expect(screen.getByText(/^Anyone who can publish/)).toHaveTextContent('controls the Hub');
+    expect(screen.queryByText(/^A user controls devices/)).not.toBeInTheDocument();
 
     await userEvent.selectOptions(role, 'Do only what a user can');
+    expect(screen.getByText(/^A user controls devices/)).toBeVisible();
     await userEvent.click(save());
     expect(http.post).toHaveBeenLastCalledWith('/api/mqtt-save', { commandRole: 'user' });
     await waitFor(() => expect(save()).toBeDisabled());
