@@ -510,8 +510,8 @@
   }
   .controls :global(.segment) {
     flex: 1 1 auto;
+    max-width: 100%;
     padding-inline: 8px;
-    overflow-wrap: anywhere;
   }
   .controls > :global(.state-strip) {
     order: 3;

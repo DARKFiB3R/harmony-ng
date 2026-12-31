@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { IconWeights } from '../icons/phosphor';
   import Icon from './Icon.svelte';
-  import { segmentTabId } from './segmented-tabs';
+  import { labelGrow, segmentTabId } from './segmented-tabs';
 
   export interface SegmentItem {
     id: string;
@@ -15,7 +15,7 @@
     /** Accessible name of the tab list. */
     label: string;
     segments: SegmentItem[];
-    /** Allow a long list of tabs to break into rows on narrow screens. */
+    /** Break a long list of tabs into full rows before a label takes two lines. */
     wrap?: boolean;
     /** Id of the selected segment. */
     selected: string;
@@ -104,6 +104,7 @@
       disabled={segment.disabled}
       data-segment-id={segment.id}
       data-label={segment.label}
+      style:--label-grow={labelGrow(segment.label)}
       onclick={() => onselect(segment.id)}
     >
       {#if segment.icon}
@@ -117,19 +118,24 @@
 <style>
   .segmented-tabs {
     display: inline-flex;
+    flex-wrap: wrap;
     /* The track ends after its last tab, in a column that stretches its children too. */
     width: fit-content;
     max-width: 100%;
     padding: var(--space-1);
-    border-radius: var(--radius-full);
+    /* A pill on one row, the same corners on two. */
+    border-radius: calc(var(--touch-min) / 2 + var(--space-1));
     background: var(--key);
     font-family: var(--font-sans);
   }
 
   .segment {
-    /* Segments share the track; a label too long for its share wraps instead of running out. */
-    flex: 0 1 auto;
+    /* A label too long for its share takes two lines between words. Once the longest words no longer
+       fit side by side, the tabs take a second row: no word is cut. */
+    flex: var(--label-grow) 1 min-content;
     min-width: 0;
+    max-width: max-content;
+    overflow-wrap: break-word;
     min-height: var(--touch-min);
     /* Narrower on a phone: three labels such as Installed, Marketplace, Repositories fit 360 px. */
     padding: var(--space-1) clamp(var(--space-3), 4vw, var(--space-5));
@@ -153,9 +159,8 @@
     padding-inline: var(--space-3);
   }
 
-  /* Give long lists (e.g. IR sources) a second row before breaking words. */
+  /* Long lists (e.g. IR sources) take a second row before a label takes two lines. */
   .wrap {
-    flex-wrap: wrap;
     border-radius: var(--radius-card);
   }
 
