@@ -40,6 +40,7 @@
 #include "utf8_cut.h"
 #include "hub_led.h"
 #include "http_api_system.h"
+#include "http_auth.h"
 
 static void publish_ha_bridge_state(void);
 
@@ -148,13 +149,22 @@ int hub_mqtt_broker_has_login(void) {
     return __atomic_load_n(&g_mqtt_login, __ATOMIC_ACQUIRE);
 }
 
+/* The role commands from the broker run with ("commandRole"): what a user may do, or everything.
+ * Set and read as g_mqtt_login. */
+static int g_mqtt_role = ROLE_ADMIN;
+static int broker_role(void) {
+    return __atomic_load_n(&g_mqtt_role, __ATOMIC_ACQUIRE);
+}
+
 /* enabled, host, port, username, password, baseTopic, clientId, discoveryPrefix, haDiscovery,
- * tls, tlsVerify, tlsCa (mqtt_tls.h). Returns 1 when MQTT is enabled and has a host. */
+ * commandRole, tls, tlsVerify, tlsCa (mqtt_tls.h). Returns 1 when MQTT is enabled and has a host. */
 static int load_mqtt_config(void) {
     /* It holds the broker password: readable by root only (also a file saved by an older
      * firmware, at the next start) */
     chmod(HARMONY_MQTT_FILE, 0600);
     cJSON *root = config_store_get_mqtt_json();
+    const char *role = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(root, "commandRole"));
+    __atomic_store_n(&g_mqtt_role, role && strcmp(role, "user") == 0 ? ROLE_USER : ROLE_ADMIN, __ATOMIC_RELEASE);
     if (!root) return 0;
     cJSON *en = cJSON_GetObjectItemCaseSensitive(root, "enabled");
     cJSON *h = cJSON_GetObjectItemCaseSensitive(root, "host");
@@ -563,9 +573,10 @@ static void on_cmd(const char *topic, const char *payload, size_t len, void *ud)
         return;
     }
     /* what sends goes to the clients' thread, which owns the request from then on */
-    if (hub_cmd_submit(req, 2 /* ROLE_ADMIN: the broker is trusted */, HUB_CMD_ORIGIN_MQTT)) return;
+    int role = broker_role();
+    if (hub_cmd_submit(req, role, HUB_CMD_ORIGIN_MQTT)) return;
     /* NULL: the reply comes later (update_check), through hub_mqtt_deliver_reply */
-    cJSON *reply = hub_cmd_execute_from(req, 2 /* ROLE_ADMIN: the broker is trusted */, HUB_CMD_ORIGIN_MQTT);
+    cJSON *reply = hub_cmd_execute_from(req, role, HUB_CMD_ORIGIN_MQTT);
     if (reply) hub_mqtt_deliver_reply(req, reply);
     cJSON_Delete(reply);
     cJSON_Delete(req);
@@ -627,7 +638,7 @@ static void publish_discovery(void) {
         struct hub_settings st;
         config_store_get_settings(&st);
         publish_ha_discovery(g_mqtt_cid, st.hub_name, hub_info_id(), g_mqtt_base_topic, g_mqtt_discovery_prefix,
-                             g_status_topic, g_mqtt_host, 1);
+                             g_status_topic, g_mqtt_host, 1, broker_role() == ROLE_ADMIN);
     } else {
         clear_ha_discovery(g_mqtt_cid, g_mqtt_discovery_prefix);
     }
@@ -638,7 +649,7 @@ static void run_simple_action(const char *action, const char *key, const char *v
     cJSON_AddStringToObject(req, "action", action);
     if (key && value) cJSON_AddStringToObject(req, key, value);
     if (slot > 0) cJSON_AddNumberToObject(req, "slot", slot);
-    cJSON *reply = hub_cmd_execute(req, 2 /* ROLE_ADMIN: the broker is trusted */);
+    cJSON *reply = hub_cmd_execute(req, broker_role());
     const cJSON *ok = reply ? cJSON_GetObjectItemCaseSensitive(reply, "ok") : NULL;
     if (reply && ok && !cJSON_IsTrue(ok)) HUB_LOG_ERROR("MQTT %s: %s", action, obj_str(reply, "error"));
     cJSON_Delete(reply);
@@ -1203,9 +1214,23 @@ static int alias_submit(const char *sub, const char *payload) {
     return 0;
 }
 
+/* Whether the broker may use a topic without a reply. route: the REST route that does the same
+ * (hub_mqtt_topics.c). A refusal is logged, as a warning at most once a minute. */
+static int topic_permitted(const char *topic, const char *route) {
+    static uint64_t warned_ms;
+    if (broker_role() == ROLE_ADMIN || (route && http_auth_is_user_role_permitted("POST", route))) return 1;
+    uint64_t now = mono_ms();
+    if (!warned_ms || now - warned_ms >= 60000) {
+        HUB_LOG_WARN("MQTT %s refused: it needs the admin role, and commandRole is user", topic);
+        warned_ms = now ? now : 1;
+    } else {
+        HUB_LOG_DEV("MQTT %s refused: it needs the admin role, and commandRole is user", topic);
+    }
+    return 0;
+}
+
 static void on_alias(const char *topic, const char *payload, size_t len, void *ud) {
     (void)len;
-    (void)ud;
     size_t blen = strlen(g_mqtt_base_topic);
     const char *sub = (strncmp(topic, g_mqtt_base_topic, blen) == 0 && topic[blen] == '/') ? topic + blen + 1 : NULL;
     char birth[160];
@@ -1215,6 +1240,8 @@ static void on_alias(const char *topic, const char *payload, size_t len, void *u
             HUB_LOG_DEV("MQTT: Home Assistant birth message, republishing the discovery entities");
             publish_discovery();
         }
+    } else if (!topic_permitted(topic, ud)) {
+        return;
     } else if (strcmp(topic, "harmony/ir/pronto") == 0) {
         if (!alias_submit("ir/pronto", payload)) alias_send("ir/pronto", payload);
     } else if (!sub) {
@@ -1240,14 +1267,13 @@ static void on_alias(const char *topic, const char *payload, size_t len, void *u
     }
 }
 
-/* <base>/device_state/report (docs/API.md 13.4): a device state report. The broker is trusted as
- * admin (8.1). No reply: a refusal is logged, as a warning at most once a minute per code, at the
+/* <base>/device_state/report (docs/API.md 13.4): a device state report, for the admin
+ * role only (8.1). No reply: a refusal is logged, as a warning at most once a minute per code, at the
  * developer level otherwise (a reporter stuck on a 409, or two reporters on one broker taking turns,
  * must not fill the log in RAM) */
 static void on_device_state_report(const char *topic, const char *payload, size_t len, void *ud) {
-    (void)topic;
     (void)len;
-    (void)ud;
+    if (!topic_permitted(topic, ud)) return;
     /* the time of the last warning for each refusal code (400, 403, 409, 429, 500) */
     static struct {
         int code;
@@ -1837,6 +1863,7 @@ static void mqtt_event_sink(const hub_event_t *ev, void *user) {
 void hub_mqtt_add_status(cJSON *o) {
     char code[MQTT_ERR_CODE_LEN], text[MQTT_ERR_TEXT_LEN];
     mqtt_last_error(code, sizeof(code), text, sizeof(text));
+    cJSON_AddStringToObject(o, "commandRole", broker_role() == ROLE_USER ? "user" : "admin");
     cJSON_AddBoolToObject(o, "tls", g_mqtt_enabled && g_mqtt_secure);
     if (!g_mqtt_enabled || !code[0]) return;
     cJSON_AddStringToObject(o, "error", code);

@@ -3441,6 +3441,15 @@ const nb: Catalog = {
     fail_cert_name: 'Meglerens sertifikat gjelder en annen adresse enn den over.',
     fail_clock:
       'Klokken til huben er ikke stilt ennå, så den kan ikke sjekke sertifikatet. Den prøver igjen av seg selv.',
+    command_role: 'Kommandoer fra MQTT kan',
+    command_role_admin: 'Gjøre alt',
+    command_role_user: 'Bare gjøre det en bruker kan',
+    command_role_hint:
+      'En bruker styrer enheter og aktiviteter, ikke innstillingene til huben. Home Assistant-entitetene som trenger mer, blir fjernet.',
+    trust_hint_user:
+      'Alle som kan publisere til megleren, kan bruke enhetene og aktivitetene, og tilkoblingen er ikke kryptert: bruk en megler på et klarert nettverk.',
+    trust_hint_user_tls:
+      'Alle som kan publisere til megleren, kan bruke enhetene og aktivitetene: gi bare konto til personer og enheter du stoler på.',
   },
   ha: {
     title: 'Home Assistant',

@@ -3487,6 +3487,15 @@ const nl: Catalog = {
     fail_cert_name: 'Het certificaat van de broker is voor een ander adres dan dat hierboven.',
     fail_clock:
       'De klok van de Hub staat nog niet goed, dus kan hij het certificaat niet controleren. Hij probeert het vanzelf opnieuw.',
+    command_role: 'Commando’s via MQTT mogen',
+    command_role_admin: 'Alles doen',
+    command_role_user: 'Alleen doen wat een gebruiker mag',
+    command_role_hint:
+      'Een gebruiker bedient apparaten en activiteiten, niet de instellingen van de Hub. Entiteiten voor Home Assistant die meer nodig hebben, worden verwijderd.',
+    trust_hint_user:
+      'Wie naar de broker kan publiceren, kan de apparaten en activiteiten gebruiken, en de verbinding is niet versleuteld: gebruik een broker op een vertrouwd netwerk.',
+    trust_hint_user_tls:
+      'Wie naar de broker kan publiceren, kan de apparaten en activiteiten gebruiken: geef alleen mensen en apparaten die u vertrouwt een account.',
   },
   ha: {
     title: 'Home Assistant',

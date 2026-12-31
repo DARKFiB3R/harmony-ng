@@ -7,6 +7,7 @@ import { HubError } from '../../../lib/services/http';
 import type {
   HaBridgeEvent,
   HubSnapshot,
+  MqttCommandRole,
   MqttStatusEvent,
   MqttStatusResponse,
 } from '../../../lib/services/types';
@@ -34,6 +35,7 @@ function fakeHub() {
       if (path === '/api/mqtt-save') {
         const { password, ...rest } = body;
         Object.assign(stored.config!, rest, password ? { has_password: true } : {});
+        if (rest.commandRole) stored.commandRole = rest.commandRole as MqttCommandRole;
       }
       if (path === '/api/settings') Object.assign(settings, body);
       return path === '/api/settings' ? { ...settings } : { ok: true };
@@ -194,6 +196,40 @@ describe('IntegrationsScreen', () => {
     renderScreen(http);
     await screen.findByRole('spinbutton', { name: 'Port' });
     expect(screen.queryByRole('switch', { name: /Use TLS/ })).not.toBeInTheDocument();
+  });
+
+  it('limits the commands from MQTT to what a user can do, and says so once saved', async () => {
+    const { http } = fakeHub();
+    renderScreen(http);
+    const role = await screen.findByRole('combobox', { name: 'Commands from MQTT may' });
+    expect(role).toHaveValue('admin');
+    expect(screen.getByText(/^Anyone who can publish/)).toHaveTextContent('controls the Hub');
+    expect(screen.queryByText(/^A user controls devices/)).not.toBeInTheDocument();
+
+    await userEvent.selectOptions(role, 'Do only what a user can');
+    expect(screen.getByText(/^A user controls devices/)).toBeVisible();
+    await userEvent.click(save());
+    expect(http.post).toHaveBeenLastCalledWith('/api/mqtt-save', { commandRole: 'user' });
+    await waitFor(() => expect(save()).toBeDisabled());
+    expect(role).toHaveValue('user');
+    expect(screen.getByText(/^Anyone who can publish/)).not.toHaveTextContent('controls the Hub');
+  });
+
+  it('offers no choice of role on a Hub that does not know it', async () => {
+    const { http, stored } = fakeHub();
+    delete stored.commandRole;
+    renderScreen(http);
+    await screen.findByRole('spinbutton', { name: 'Port' });
+    expect(
+      screen.queryByRole('combobox', { name: 'Commands from MQTT may' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('publishes the entities again with a save when the Hub refuses its sync topic', async () => {
+    const { http } = fakeHub();
+    renderScreen(http, { ...mqttStatusFixture, commandRole: 'user' });
+    await userEvent.click(await screen.findByRole('button', { name: 'Publish' }));
+    expect(http.post).toHaveBeenLastCalledWith('/api/mqtt-save', {});
   });
 
   it('says why the Hub cannot reach the broker, until it can', async () => {

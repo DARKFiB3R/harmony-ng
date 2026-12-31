@@ -7,6 +7,7 @@
   import { t } from '../../../lib/i18n/index.svelte';
   import type { HubHttpClient } from '../../../lib/services/http';
   import { requestRediscovery } from '../../../lib/services/mqtt';
+  import type { MqttCommandRole } from '../../../lib/services/types';
   import HubSettingSwitch from '../HubSettingSwitch.svelte';
   import { errorMessage } from '../../../lib/util/errors';
 
@@ -17,18 +18,19 @@
   interface Props {
     http: Pick<HubHttpClient, 'get' | 'post'>;
     baseTopic: string;
+    commandRole: MqttCommandRole | undefined;
     /** The broker is connected and the Hub publishes discovery entities. */
     canRediscover: boolean;
   }
 
-  let { http, baseTopic, canRediscover }: Props = $props();
+  let { http, baseTopic, commandRole, canRediscover }: Props = $props();
 
   let sending = $state(false);
 
   async function rediscover(): Promise<void> {
     sending = true;
     try {
-      await requestRediscovery(http, baseTopic);
+      await requestRediscovery(http, baseTopic, commandRole);
       appSnackbar().show(t('ha.rediscover_sent'));
     } catch (error) {
       appSnackbar().show(t('ha.rediscover_failed', { error: errorMessage(error) }));

@@ -36,7 +36,7 @@ void daemon_sync_mqtt(void);    /* settings changed: reload and reconnect */
  * connection when another client connects with the same id, so Hubs must not share one. */
 void hub_mqtt_default_client_id(char *out, size_t cap);
 void daemon_get_mqtt_info(char *host, size_t hlen, int *port, char *base, size_t blen, int *connected);
-/* Adds "tls", and "error" (a code) with "errorMessage" while the Hub cannot connect, to a status */
+/* Adds "commandRole", "tls", and "error" (a code) with "errorMessage" while the Hub cannot connect, to a status */
 struct cJSON;
 void hub_mqtt_add_status(struct cJSON *o);
 /* Plain publish helper for the system-action "mqtt_publish" (QoS 0, not retained) */

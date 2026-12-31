@@ -3395,6 +3395,15 @@ const en = {
     fail_cert_name: 'The broker’s certificate is for another address than the one above.',
     fail_clock:
       'The Hub’s clock is not set yet, so it cannot check the certificate. It tries again by itself.',
+    command_role: 'Commands from MQTT may',
+    command_role_admin: 'Do everything',
+    command_role_user: 'Do only what a user can',
+    command_role_hint:
+      'A user controls devices and activities, not the Hub’s settings. The Home Assistant entities that need more are removed.',
+    trust_hint_user:
+      'Anyone who can publish to the broker can use the devices and activities, and the connection is not encrypted: use a broker on a trusted network.',
+    trust_hint_user_tls:
+      'Anyone who can publish to the broker can use the devices and activities: give accounts only to people and devices you trust.',
   },
   ha: {
     title: 'Home Assistant',

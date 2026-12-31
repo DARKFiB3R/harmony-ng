@@ -115,7 +115,7 @@ void device_state_set_change_listener(void (*fn)(void));
 void device_state_config_changed(void);
 
 /* Who sent a report: a WebSocket client's socket (0 or more), or one of these */
-#define DEVICE_STATE_SENDER_MQTT   (-1) /* the broker, trusted as admin (8.1); = HUB_CMD_ORIGIN_MQTT */
+#define DEVICE_STATE_SENDER_MQTT   (-1) /* the broker, when its role is admin (8.1); = HUB_CMD_ORIGIN_MQTT */
 #define DEVICE_STATE_SENDER_REST   (-3) /* POST /api/device-state */
 #define DEVICE_STATE_SENDER_PLUGIN (-4) /* plugin datagram on HARMONY_HUB_SOCKET (roadmap 1.5) */
 

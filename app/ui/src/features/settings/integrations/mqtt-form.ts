@@ -1,5 +1,6 @@
 import { t, type MessageKey } from '../../../lib/i18n/index.svelte';
 import type {
+  MqttCommandRole,
   MqttConfig,
   MqttSaveRequest,
   MqttStatus,
@@ -20,6 +21,7 @@ export interface MqttForm {
   clientId: string;
   discoveryPrefix: string;
   haDiscovery: boolean;
+  commandRole: MqttCommandRole;
   tls: boolean;
   tlsVerify: MqttTlsVerify;
   tlsCa: string;
@@ -44,6 +46,8 @@ export function mqttForm(config: Partial<MqttConfig> | undefined): MqttForm {
     clientId: config?.clientId ?? '',
     discoveryPrefix: config?.discoveryPrefix || DEFAULT_DISCOVERY_PREFIX,
     haDiscovery: config?.haDiscovery !== false,
+    // As the Hub reads a value it does not know.
+    commandRole: config?.commandRole === 'user' ? 'user' : 'admin',
     tls: config?.tls ?? false,
     tlsVerify: config?.tlsVerify ?? 'verify',
     tlsCa: config?.tlsCa?.trim() ?? '',
@@ -56,6 +60,12 @@ export function setTls(form: MqttForm, tls: boolean): void {
   if (form.port === (tls ? DEFAULT_PORT : DEFAULT_TLS_PORT)) {
     form.port = tls ? DEFAULT_TLS_PORT : DEFAULT_PORT;
   }
+}
+
+/** What someone who can publish to the broker can do to the Hub, and how to keep others out. */
+export function mqttTrustHint({ commandRole, tls }: MqttForm): string {
+  if (commandRole === 'user') return t(tls ? 'mqtt.trust_hint_user_tls' : 'mqtt.trust_hint_user');
+  return t(tls ? 'mqtt.trust_hint_tls' : 'mqtt.trust_hint');
 }
 
 /** The broker's state from `GET /api/mqtt-status`, until the Hub pushes an `mqtt_status`. */
@@ -83,6 +93,7 @@ export function mqttChanges(form: MqttForm, saved: MqttForm): MqttSaveRequest {
   if (form.enabled !== saved.enabled) change.enabled = form.enabled;
   if (form.port !== saved.port) change.port = form.port;
   if (form.haDiscovery !== saved.haDiscovery) change.haDiscovery = form.haDiscovery;
+  if (form.commandRole !== saved.commandRole) change.commandRole = form.commandRole;
   if (form.tls !== saved.tls) change.tls = form.tls;
   if (form.tlsVerify !== saved.tlsVerify) change.tlsVerify = form.tlsVerify;
   for (const field of TEXT_FIELDS) {
