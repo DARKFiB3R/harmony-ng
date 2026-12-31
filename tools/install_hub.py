@@ -950,7 +950,10 @@ class Installer(ToolSteps):
             self.ui.step("usb_stick", "skipped", text("usb_stick.skipped", "USB boot stick preparation was not selected"))
             return
         try:
-            self._run_usb_stick_step()
+            try:
+                self._run_usb_stick_step()
+            except (OSError, subprocess.SubprocessError) as e:   # no room, a copy that takes too long, no pkexec
+                raise StepFailed("usb_stick_format", text("error.usb_stick_format", "Could not prepare the USB stick: {error}", error=str(e))) from None
         except StepFailed as e:
             # Harmony-NG is already installed and verified on the Hub: report the stick step
             # as failed without turning the overall install result into "failed".

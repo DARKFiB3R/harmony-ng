@@ -566,14 +566,16 @@ def _run_windows_format(stick: UsbStick, staging_dir: pathlib.Path, mke2fs: path
         raise RuntimeError(res.stderr.strip() or res.stdout.strip() or f"mke2fs failed (exit {res.returncode})")
     try:
         ps_path.write_text(_windows_write_script(), encoding="utf-8")
-        arg_list = (
-            f"-NoProfile -ExecutionPolicy Bypass -File {_ps_quote(str(ps_path))} "
-            f"-DiskNumber {disk_num} "
-            f"-DevicePath {_ps_quote(stick.id)} "
-            f"-ImagePath {_ps_quote(str(img_path))} "
-            f"-ExpectedSize {stick.size_bytes} "
-            f"-ExpectedSerial {_ps_quote(stick.serial)}"
-        )
+        # With -File, powershell.exe takes its arguments literally: only double quotes group a path
+        # with spaces there, single quotes would become part of it.
+        arg_list = subprocess.list2cmdline([
+            "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ps_path),
+            "-DiskNumber", str(disk_num),
+            "-DevicePath", stick.id,
+            "-ImagePath", str(img_path),
+            "-ExpectedSize", str(stick.size_bytes),
+            *(["-ExpectedSerial", stick.serial] if stick.serial else []),
+        ])
         elev = (
             "$ErrorActionPreference='Stop'; "
             f"$p = Start-Process powershell.exe -Verb RunAs -Wait -PassThru -ArgumentList {_ps_quote(arg_list)}; "

@@ -8,6 +8,7 @@ import pathlib
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "tools"))
@@ -168,6 +169,24 @@ class HostUsbStickTests(unittest.TestCase):
         # Raw handle must be opened/probed before Clear-Disk runs
         self.assertLess(script.index("[RawDisk]::OpenWrite"), script.index("Clear-Disk"))
         self.assertEqual(hus._ps_quote(r"C:\Users\Jan O'Neil\img.ext4"), r"'C:\Users\Jan O''Neil\img.ext4'")
+
+    def test_windows_elevated_arguments_use_double_quotes(self):
+        """-File takes single quotes literally; the outer command holds the arguments as one PowerShell string"""
+        for serial in ("SER 42", ""):
+            with self.subTest(serial=serial), tempfile.TemporaryDirectory(prefix="Jan O'Neil ") as td:
+                staging = pathlib.Path(td) / "stage"
+                staging.mkdir()
+                stick = hus.UsbStick(id=r"\\.\PhysicalDrive3", model="Ultra", vendor="SanDisk", serial=serial,
+                                     size_bytes=16 * 1024**3, is_usb=True, is_removable=True)
+                with mock.patch.object(hus.subprocess, "run", return_value=mock.Mock(returncode=0)) as run:
+                    hus._run_windows_format(stick, staging, pathlib.Path("mke2fs.exe"))
+                outer = run.call_args.args[0][-1]
+                args = outer.split("-ArgumentList '", 1)[1].rsplit("'; exit", 1)[0].replace("''", "'")
+                self.assertIn(f'-File "{pathlib.Path(td) / "write-usb-stick.ps1"}" ', args)
+                self.assertIn(f'-ImagePath "{pathlib.Path(td) / "harmony-usb.ext4"}" ', args)
+                self.assertIn(r"-DevicePath \\.\PhysicalDrive3 ", args)
+                self.assertEqual('-ExpectedSerial "SER 42"' in args, bool(serial))
+                self.assertEqual("-ExpectedSerial" in args, bool(serial))
 
 
 if __name__ == "__main__":

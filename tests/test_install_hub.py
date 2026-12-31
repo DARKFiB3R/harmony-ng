@@ -2336,6 +2336,13 @@ class NetworkConflictAndUsbStick(Case):
             self.assertFalse(inst.usb_stick_ready)
             self.assertTrue(any(e.get("id") == "usb_stick" and e.get("status") == "failed" for e in sink.events))
 
+            # Other errors do not fail the finished install either
+            for error in (ih.subprocess.TimeoutExpired("ssh", 180), OSError(28, "No space left on device")):
+                inst, sink = self._inst([], ["--usb-stick"])
+                inst._run_usb_stick_step = mock.Mock(side_effect=error)
+                inst.step_usb_stick()
+                self.assertTrue(any(e.get("id") == "usb_stick" and e.get("status") == "failed" for e in sink.events))
+
             # pull_hub_seed fails when /cache copy fails
             inst, _ = self._inst([], ["--usb-stick"])
             inst.ip = "192.0.2.10"
