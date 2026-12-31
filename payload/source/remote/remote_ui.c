@@ -371,6 +371,11 @@ void header_layout(header_layout_t *l) {
     if (sleep) x += pitch;
     l->update_x = update ? x : -1;
     l->update_w = STATUS_W;
+    if (spacious_list() && ui_footer_visible()) {
+        l->clock_y = 1;
+        l->link_x = badge ? 4 : l->battery_x - 34;
+        if (badge) l->badge_x = 4;
+    }
 }
 
 /* Small, palette-tinted coverage masks. Only called on the unclipped
@@ -391,11 +396,31 @@ static void status_symbol(int x, int y, const char *mask, uint16_t ink) {
     status_mask(x, y, STATUS_W, STATUS_H, mask, ink);
 }
 
+const char *list_caption(char *out, size_t n, const char *src) {
+    if (!footer_list() || !g_theme.list_uppercase || strlen(src) >= n) return src;
+    size_t i = 0;
+    for (; src[i]; i++) out[i] = src[i] >= 'a' && src[i] <= 'z' ? src[i] - 32 : src[i];
+    out[i] = 0;
+    return out;
+}
+
 /* A 5x9 typeface drawn on the pixel grid. Only the leading 1 of 100%
  * needs a two-column form to fit the same slot as the battery icon. */
 void stock_label(int x,int y,int w,int h,const char *label,uint16_t color) {
     const font_aa_t *f=&g_font_title;
     char first[128],second[128];
+    if (footer_list() && g_theme.wrap_first && h >= 2*f->height+2 && w >= 150 && strlen(label)<sizeof(first)) {
+        const char *sep = strchr(label,' ');
+        if (sep && (fb_text_width_aa(label,f)>w*2/3)) {
+            snprintf(first,sizeof(first),"%.*s",(int)(sep-label),label);
+            if (fb_text_width_aa(first,f)<=w && fb_text_width_aa(sep+1,f)<=w) {
+                int y0=y+(h-2*f->height-2)/2;
+                fb_draw_text_aa(x,y0,first,color,f);
+                fb_draw_text_aa(x,y0+f->height+2,sep+1,color,f);
+                return;
+            }
+        }
+    }
     if(fb_text_width_aa(label,f)<=w) {
         fb_draw_text_aa(x,y+(h-f->height)/2,label,color,f);return;
     }
@@ -434,6 +459,12 @@ static void render_footer_title(const header_layout_t *l) {
     else if (g_current_view == VIEW_SETTINGS) snprintf(title,sizeof(title),"%s",tr(STR_SETTINGS));
     /* up to the signal bars, which come before the send light and the icons on the right: a
        title that ran on to the update or timer icon was drawn over the bars */
+    if (spacious_list()) {
+        char caps[64];
+        fb_draw_text_aa(4, 1, fb_fit_text_aa(fit, sizeof(fit), list_caption(caps, sizeof(caps), title),
+                        font, (l->badge_x < 0 ? l->link_x : l->battery_x) - 8), RGB_WHITE, font);
+        return;
+    }
     int right = l->link_x;
     if (right > 10 + fb_text_width_aa("...", font))
         fb_draw_text_aa(5, HDR_Y, fb_fit_text_aa(fit, sizeof(fit), title, font, right - 10), RGB_WHITE, font);
@@ -474,15 +505,16 @@ void render_stock_footer(void) {
             g_backbuffer[i] = (uint16_t)((r << 11) | (g << 5) | bl);
         }
     }
-    if(!blit_png_file(14,294,24,24,"/opt/luadraws/appscommon/asset/footer/flip_device.png"))
-        fb_draw_rect(19,297,12,18,RGB_WHITE);
+    int icon_y = (STOCK_FOOTER_Y + FB_HEIGHT) / 2 - 12;
+    if(!blit_png_file(spacious_list() ? 24 : 14,icon_y,24,24,"/opt/luadraws/appscommon/asset/footer/flip_device.png"))
+        fb_draw_rect(19,icon_y + 3,12,18,RGB_WHITE);
     if (g_theme.footer_help) {
-        if (remote_activity_running() && !blit_png_file(108,294,24,24,"/opt/luadraws/appscommon/asset/footer/help.png"))
-            fb_draw_text_aa(114,294,"?",RGB_WHITE,&g_font_title);
-    } else if (!blit_png_file(110,300,20,12,"/opt/luadraws/appscommon/asset/footer/pullup_arrow.png"))
-        fb_draw_text_aa(113,296,"^",RGB_WHITE,&g_font_title);
-    if (!blit_png_file(204,294,24,24,"/opt/luadraws/appscommon/asset/footer/menu.png"))
-        for(int i=0;i<3;i++)fb_fill_rect(207,298+i*6,20,2,RGB_WHITE);
+        if (remote_activity_running() && !blit_png_file(108,icon_y,24,24,"/opt/luadraws/appscommon/asset/footer/help.png"))
+            fb_draw_text_aa(114,icon_y,"?",RGB_WHITE,&g_font_title);
+    } else if (!blit_png_file(110,icon_y + 6,20,12,"/opt/luadraws/appscommon/asset/footer/pullup_arrow.png"))
+        fb_draw_text_aa(113,icon_y + 2,"^",RGB_WHITE,&g_font_title);
+    if (!blit_png_file(spacious_list()?192:204,icon_y,24,24,"/opt/luadraws/appscommon/asset/footer/menu.png"))
+        for(int i=0;i<3;i++)fb_fill_rect(spacious_list()?194:207,(icon_y + 4)+i*6,20,2,RGB_WHITE);
 }
 
 bool stock_footer_tap(int x,int y) {
@@ -593,6 +625,7 @@ static struct {
 } s_dot;
 
 int ui_send_dot_x(const header_layout_t *l) {
+    if (spacious_list() && ui_footer_visible()) return l->battery_x - 11;
     return l->link_x + l->link_w + SEND_DOT_GAP;
 }
 
@@ -617,7 +650,7 @@ static void draw_signal_bars(const header_layout_t *l, bool live) {
     for (int i = 0; i < 4; i++) {
         int h = 3 + 3*i;
         uint16_t ink = i < l->link.bars ? on : RGB_CARD_BORDER;
-        fb_round(l->link_x + 4*i, 22 - h, 3, h, 1, ink, ink);
+        fb_round(l->link_x + 4*i, (spacious_list() && ui_footer_visible() ? 18 : 22) - h, 3, h, 1, ink, ink);
     }
     /* live: the frame about to be presented, not an adjacent page sliding in */
     int x = ui_send_dot_x(l);
@@ -667,7 +700,7 @@ void ui_send_indicator_tick(uint64_t now_ms) {
 static void draw_header(ui_view_t page, bool live) {
     bool footer = ui_footer_visible();
     if (footer) {
-        fb_fill_rect(0, 0, FB_WIDTH, 34, g_theme.pal.status_bg);
+        fb_fill_rect(0, 0, FB_WIDTH, spacious_list()?20:34, g_theme.pal.status_bg);
     } else {
         /* A single illuminated strip, with a stable baseline for all indicators. */
         if (g_has_wallpaper) {
@@ -698,8 +731,8 @@ static void draw_header(ui_view_t page, bool live) {
         uint16_t ink = lost ? RGB_RED : RGB_YELLOW;
         /* On a dark bar pure red loses contrast at this size. */
         if (lost && (RGB_HEADER & 0x07e0) < 0x0400) ink = fb_mix(ink, RGB_WHITE, 9);
-        status_symbol(l.link_x, 3, lost ? status_lost : status_silent, ink);
-        fb_draw_text_aa(l.badge_x, HDR_BADGE_Y, badge, ink, hdr_font);
+        status_symbol(l.link_x, spacious_list() && footer ? 21 : 3, lost ? status_lost : status_silent, ink);
+        fb_draw_text_aa(l.badge_x + (spacious_list() && footer ? 18 : 0), spacious_list() && footer ? 19 : HDR_BADGE_Y, badge, ink, hdr_font);
     } else {
         draw_signal_bars(&l, live);
     }

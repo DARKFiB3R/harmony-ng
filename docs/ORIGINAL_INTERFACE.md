@@ -68,3 +68,16 @@ and run the host renderer with `render --root ROOT --theme original --view activ
 The headless UI suite exercises option defaults and combinations, day/night
 switching, scrolling, footer hit targets, menu restoration, Home, keypad codes
 and settings persistence. The synthetic walkthrough uses fictional activities.
+
+## Optional list settings
+
+For footer navigation in list view, theme.json accepts integer pixel values
+`list_pitch` (72–80, default 72) and `footer_height` (28–44, default 28).
+Scheduled colour changes retain the manual theme's geometry. Grid geometry stays fixed.
+
+Set `spacious_list` to true with flat rows for a compact header, wider active
+icon background and full-width separators. Set `list_uppercase` for ASCII
+capitals. Set `wrap_first` to break activity names wider than two thirds of
+the label area at the first space when both lines fit. These flags default to false.
+Telephone keypads can supply both `key_digits` and `key_letters` in `fonts`.
+Oversized or missing faces fall back to the normal keypad.

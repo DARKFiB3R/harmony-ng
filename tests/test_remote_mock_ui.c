@@ -1458,8 +1458,8 @@ int main(void) {
         mkdir("/data/themes/example", 0755);
         g_theme_auto = false;
         const char *options[] = {
-            "{\"navigation\":true,\"rows\":[],\"keypad\":\"unknown\"}",
-            "{\"rows\":\"flat\"}",
+            "{\"list_pitch\":80.5,\"footer_height\":100,\"navigation\":true,\"rows\":[],\"keypad\":\"unknown\"}",
+            "{\"rows\":\"flat\",\"list_pitch\":74,\"footer_height\":44,\"wrap_first\":true}",
             "{\"keypad\":\"telephone\",\"footer_center\":\"help\"}",
             "{\"navigation\":\"footer\",\"footer_center\":\"unknown\"}",
             "{\"navigation\":\"footer\",\"rows\":\"flat\",\"keypad\":\"telephone\",\"footer_center\":\"help\"}"
@@ -1472,6 +1472,9 @@ int main(void) {
             fclose(manifest);
             apply_theme("example");
             assert(g_theme.footer_help == (i == 4));
+            assert(g_theme.list_pitch == (i == 1 ? 74 : 72));
+            assert(g_theme.footer_height == (i == 1 ? 44 : 28));
+            assert(!g_theme.spacious_list && !g_theme.list_uppercase && g_theme.wrap_first == (i == 1));
             assert(g_theme.flat_rows == (i == 1 || i == 4));
             assert(g_theme.telephone_keypad == (i == 2 || i == 4));
             assert(g_theme.footer_navigation == (i >= 3));
@@ -1616,6 +1619,26 @@ int main(void) {
         g_confirm_keys[0].code = 0x01EC;
         g_confirm_keys[0].off = false;
         strcpy(g_confirm_keys[0].ctx, "101");
+        {
+            char caps[64];
+            g_theme.spacious_list = g_theme.list_uppercase = g_theme.wrap_first = true;
+            g_theme.list_pitch = 74;
+            g_theme.footer_height = 44;
+            assert(spacious_list() && ui_content_bottom() == 276);
+            assert(!strcmp(list_caption(caps, sizeof(caps), "Watch Sky"), "WATCH SKY"));
+            assert(home_activity_at(90,111)==0 && home_activity_at(90,112)==1);
+            assert(home_activity_at(90,276)==-1);
+            assert(footer_gesture_area(120,276) && !footer_gesture_area(120,275));
+            assert(gestures_available());
+            tap(35,149);
+            assert(!g_is_switching_activity && g_confirm_pending_rf_code==CONFIRM_TILE_OFF);
+            handle_navigation_key(158,1);
+            assert(!g_confirm_pending_rf_code);
+            g_theme.spacious_list = g_theme.list_uppercase = g_theme.wrap_first = false;
+            g_theme.list_pitch = 72;
+            g_theme.footer_height = 28;
+            stock_go_home();
+        }
         tap(35,146);
         assert(!g_is_switching_activity && g_confirm_pending_rf_code == CONFIRM_TILE_OFF);
         const int row_pixel = (UI_CONTENT_Y + STOCK_ROW_PITCH + 5) * FB_WIDTH + 220;

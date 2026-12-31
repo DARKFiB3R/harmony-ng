@@ -56,6 +56,7 @@ typedef struct {
     const font_aa_t *font_main_xlarge;
     const font_aa_t *font_title_large;
     const font_aa_t *font_title_xlarge;
+    const font_aa_t *key_digits, *key_letters;
     const font_aa_t *font_display;
     const font_aa_t *font_progress; /* Only 0-9 and %, optional on older packages. */
     bool icon_light;          /* subtle light sampled from the activity icon */
@@ -72,6 +73,8 @@ typedef struct {
     bool footer_navigation;
     bool footer_help;
     bool telephone_keypad;
+    bool spacious_list, list_uppercase, wrap_first;
+    uint8_t list_pitch, footer_height;
     bool flat_rows;
     bool glass_rows;
     /* Percent of the header colour Original's footer is drawn with over the wallpaper

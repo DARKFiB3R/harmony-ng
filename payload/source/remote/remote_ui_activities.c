@@ -750,6 +750,7 @@ void render_activities_page(ui_view_t view) {
             if (i == sel && ui_key_focus())
                 fb_fill_rect(0, y, 4, STOCK_ROW_PITCH - 1, RGB_WHITE);
             if (active && g_theme.glass_rows) fb_glass_card(12, y + 15, 44, 42, g_theme.pal.icon_well_sel);
+            else if(active && spacious_list())fb_fill_rect(0,y,66,STOCK_ROW_PITCH,g_theme.pal.icon_well_sel);
             else if(active)fb_fill_rect(9,y+12,48,48,g_theme.pal.icon_well_sel);
             if (active) {
                 if (!blit_png_file_tinted(19, y + 20, 32, 32, "/opt/luadraws/appscommon/asset/home/power_icon.png", g_theme.pal.accent)) {
@@ -768,8 +769,9 @@ void render_activities_page(ui_view_t view) {
                 fb_draw_rect(19, y + 25, 28, 18, RGB_WHITE);
                 fb_fill_rect(28, y + 45, 10, 2, RGB_WHITE);
             }
-            stock_label(65,y,g_theme.glass_rows ? 154 : 166,STOCK_ROW_PITCH,confirm?activity_confirm_prompt():g_activities[i].name,RGB_WHITE);
-            if (g_theme.flat_rows) fb_fill_rect(8,y+STOCK_ROW_PITCH-1,224,1,RGB_DIVIDER);
+            char caps[128];
+            stock_label(spacious_list()?70:65,y,g_theme.glass_rows ? 154 : spacious_list()?162:166,STOCK_ROW_PITCH,confirm?activity_confirm_prompt():list_caption(caps,sizeof(caps),g_activities[i].name),RGB_WHITE);
+            if (g_theme.flat_rows) fb_fill_rect(spacious_list()?0:8,y+STOCK_ROW_PITCH-1,spacious_list()?240:224,1,RGB_DIVIDER);
         }
         fb_clip_reset(); return;
     }
