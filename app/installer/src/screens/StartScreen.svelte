@@ -66,13 +66,7 @@
 <SwitchRow
   label={ti('start.usb_stick')}
   description={ti('start.usb_stick_hint')}
-  bind:checked={
-    () => install.usbStick,
-    (value) => {
-      install.usbStick = value;
-      if (value) install.ubootNg = true;
-    }
-  }
+  bind:checked={install.usbStick}
 />
 <SwitchRow
   label={ti('backup.skip')}

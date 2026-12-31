@@ -7,6 +7,7 @@
   import { t } from '@ui/lib/i18n/index.svelte';
   import { ti } from '../lib/i18n/index.svelte';
   import type { Install } from '../lib/install.svelte';
+  import { messageText } from '../lib/messages';
 
   interface Props {
     install: Install;
@@ -20,6 +21,10 @@
   const noWayBack = $derived(install.result?.rollback === 'none');
   const reconnectNetwork = $derived(install.result?.reconnect_network === true);
   const usbStickReady = $derived(install.result?.usb_stick_ready === true);
+  /** A stick that failed does not fail the install: said here, as the step list is gone. */
+  const usbStickFailed = $derived(
+    install.steps.find((step) => step.id === 'usb_stick' && step.state === 'failed')?.text,
+  );
 </script>
 
 {#if install.device === 'recovery'}
@@ -70,6 +75,9 @@
   {/if}
   {#if usbStickReady}
     <Banner tone="info" message={ti('done.usb_stick_ready')} />
+  {/if}
+  {#if usbStickFailed}
+    <Banner tone="warning" message={messageText(usbStickFailed)} />
   {/if}
   {#if reconnectNetwork}
     <Banner tone="info" message={ti('done.reconnect_network')} />

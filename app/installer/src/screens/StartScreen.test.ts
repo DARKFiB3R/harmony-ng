@@ -92,6 +92,24 @@ describe('StartScreen', () => {
     );
   });
 
+  it('prepares a USB stick only with USB recovery', async () => {
+    const { backend } = await show();
+    const recovery = screen.getByRole('switch', { name: /USB recovery/ });
+    const stick = screen.getByRole('switch', { name: /Prepare a USB boot stick/ });
+    await userEvent.click(recovery);
+    await userEvent.click(stick);
+    expect(recovery).toBeChecked();
+    expect(stick).toBeChecked();
+    await userEvent.click(recovery);
+    expect(stick).not.toBeChecked();
+    await userEvent.click(screen.getByRole('button', { name: 'Start' }));
+    expect(backend.start).toHaveBeenLastCalledWith(
+      READY.script,
+      expect.objectContaining({ ubootNg: false, usbStick: false }),
+      expect.any(Function),
+    );
+  });
+
   it('asks for the script when none is next to the app', async () => {
     const { backend } = await show({ ...READY, script: null });
     expect(await screen.findByText(/install_hub\.py was not found/)).toBeInTheDocument();
