@@ -396,7 +396,11 @@ int main(void) {
                  " \"%d\": {\"favoritesEnabled\": true}}}", RF_MAX_ACTIVITIES);
         write_file("/data/harmony/remote_slot1_map.json", map3);
         write_file("/data/harmony/remote_slot2_map.json", map3);
+        uint8_t swipe_caps13 = g_remote_versions[0].caps13;
+        uint8_t legacy_caps9 = g_remote_versions[1].caps9;
+        uint32_t legacy_caps = g_remote_versions[1].caps;
         g_remote_versions[0].caps13 |= RF_CAP13_ACT_SWIPE_ORDER;
+        g_remote_versions[1].caps9 |= RF_CAP9_ACT_PAGES;
         g_remote_versions[1].caps |= RF_CAP_ACT_UI_OPTS;
         g_config_version = 9;
         run_push();
@@ -424,7 +428,10 @@ int main(void) {
               "the two activities carry distinct on-wire orders");
         CHECK(count_type(2, RF_MSG_ACT_SWIPE_ORDER) == 0 &&
               act_flags_of(2, "1") == RF_ACT_START_FAVORITES,
-              "older touchscreen remotes still receive Opens on without the swipe order");
+              "activity-pages capability alone still receives Opens on without a swipe order");
+        g_remote_versions[0].caps13 = swipe_caps13;
+        g_remote_versions[1].caps9 = legacy_caps9;
+        g_remote_versions[1].caps = legacy_caps;
 
         /* slot 2 reporting max_activities = 16 receives only the first 16 activities */
         uint8_t caps9 = g_remote_versions[1].caps9;
