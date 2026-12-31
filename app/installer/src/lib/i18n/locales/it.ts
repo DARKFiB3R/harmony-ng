@@ -301,8 +301,10 @@ const it: InstallerCatalog = {
       done: 'La chiavetta USB di avvio è pronta. Scollega l’Hub e la chiavetta, collegali insieme con un hub USB alimentato o cavo a Y OTG e accendi l’Hub.',
     },
     check: {
-      network_conflict_hub: 'La rete {interfaces} si sovrappone alla rete USB dell’Hub (192.168.7.x)',
-      network_conflict_remote: 'La rete {interfaces} si sovrappone alla rete USB del telecomando (192.168.2.x)',
+      network_conflict_hub:
+        'La rete {interfaces} si sovrappone alla rete USB dell’Hub (192.168.7.x)',
+      network_conflict_remote:
+        'La rete {interfaces} si sovrappone alla rete USB del telecomando (192.168.2.x)',
       system: '{system}',
       ssh_client: '{version}',
       no_ssh_client: 'Il client OpenSSH non è stato trovato ({missing})',
@@ -448,17 +450,24 @@ const it: InstallerCatalog = {
         'L’interfaccia del telecomando {version} è in funzione; il telecomando non è ancora associato a un Hub',
     },
     prompt: {
-      icons_archive: 'Creare {file} ora (circa 1.350 icone di dispositivi e attività, da un backup di un telecomando su questo computer se presente, altrimenti dal firmware Logitech)?',
-      network_conflict_hub: 'Questo computer è connesso a {interfaces}, che si sovrappone alla rete USB dell’Hub (192.168.7.x). Come vuoi continuare?',
+      icons_archive:
+        'Creare {file} ora (circa 1.350 icone di dispositivi e attività, da un backup di un telecomando su questo computer se presente, altrimenti dal firmware Logitech)?',
+      network_conflict_hub:
+        'Questo computer è connesso a {interfaces}, che si sovrappone alla rete USB dell’Hub (192.168.7.x). Come vuoi continuare?',
       conflict_usb: 'Continua via USB (disconnetti temporaneamente la rete)',
       conflict_lan: 'Passa all’installazione tramite rete (LAN)',
-      network_reconnect_hub: 'Ricollega ora la rete così l’installer può raggiungere l’Hub sulla rete locale. Pronto ad attendere la riconnessione?',
-      network_conflict_remote: 'Questo computer è connesso a {interfaces}, che si sovrappone alla rete USB del telecomando (192.168.2.x). Disconnetti temporaneamente quella rete prima di continuare (tienila connessa solo se serve ancora il controllo firmware online). Pronto a disconnettere e attendere?',
-      usb_stick_none: 'Nessuna chiavetta USB rimovibile trovata su questo computer. Collegare una chiavetta USB e ricontrollare? (No salta la preparazione.)',
-      usb_stick_device: 'Scegli la chiavetta USB da cancellare e preparare per l’avvio di questo Hub',
+      network_reconnect_hub:
+        'Ricollega ora la rete così l’installer può raggiungere l’Hub sulla rete locale. Pronto ad attendere la riconnessione?',
+      network_conflict_remote:
+        'Questo computer è connesso a {interfaces}, che si sovrappone alla rete USB del telecomando (192.168.2.x). Disconnetti temporaneamente quella rete prima di continuare (tienila connessa solo se serve ancora il controllo firmware online). Pronto a disconnettere e attendere?',
+      usb_stick_none:
+        'Nessuna chiavetta USB rimovibile trovata su questo computer. Collegare una chiavetta USB e ricontrollare? (No salta la preparazione.)',
+      usb_stick_device:
+        'Scegli la chiavetta USB da cancellare e preparare per l’avvio di questo Hub',
       usb_stick_option: '{label}',
       usb_stick_skip: 'Salta la preparazione della chiavetta USB (lascia l’Hub su flash)',
-      usb_stick_format: 'Cancellare TUTTI i dati su {label} (seriale {serial}) e installarvi il sistema di avvio dell’Hub «{system}»?',
+      usb_stick_format:
+        'Cancellare TUTTI i dati su {label} (seriale {serial}) e installarvi il sistema di avvio dell’Hub «{system}»?',
       host_key:
         'La chiave host SSH di {ip} è cambiata (Hub riaperto, ripristinato o sostituito?). Dimenticare la vecchia chiave e fidarsi della nuova?',
       hub_ip: 'L’indirizzo IP dell’Hub nella tua rete',
@@ -479,7 +488,8 @@ const it: InstallerCatalog = {
         'L’Hub è alimentato da una fonte a batteria (power bank, portatile)? Un’interruzione di corrente mentre viene scritto il kernel può renderlo inutilizzabile. Tutto il contenuto di /cache tranne i flag di avvio viene cancellato (poi l’installazione rimette i file di Harmony-NG).',
       firmware_update:
         'Il firmware non è il più recente. Scaricare e installare prima l’ultimo firmware ufficiale ({version})?',
-      icons: 'La configurazione dell’Hub richiede {count} icona/e standard. Scaricare il firmware del telecomando Logitech per estrarre e trasferire solo quelle icone (non l’intero archivio)?',
+      icons:
+        'La configurazione dell’Hub richiede {count} icona/e standard. Scaricare il firmware del telecomando Logitech per estrarre e trasferire solo quelle icone (non l’intero archivio)?',
       fallback_wifi_ssid:
         'Nome della rete Wi-Fi di riserva (lascialo vuoto per saltare, solo Ethernet)',
       fallback_wifi_password: 'Password della rete Wi-Fi di riserva (vuota per una rete aperta)',
@@ -493,13 +503,19 @@ const it: InstallerCatalog = {
         'Il telecomando si riavvia con il sistema Linux 6.18, alcune volte con il ripristino via USB (U-Boot-NG). Tienilo carico e collegato al cavo USB finché non torna (da 10 a 40 minuti con il backup, di più con il ripristino via USB). Continuare?',
     },
     error: {
-      network_conflict: 'La rete in conflitto ({interfaces}) è ancora attiva, quindi il dispositivo USB non è stato riprovato.',
-      network_reconnect: 'Nessuna connessione di rete locale rilevata prima del passaggio all’installazione via rete.',
-      remote_network_conflict: 'La rete in conflitto ({interfaces}) è ancora attiva, quindi il telecomando non è stato riprovato.',
+      network_conflict:
+        'La rete in conflitto ({interfaces}) è ancora attiva, quindi il dispositivo USB non è stato riprovato.',
+      network_reconnect:
+        'Nessuna connessione di rete locale rilevata prima del passaggio all’installazione via rete.',
+      remote_network_conflict:
+        'La rete in conflitto ({interfaces}) è ancora attiva, quindi il telecomando non è stato riprovato.',
       usb_stick_name: 'Nome di sistema non valido per la chiavetta USB: {name}.',
-      usb_stick_images: 'harmony-hub-usb.uImage o harmony-hub-rootfs.sqfs manca in questa versione.',
-      usb_stick_mke2fs: 'mke2fs (e2fsprogs) non è stato trovato su questo computer, quindi la chiavetta USB non può essere formattata come ext4.',
-      usb_stick_no_uboot: 'Questo Hub non ha U-Boot-NG installato, necessario per l’avvio da chiavetta USB.',
+      usb_stick_images:
+        'harmony-hub-usb.uImage o harmony-hub-rootfs.sqfs manca in questa versione.',
+      usb_stick_mke2fs:
+        'mke2fs (e2fsprogs) non è stato trovato su questo computer, quindi la chiavetta USB non può essere formattata come ext4.',
+      usb_stick_no_uboot:
+        'Questo Hub non ha U-Boot-NG installato, necessario per l’avvio da chiavetta USB.',
       usb_stick_missing: 'La chiavetta USB selezionata non è più disponibile.',
       usb_stick_seed: 'Impossibile copiare i dati dell’Hub per la chiavetta USB.',
       usb_stick_format: 'Impossibile preparare la chiavetta USB: {error}',
@@ -578,12 +594,17 @@ const it: InstallerCatalog = {
       remote_hub_on_usb: 'Su USB c’è un Harmony Hub, non un telecomando.',
     },
     hint: {
-      network_conflict: 'Disconnetti {interfaces} (Wi-Fi, Ethernet o VPN), quindi avvia di nuovo l’installazione.',
-      network_reconnect: 'Ricollega la rete Wi-Fi o Ethernet, quindi avvia di nuovo l’installazione.',
-      remote_network_conflict: 'Disconnetti {interfaces} (Wi-Fi, Ethernet o VPN), quindi avvia di nuovo l’installazione.',
+      network_conflict:
+        'Disconnetti {interfaces} (Wi-Fi, Ethernet o VPN), quindi avvia di nuovo l’installazione.',
+      network_reconnect:
+        'Ricollega la rete Wi-Fi o Ethernet, quindi avvia di nuovo l’installazione.',
+      remote_network_conflict:
+        'Disconnetti {interfaces} (Wi-Fi, Ethernet o VPN), quindi avvia di nuovo l’installazione.',
       usb_stick_images: 'Usa un pacchetto completo che includa kernel6/harmony-hub-usb.uImage.',
-      usb_stick_mke2fs: 'Installa e2fsprogs (Linux/macOS) o usa il pacchetto completo dell’installer, quindi riprova.',
-      usb_stick_no_uboot: 'Avvia di nuovo l’installazione con il ripristino USB (U-Boot-NG) attivo.',
+      usb_stick_mke2fs:
+        'Installa e2fsprogs (Linux/macOS) o usa il pacchetto completo dell’installer, quindi riprova.',
+      usb_stick_no_uboot:
+        'Avvia di nuovo l’installazione con il ripristino USB (U-Boot-NG) attivo.',
       recovery_not_found:
         'Tieni premuto Pair mentre colleghi l’Hub, finché la sua luce diventa ambra, poi ricomincia. Un Hub Pro 2400, o un Hub con un adattatore Ethernet USB, deve essere su questa rete via Ethernet.',
       recovery_several: 'Collega solo l’Hub da riparare, poi ricomincia.',

@@ -300,7 +300,8 @@ const nb: InstallerCatalog = {
     },
     check: {
       network_conflict_hub: 'Nettverket {interfaces} overlapper Hubens USB-nettverk (192.168.7.x)',
-      network_conflict_remote: 'Nettverket {interfaces} overlapper fjernkontrollens USB-nettverk (192.168.2.x)',
+      network_conflict_remote:
+        'Nettverket {interfaces} overlapper fjernkontrollens USB-nettverk (192.168.2.x)',
       system: '{system}',
       ssh_client: '{version}',
       no_ssh_client: 'OpenSSH-klienten ble ikke funnet ({missing})',
@@ -448,17 +449,23 @@ const nb: InstallerCatalog = {
         'Grensesnittet på fjernkontrollen {version} kjører; fjernkontrollen er ikke paret med en Hub ennå',
     },
     prompt: {
-      icons_archive: 'Lage {file} nå (rundt 1 350 enhets- og aktivitetsikoner, fra en sikkerhetskopi av en fjernkontroll på denne datamaskinen om det finnes, ellers fra Logitechs fastvare)?',
-      network_conflict_hub: 'Denne datamaskinen er koblet til {interfaces}, som overlapper Hubens USB-nettverk (192.168.7.x). Hvordan vil du fortsette?',
+      icons_archive:
+        'Lage {file} nå (rundt 1 350 enhets- og aktivitetsikoner, fra en sikkerhetskopi av en fjernkontroll på denne datamaskinen om det finnes, ellers fra Logitechs fastvare)?',
+      network_conflict_hub:
+        'Denne datamaskinen er koblet til {interfaces}, som overlapper Hubens USB-nettverk (192.168.7.x). Hvordan vil du fortsette?',
       conflict_usb: 'Fortsett via USB (koble fra nettverket midlertidig)',
       conflict_lan: 'Bytt til installasjon over nettverket (LAN)',
-      network_reconnect_hub: 'Koble til nettverket igjen nå slik at installasjonsprogrammet når Huben på lokalnettet. Klar til å vente på tilkoblingen?',
-      network_conflict_remote: 'Denne datamaskinen er koblet til {interfaces}, som overlapper fjernkontrollens USB-nettverk (192.168.2.x). Koble fra dette nettverket midlertidig før du fortsetter (behold det bare hvis du fortsatt trenger fastvaresjekk på nett). Klar til å koble fra og vente?',
-      usb_stick_none: 'Ingen flyttbar USB-pinne ble funnet på denne datamaskinen. Sett inn en USB-pinne og sjekk igjen? (Nei hopper over klargjøring.)',
+      network_reconnect_hub:
+        'Koble til nettverket igjen nå slik at installasjonsprogrammet når Huben på lokalnettet. Klar til å vente på tilkoblingen?',
+      network_conflict_remote:
+        'Denne datamaskinen er koblet til {interfaces}, som overlapper fjernkontrollens USB-nettverk (192.168.2.x). Koble fra dette nettverket midlertidig før du fortsetter (behold det bare hvis du fortsatt trenger fastvaresjekk på nett). Klar til å koble fra og vente?',
+      usb_stick_none:
+        'Ingen flyttbar USB-pinne ble funnet på denne datamaskinen. Sett inn en USB-pinne og sjekk igjen? (Nei hopper over klargjøring.)',
       usb_stick_device: 'Velg USB-pinnen som skal slettes og klargjøres for å starte denne Huben',
       usb_stick_option: '{label}',
       usb_stick_skip: 'Hopp over klargjøring av USB-pinne (behold Huben på flash)',
-      usb_stick_format: 'Slette ALLE data på {label} (serienummer {serial}) og installere Hub-oppstartssystemet «{system}» på den?',
+      usb_stick_format:
+        'Slette ALLE data på {label} (serienummer {serial}) og installere Hub-oppstartssystemet «{system}» på den?',
       host_key:
         'SSH-vertsnøkkelen til {ip} er endret (Huben åpnet på nytt, tilbakestilt eller byttet ut?). Glemme den gamle nøkkelen og stole på den nye?',
       hub_ip: 'IP-adressen til Huben på nettverket ditt',
@@ -480,7 +487,8 @@ const nb: InstallerCatalog = {
         'Får Huben strøm fra en kilde med batteri (powerbank, bærbar PC)? Et strømbrudd mens kjernen skrives, kan gjøre den ubrukelig. Alt i /cache unntatt oppstartsflaggene slettes (installasjonen legger deretter tilbake filene til Harmony-NG).',
       firmware_update:
         'Fastvaren er ikke den nyeste. Laste ned og installere den nyeste offisielle fastvaren ({version}) først?',
-      icons: 'Hubens oppsett trenger {count} standardikon(er). Laste ned Logitechs fjernkontrollfastvare for å hente ut og overføre bare disse ikonene (ikke hele arkivet)?',
+      icons:
+        'Hubens oppsett trenger {count} standardikon(er). Laste ned Logitechs fjernkontrollfastvare for å hente ut og overføre bare disse ikonene (ikke hele arkivet)?',
       fallback_wifi_ssid:
         'Navnet på reserve-Wi-Fi-nettverket (la det stå tomt for å hoppe over, bare Ethernet)',
       fallback_wifi_password: 'Passordet til reserve-Wi-Fi-nettverket (tomt for et åpent nettverk)',
@@ -494,13 +502,19 @@ const nb: InstallerCatalog = {
         'Fjernkontrollen starter på nytt med Linux 6.18-systemet, noen ganger med USB-gjenoppretting (U-Boot-NG). Hold den ladet og koblet til USB-kabelen til den er tilbake (10 til 40 minutter med sikkerhetskopien, lengre med USB-gjenoppretting). Fortsette?',
     },
     error: {
-      network_conflict: 'Det overlappende nettverket ({interfaces}) er fortsatt aktivt, så USB-enheten ble ikke prøvd på nytt.',
-      network_reconnect: 'Ingen lokal nettverkstilkobling ble oppdaget før bytte til nettverksinstallasjon.',
-      remote_network_conflict: 'Det overlappende nettverket ({interfaces}) er fortsatt aktivt, så fjernkontrollen ble ikke prøvd på nytt.',
+      network_conflict:
+        'Det overlappende nettverket ({interfaces}) er fortsatt aktivt, så USB-enheten ble ikke prøvd på nytt.',
+      network_reconnect:
+        'Ingen lokal nettverkstilkobling ble oppdaget før bytte til nettverksinstallasjon.',
+      remote_network_conflict:
+        'Det overlappende nettverket ({interfaces}) er fortsatt aktivt, så fjernkontrollen ble ikke prøvd på nytt.',
       usb_stick_name: 'Ugyldig systemnavn for USB-pinne: {name}.',
-      usb_stick_images: 'harmony-hub-usb.uImage eller harmony-hub-rootfs.sqfs mangler i denne utgivelsen.',
-      usb_stick_mke2fs: 'mke2fs (e2fsprogs) ble ikke funnet på denne datamaskinen, så USB-pinnen kan ikke formateres som ext4.',
-      usb_stick_no_uboot: 'Denne Huben har ikke U-Boot-NG installert, som kreves for å starte fra en USB-pinne.',
+      usb_stick_images:
+        'harmony-hub-usb.uImage eller harmony-hub-rootfs.sqfs mangler i denne utgivelsen.',
+      usb_stick_mke2fs:
+        'mke2fs (e2fsprogs) ble ikke funnet på denne datamaskinen, så USB-pinnen kan ikke formateres som ext4.',
+      usb_stick_no_uboot:
+        'Denne Huben har ikke U-Boot-NG installert, som kreves for å starte fra en USB-pinne.',
       usb_stick_missing: 'Den valgte USB-pinnen er ikke lenger tilgjengelig.',
       usb_stick_seed: 'Kunne ikke kopiere Hubens data til USB-pinnen.',
       usb_stick_format: 'Kunne ikke klargjøre USB-pinnen: {error}',
@@ -580,12 +594,18 @@ const nb: InstallerCatalog = {
       remote_hub_on_usb: 'En Harmony Hub er på USB, ikke en fjernkontroll.',
     },
     hint: {
-      network_conflict: 'Koble fra {interfaces} (Wi-Fi, Ethernet eller VPN), og kjør installasjonen på nytt.',
-      network_reconnect: 'Koble til Wi-Fi- eller Ethernet-nettverket igjen, og kjør installasjonen på nytt.',
-      remote_network_conflict: 'Koble fra {interfaces} (Wi-Fi, Ethernet eller VPN), og kjør installasjonen på nytt.',
-      usb_stick_images: 'Bruk en komplett utgivelsespakke som inkluderer kernel6/harmony-hub-usb.uImage.',
-      usb_stick_mke2fs: 'Installer e2fsprogs (Linux/macOS) eller bruk hele installasjonspakken, og prøv igjen.',
-      usb_stick_no_uboot: 'Kjør installasjonen på nytt med USB-gjenoppretting (U-Boot-NG) aktivert.',
+      network_conflict:
+        'Koble fra {interfaces} (Wi-Fi, Ethernet eller VPN), og kjør installasjonen på nytt.',
+      network_reconnect:
+        'Koble til Wi-Fi- eller Ethernet-nettverket igjen, og kjør installasjonen på nytt.',
+      remote_network_conflict:
+        'Koble fra {interfaces} (Wi-Fi, Ethernet eller VPN), og kjør installasjonen på nytt.',
+      usb_stick_images:
+        'Bruk en komplett utgivelsespakke som inkluderer kernel6/harmony-hub-usb.uImage.',
+      usb_stick_mke2fs:
+        'Installer e2fsprogs (Linux/macOS) eller bruk hele installasjonspakken, og prøv igjen.',
+      usb_stick_no_uboot:
+        'Kjør installasjonen på nytt med USB-gjenoppretting (U-Boot-NG) aktivert.',
       recovery_not_found:
         'Hold inne Pair mens du kobler til Huben, til lampen blir gul, og start på nytt. En Hub Pro 2400, eller en Hub med en USB Ethernet-adapter, må være på dette nettverket via Ethernet.',
       recovery_several: 'Koble til bare Huben som skal repareres, og start på nytt.',

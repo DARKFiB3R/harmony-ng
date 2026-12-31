@@ -46,14 +46,28 @@ describe('StartScreen', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Start' }));
     expect(backend.start).toHaveBeenLastCalledWith(
       READY.script,
-      { device: 'hub', hubIp: null, startFresh: false, skipBackup: false, ubootNg: true, usbStick: false },
+      {
+        device: 'hub',
+        hubIp: null,
+        startFresh: false,
+        skipBackup: false,
+        ubootNg: true,
+        usbStick: false,
+      },
       expect.any(Function),
     );
     await userEvent.click(fresh);
     await userEvent.click(screen.getByRole('button', { name: 'Start' }));
     expect(backend.start).toHaveBeenLastCalledWith(
       READY.script,
-      { device: 'hub', hubIp: null, startFresh: true, skipBackup: false, ubootNg: true, usbStick: false },
+      {
+        device: 'hub',
+        hubIp: null,
+        startFresh: true,
+        skipBackup: false,
+        ubootNg: true,
+        usbStick: false,
+      },
       expect.any(Function),
     );
   });
@@ -66,7 +80,14 @@ describe('StartScreen', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Start' }));
     expect(backend.start).toHaveBeenLastCalledWith(
       READY.script,
-      { device: 'hub', hubIp: null, startFresh: false, skipBackup: false, ubootNg: false, usbStick: false },
+      {
+        device: 'hub',
+        hubIp: null,
+        startFresh: false,
+        skipBackup: false,
+        ubootNg: false,
+        usbStick: false,
+      },
       expect.any(Function),
     );
   });
@@ -128,7 +149,14 @@ describe('StartScreen', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Start' }));
     expect(backend.start).toHaveBeenLastCalledWith(
       READY.script,
-      { device: 'hub', hubIp: null, startFresh: false, skipBackup: false, ubootNg: true, usbStick: false },
+      {
+        device: 'hub',
+        hubIp: null,
+        startFresh: false,
+        skipBackup: false,
+        ubootNg: true,
+        usbStick: false,
+      },
       expect.any(Function),
     );
   });
