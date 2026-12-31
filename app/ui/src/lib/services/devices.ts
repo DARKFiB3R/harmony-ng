@@ -59,6 +59,8 @@ export interface DeviceChanges extends NetConnectionSave {
   btReconnectDelaySec?: number;
   /** null removes the stored value, so the Hub's 40 ms default applies again (docs/API.md 3.2). */
   btKeyHoldMs?: number | null;
+  /** Keep the local SSP bonding flag even if the host sends auth_req=0x00 (docs/API.md 3.2). */
+  btKeepBond?: boolean | null;
   btTriggerDeviceId?: string;
   btTriggerCommandName?: string;
   /** null removes the stored value, so the Hub's default applies again (docs/API.md 3.2). */

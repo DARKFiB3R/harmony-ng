@@ -291,6 +291,8 @@ export interface BtPairingRequest {
   profile: BtProfile;
   /** `keyboard` profile only. */
   pages?: BtPage[];
+  /** Keep the local SSP bonding flag even if the host asks for none (docs/API.md 6.2). */
+  keepBond?: boolean;
 }
 
 /** A Bluetooth LE remote the last scan found (docs/API.md 6.6). */
@@ -1066,6 +1068,8 @@ export interface Device {
   btReconnectDelaySec?: number;
   /** Per-device Bluetooth HID tap hold duration (10 to 1000 ms; default 40 ms, docs/API.md 3.2). */
   btKeyHoldMs?: number;
+  /** Keep the local SSP bonding flag even if the host asks for none (docs/API.md 3.2). */
+  btKeepBond?: boolean;
   btTriggerDeviceId?: string;
   btTriggerCommandName?: string;
   /** Identity the Hub advertises to this host: Device ID SDP record and Bluetooth name (docs/API.md 3.2). */

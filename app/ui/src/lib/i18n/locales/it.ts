@@ -2519,6 +2519,9 @@ const it: Catalog = {
     bt_key_hold_hint:
       'Per quanto tempo ogni tocco Bluetooth resta premuto prima del rilascio (10–1000 ms, predefinito 40 ms). Non influisce sulle pressioni prolungate esplicite.',
     bt_key_hold_invalid: 'Inserisci un numero intero tra 10 e 1000 ms.',
+    bt_keep_bond: 'Mantieni associazione se l’host non la richiede',
+    bt_keep_bond_detail:
+      'Mantiene il flag di associazione SSP dell’Hub se questo host invia nessuna associazione durante l’abbinamento, così entrambi i lati salvano la chiave.',
     calibrate: 'Misura il ritardo',
     calibrate_intro:
       'Spegni il dispositivo, poi avvia: l’Hub invia il comando qui sotto e misura quanto tempo impiega l’host a connettersi.',
@@ -3697,6 +3700,9 @@ const it: Catalog = {
     pages: 'Cosa invia l’Hub all’host',
     pages_hint:
       'Tastiera, tasti del telecomando e multimediali (frecce, volume, riproduzione) e mouse. Lascia la tastiera disattivata per un televisore che nasconde la tastiera su schermo quando è connessa una tastiera.',
+    keep_bond: 'Mantieni associazione se l’host non la richiede',
+    keep_bond_detail:
+      'Mantiene il flag di associazione SSP dell’Hub se l’host invia nessuna associazione durante questo abbinamento, così entrambi i lati salvano la chiave.',
     page_keyboard: 'Tastiera',
     page_media: 'Tasti telecomando e multimediali',
     page_mouse: 'Mouse',

@@ -1715,13 +1715,6 @@ static int sanitize_devices_json_impl(cJSON *root, int for_import) {
             }
         }
 
-        /* A device of another transport can still be linked to a Bluetooth host (a TV driven by
-         * IR that pairs as a keyboard host): keep its address, it names the host and is the
-         * only place the link lives (POST /api/bt-link-device). Keys still go by type. */
-        if (!has_bt && host_addr) {
-            cJSON_AddStringToObject(cdev, "bdaddr", host_addr);
-        }
-
         /* The Bluetooth adapter whose hub_btstack serves the device (bt_adapters.h, docs/API.md
          * 6.10): an adapter id; left out, the adapter of the role */
         if (has_bt || host_addr) {
@@ -1733,19 +1726,26 @@ static int sanitize_devices_json_impl(cJSON *root, int for_import) {
             }
         }
 
-        /* BT Reconnect */
-        if (has_bt) {
+        /* BT host settings: kept for Bluetooth devices and for any other device (e.g. a plugin
+         * device or IR TV) linked to a Bluetooth host via bdaddr / btHost. */
+        if (has_bt || host_addr) {
             cJSON_AddStringToObject(cdev, "bdaddr", host_addr ? host_addr : "");
 
             cJSON *jrec = cJSON_GetObjectItemCaseSensitive(src_d, "btAutoReconnect");
-            int rec = (jrec && cJSON_IsNumber(jrec)) ? jrec->valueint : (jrec && cJSON_IsBool(jrec) ? (cJSON_IsTrue(jrec) ? 1 : 0) : 1);
-            cJSON_AddNumberToObject(cdev, "btAutoReconnect", rec);
+            if (has_bt || jrec) {
+                int rec = (jrec && cJSON_IsNumber(jrec)) ? jrec->valueint : (jrec && cJSON_IsBool(jrec) ? (cJSON_IsTrue(jrec) ? 1 : 0) : 1);
+                cJSON_AddNumberToObject(cdev, "btAutoReconnect", rec);
+            }
 
             cJSON *jrdur = cJSON_GetObjectItemCaseSensitive(src_d, "btReconnectDurationSec");
-            cJSON_AddNumberToObject(cdev, "btReconnectDurationSec", (jrdur && cJSON_IsNumber(jrdur)) ? jrdur->valueint : 0);
+            if (has_bt || (jrdur && cJSON_IsNumber(jrdur))) {
+                cJSON_AddNumberToObject(cdev, "btReconnectDurationSec", (jrdur && cJSON_IsNumber(jrdur)) ? jrdur->valueint : 0);
+            }
 
             cJSON *jrdel = cJSON_GetObjectItemCaseSensitive(src_d, "btReconnectDelaySec");
-            cJSON_AddNumberToObject(cdev, "btReconnectDelaySec", (jrdel && cJSON_IsNumber(jrdel)) ? jrdel->valueint : -1);
+            if (has_bt || (jrdel && cJSON_IsNumber(jrdel))) {
+                cJSON_AddNumberToObject(cdev, "btReconnectDelaySec", (jrdel && cJSON_IsNumber(jrdel)) ? jrdel->valueint : -1);
+            }
 
             cJSON *j_btd = cJSON_GetObjectItemCaseSensitive(src_d, "btTriggerDeviceId");
             if (j_btd && cJSON_IsString(j_btd) && j_btd->valuestring) {

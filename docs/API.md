@@ -1559,8 +1559,7 @@ the current one, and after a command to the device. Help, a restart of the activ
 the running activity again connect a host that is not connected as well. With `btAutoReconnect` set
 to `0`/`false`, the Hub does not reconnect the host automatically on Hub restart, when the host's
 link closes, or when pairing mode ends — it connects on demand when a command or button press is sent
-to the device. (Before this change, `btAutoReconnect: 0` was only checked on activity start; it now
-applies uniformly to every host across boot reconnect, link close, and exiting pairing mode.) A device with a
+to the device. A device with a
 `btTriggerCommandName` waits for that command instead, which may be a step of the start itself; a
 step counts only in an activity that uses the device. A power off during `btReconnectDelaySec` ends the
 wait, and the host is not connected. A command to the device itself connects its host too.

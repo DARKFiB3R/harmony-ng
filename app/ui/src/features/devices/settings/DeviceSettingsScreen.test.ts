@@ -1012,6 +1012,20 @@ describe('DeviceSettingsScreen, Bluetooth', () => {
     });
   });
 
+  it('toggles btKeepBond and saves it', async () => {
+    const { http } = setup('2002');
+    const reconnect = within(await screen.findByRole('list', { name: 'Reconnect' }));
+    await userEvent.click(
+      reconnect.getByRole('switch', { name: /Keep bond when host asks for none/ }),
+    );
+    await userEvent.click(save());
+
+    expect(http.post).toHaveBeenLastCalledWith('/api/device-save', {
+      deviceId: '2002',
+      btKeepBond: true,
+    });
+  });
+
   it('picks the Bluetooth adapter of the host with more than one, and says to pair again', async () => {
     btAdapters = {
       ok: true,

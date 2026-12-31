@@ -350,6 +350,13 @@
         bind:value={form.btKeyHoldMs}
       />
     </li>
+    <li>
+      <SwitchRow
+        label={t('device_settings.bt_keep_bond')}
+        description={t('device_settings.bt_keep_bond_detail')}
+        bind:checked={form.btKeepBond}
+      />
+    </li>
     <ListRow
       title={t('device_settings.hid_codes')}
       subtitle={t('device_settings.hid_codes_detail')}

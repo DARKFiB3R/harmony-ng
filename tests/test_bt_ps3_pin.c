@@ -725,6 +725,39 @@ static void test_pages(void) {
     host_closed_reconnect();
     CHECK(g_host_reconnect_active, "host_closed_reconnect reconnects keyboard host with btAutoReconnect: 1");
     stop_host_reconnect();
+
+    printf("[-] active activity decides when two devices share a host, and restore honors btAutoReconnect=0\n");
+    f = fopen(DEVICES_FILE, "w");
+    if (f) {
+        fputs("{\"devices\":["
+              "{\"id\":\"2\",\"name\":\"Host B On\",\"type\":\"BT\",\"bdaddr\":\"00:11:22:33:44:02\",\"btAutoReconnect\":1},"
+              "{\"id\":\"3\",\"name\":\"Host B Off\",\"type\":\"BT\",\"bdaddr\":\"00:11:22:33:44:02\",\"btAutoReconnect\":0},"
+              "{\"id\":\"4\",\"name\":\"Host C On\",\"type\":\"BT\",\"bdaddr\":\"00:11:22:33:44:03\",\"btAutoReconnect\":1}]}",
+              f);
+        fclose(f);
+    }
+    f = fopen(ACTIVITIES_FILE, "w");
+    if (f) {
+        fputs("{\"activities\":[{\"id\":\"10\",\"deviceIds\":[\"2\"]},{\"id\":\"11\",\"deviceIds\":[\"3\"]}]}", f);
+        fclose(f);
+    }
+    snprintf(s_activity, sizeof(s_activity), "10");
+    CHECK(!host_auto_reconnect_disabled(ADDR_B),
+          "inactive device with btAutoReconnect: 0 does not block active activity's device");
+    snprintf(s_activity, sizeof(s_activity), "11");
+    CHECK(host_auto_reconnect_disabled(ADDR_B),
+          "active activity's device with btAutoReconnect: 0 disables auto-reconnect");
+    f = fopen(BT_HOSTS_UP_FILE, "w");
+    if (f) { fputs("00:11:22:33:44:02\n00:11:22:33:44:03\n", f); fclose(f); }
+    rq_clear();
+    g_host_reconnect_active = false;
+    bt_hosts_load_before_restart();
+    bt_hosts_restore_after_start();
+    CHECK(g_host_reconnect_active && memcmp(g_host_reconnect_target, ADDR_C, 6) == 0,
+          "bt_hosts_restore_after_start skips host with btAutoReconnect: 0 and restores host with 1");
+    stop_host_reconnect();
+    rq_clear();
+    unlink(BT_HOSTS_UP_FILE);
     snprintf(s_activity, sizeof(s_activity), "1");
     unlink(ACTIVITIES_FILE);
     unlink(DEVICES_FILE);
