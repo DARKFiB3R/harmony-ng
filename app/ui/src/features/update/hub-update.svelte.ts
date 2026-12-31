@@ -32,8 +32,11 @@ const DISMISSED_KEY = 'update.dismissed';
 const ROLLED_BACK_KEY = 'update.rolled_back_hidden';
 /** The Hub's own limit for a running update (docs/API.md 2.1). */
 const INSTALL_LIMIT_MS = 30 * 60_000;
-/** A restart that has not ended by then will not end by itself. */
-const RESTART_LIMIT_MS = 5 * 60_000;
+/**
+ * A restart that has not ended by then will not end by itself. An update in two steps stops the
+ * Hub's services before it stores the root file system and fetches and writes the kernel.
+ */
+const RESTART_LIMIT_MS = 15 * 60_000;
 /** A Hub from before `update_state` reports `idle` at once when its update did not start. */
 const IDLE_LIMIT_MS = 60_000;
 /** A last check older than this, or unknown, is done again when the app opens. */

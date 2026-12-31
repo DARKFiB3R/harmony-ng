@@ -948,6 +948,40 @@ int http_api_remote_plugins_handle(int client_fd, const char *method, const char
         return 1;
     }
 
+    /* GET /api/remote-plugins/package?id=<id>: a package of the catalog, checked against its SHA-256
+     * (the screen preview draws themes the web UI does not carry). GitHub's release downloads allow
+     * no request from a web page, so the browser cannot fetch it itself. */
+    if (strcmp(path, "/api/remote-plugins/package") == 0 && strcmp(method, "GET") == 0) {
+        char id[RF_PLUGIN_ID_MAX + 2] = "", err[192] = "", want[65] = "", got[65] = "", tmp[96];
+        http_query_param(query, "id", id, sizeof(id));
+        if (!rf_plugin_id_valid(id)) {
+            reply_err(client_fd, 400, "id: a plugin id");
+            return 1;
+        }
+        snprintf(tmp, sizeof(tmp), "/tmp/rplugin_dl_%d_%u.tar.gz", (int)getpid(), tmp_seq());
+        int code = remote_plugin_catalog_download(id, tmp, want, err, sizeof(err));
+        if (code == 0 && (file_sha256_hex(tmp, got) != 0 || strcasecmp(got, want) != 0)) {
+            snprintf(err, sizeof(err), "sha256 does not match the package");
+            code = 502;
+        }
+        FILE *f = code == 0 ? fopen(tmp, "rb") : NULL;
+        struct stat st;
+        if (f && fstat(fileno(f), &st) == 0) {
+            char buf[4096];
+            int n = snprintf(buf, sizeof(buf),
+                             "HTTP/1.1 200 OK\r\nContent-Type: application/gzip\r\nContent-Length: %ld\r\n"
+                             "Cache-Control: no-store\r\nConnection: close\r\n\r\n", (long)st.st_size);
+            size_t len = (size_t)n;
+            while (len > 0 && http_send_all(client_fd, buf, len) == 0) len = fread(buf, 1, sizeof(buf), f);
+            close(client_fd);
+        } else {
+            reply_err(client_fd, code ? code : 500, err[0] ? err : "the package could not be read");
+        }
+        if (f) fclose(f);
+        unlink(tmp);
+        return 1;
+    }
+
     /* POST /api/remote-plugins/repositories {"action": "add" | "remove", "url"} */
     if (strcmp(path, "/api/remote-plugins/repositories") == 0 && strcmp(method, "POST") == 0) {
         if (!http_auth_is_enabled()) {

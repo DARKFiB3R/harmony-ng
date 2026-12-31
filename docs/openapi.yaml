@@ -7419,6 +7419,35 @@ paths:
       responses:
         '200':
           description: Catalog entries (plugins) and repositories; ok false with error when none could be read
+  /api/remote-plugins/package:
+    get:
+      tags:
+        - Remote Plugins
+      summary: A package of the remote plugin catalog, checked against its SHA-256
+      parameters:
+        - name: id
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The package (.tar.gz)
+          content:
+            application/gzip:
+              schema:
+                type: string
+                format: binary
+        '400':
+          description: No valid id
+        '404':
+          description: Not in the catalog
+        '409':
+          description: An official id that only an added repository has
+        '413':
+          description: The package is larger than 4 MB
+        '502':
+          description: The catalog or the package could not be fetched, or the SHA-256 does not match
   /api/remote-plugins/repositories:
     post:
       tags:

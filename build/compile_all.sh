@@ -501,7 +501,7 @@ build_remote() {
     # Only the firmware's themes go into the update: a theme without manifest.json (Colourful,
     # Original) or with "bundled": true (their colour variants). A theme whose manifest.json has
     # no "bundled" (Dark, Light) is a plugin only, installed from the remote plugin catalog; it
-    # is still built for the screen preview and the simulator. A remote keeps the copy an older
+    # is still built for the simulator. A remote keeps the copy an older
     # update installed (RPLUGIN_OTA_THEME_SYNC_SH only touches the themes of the package).
     rm -rf "$REPO_ROOT/remote/bin/themes"
     if [ -d "$REPO_ROOT/build/tmp/remote-themes" ]; then

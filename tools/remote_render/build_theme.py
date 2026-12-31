@@ -17,7 +17,9 @@ package OUT/<name>/ is what the remote reads from /data/themes/<name>/:
   LICENSES.md                 licences of the fonts and icon sets used
 
 --tar DIR also writes each package as DIR/<name>.tar and the list of themes as DIR/index.json,
-for the web UI's screen preview (tools/remote_render/web/remote_preview.js, loadTheme).
+for the web UI's screen preview (tools/remote_render/web/remote_preview.js, loadTheme). Not the
+themes that are only in the remote plugin catalog (a manifest.json without "bundled": Dark and
+Light): the Hub's flash has no room to spare for them, and the preview fetches those packages.
 
 The fonts, icons and licence texts the themes use are kept in build/vendor/theme-sources/, one
 file per URL (<host>/<path>, the URL carries the pinned version; build/vendor/README.md), so the
@@ -243,6 +245,16 @@ def remove_stale_packages(out_root, names):
             shutil.rmtree(os.path.join(out_root, old))
 
 
+def catalog_only(package):
+    """A theme that remotes get from the remote plugin catalog only (build/compile_all.sh has the
+    same rule for the remote's update)"""
+    try:
+        with open(os.path.join(package, "manifest.json"), encoding="utf-8") as src:
+            return json.load(src).get("bundled") is not True
+    except FileNotFoundError:
+        return False
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("names", nargs="*", help="themes to build (default: every theme in remote/themes)")
@@ -267,6 +279,11 @@ def main():
         os.makedirs(args.tar, exist_ok=True)
         index = [{"id": "classic", "name": "Classic"}]
         for name in names:
+            if catalog_only(os.path.join(args.out, name)):
+                stale = os.path.join(args.tar, f"{name}.tar")
+                if os.path.exists(stale):
+                    os.remove(stale)
+                continue
             with tarfile.open(os.path.join(args.tar, f"{name}.tar"), "w", format=tarfile.USTAR_FORMAT) as t:
                 for entry in sorted(os.listdir(os.path.join(args.out, name))):
                     t.add(os.path.join(args.out, name, entry), arcname=entry)

@@ -435,16 +435,18 @@ scripts_parse() {
 
 # keep_previous: the programs in place stay on flash until the new ones have proved to work
 # (update_trial.sh). Never a reason to stop the update. Not for a crossing: they would not run on
-# the new root file system. Not when plugins wait in RAM: they need the room the old programs free.
+# the new root file system. Not when plugins wait in RAM, nor when the root file system comes after the
+# programs (kernel6_later): they need the room the old programs free.
 keep_previous() {
   [ -z "$STAGE" ] && [ -f "$TRIAL" ] || return 0
-  [ ! -f "$PLUGIN_MARK" ] && sh "$TRIAL" keep "$NEW_VER" "$PENDING" 2>/dev/null && return 0
+  [ "$K6_LATER" != 1 ] && [ ! -f "$PLUGIN_MARK" ] && sh "$TRIAL" keep "$NEW_VER" "$PENDING" 2>/dev/null && return 0
   rm -rf "$TRIAL_PREV" 2>/dev/null
   echo "[!] The previous version could not be kept (not enough room?): the Hub cannot go back to it by itself if v${NEW_VER} does not work."
 }
 
 # restart_services: the installed programs start; update_trial.sh watches them when they are new
 restart_services() {
+  rm -f "$K6_STOP_MARK" 2>/dev/null
   [ -x /data/harmony/init.sh ] || return 0
   [ -f "$TRIAL" ] && sh "$TRIAL" start >/dev/null 2>&1 </dev/null
   /data/harmony/init.sh restart >/dev/null 2>&1 </dev/null &
@@ -705,6 +707,15 @@ ram_free_kb() {
        END { if (a != "") print a; else print f + c }' /proc/meminfo 2>/dev/null
 }
 
+# packed_kb PATH: the KB that removing PATH frees on flash at least. JFFS2 compresses, and du shows
+# the file sizes (seven plugins of 702 KB took about 170 KB). 0 when it cannot be read.
+packed_kb() {
+  _pk=$(find "$1" -type f -exec gzip -c {} \; 2>/dev/null | wc -c)
+  _pk=${_pk##* }
+  case "$_pk" in ''|*[!0-9]*) _pk=0 ;; esac
+  echo $((_pk / 1024))
+}
+
 # plugins_to_ram NEED_KB: moves the largest plugin folders to RAM until they free NEED_KB on flash;
 # 0 when moved. Nothing moves when all of them would not free enough, when RAM cannot hold them
 # with PLUGIN_RAM_SPARE_KB to spare, or when one does not stop (its files stay in use). A failure
@@ -714,21 +725,24 @@ plugins_to_ram() {
   case "$_pt_need" in ''|*[!0-9]*) return 1 ;; esac
   [ -d "$PLUGIN_DIR" ] || return 1
   _pt_sum=0
+  _pt_size=0   # in RAM they take their file sizes
   _pt_ids=""
   for _pt_e in $(for _pt_d in "$PLUGIN_DIR"/*; do
                    [ -d "$_pt_d" ] && [ ! -L "$_pt_d" ] || continue
                    _pt_k=$(du -sk "$_pt_d" 2>/dev/null | awk '{ print $1 }')
                    case "$_pt_k" in (''|*[!0-9]*) continue ;; esac
-                   echo "$_pt_k:${_pt_d##*/}"
+                   echo "$(packed_kb "$_pt_d"):$_pt_k:${_pt_d##*/}"
                  done | sort -rn); do
     [ "$_pt_sum" -ge "$_pt_need" ] && break
     _pt_sum=$((_pt_sum + ${_pt_e%%:*}))
+    _pt_e=${_pt_e#*:}
+    _pt_size=$((_pt_size + ${_pt_e%%:*}))
     _pt_ids="$_pt_ids ${_pt_e#*:}"
   done
   [ -n "$_pt_ids" ] && [ "$_pt_sum" -ge "$_pt_need" ] || return 1
   _pt_ram=$(ram_free_kb)
   case "$_pt_ram" in ''|*[!0-9]*) return 1 ;; esac
-  [ "$_pt_ram" -ge $((_pt_sum + PLUGIN_RAM_SPARE_KB)) ] || return 1
+  [ "$_pt_ram" -ge $((_pt_size + PLUGIN_RAM_SPARE_KB)) ] || return 1
   mkdir -p "$PLUGIN_RAM" 2>/dev/null || return 1
   for _pt_id in $_pt_ids; do
     _pt_run=0
@@ -809,6 +823,16 @@ plugins_back() {
 prune_www() {
   _pw=/cache/www/assets
   [ -d "$_pw" ] || return 0
+  # the screen preview's theme archives that the web UI's list no longer names (Dark and Light come
+  # from the remote plugin catalog)
+  _pw_l=$(gzip -dc "$_pw/themes/index.json.gz" 2>/dev/null)
+  case "$_pw_l" in *'"id": "classic"'*)
+    for _pw_c in "$_pw"/themes/*.tar; do
+      [ -f "$_pw_c" ] || continue
+      _pw_n=${_pw_c##*/}
+      case "$_pw_l" in *"\"id\": \"${_pw_n%.tar}\""*) ;; *) rm -f "$_pw_c" ;; esac
+    done ;;
+  esac
   _pw_t=/tmp/prune_www.$$
   if [ -f /cache/www/index.html.gz ]; then
     gzip -dc /cache/www/index.html.gz > "$_pw_t" 2>/dev/null
@@ -955,7 +979,8 @@ flash_bytes() {
 # rest); without it, all of them (one partition: the Linux 6.18 layout). MODE "over": the web UI
 # is unpacked over the old one (www_room_bytes). install_room_check uses it. Returns 1 when a
 # size cannot be read. Run it in a subshell (room_need_kb is): it sets the walk's variables in
-# the caller's shell.
+# the caller's shell. With IRK_FREED set, _irk_freed counts what the replaced files give back once
+# nothing runs them (room_grow_kb); not hub_util and update.sh, which may still run then.
 install_room_kb() {
   _irk_pkg="$1"
   _irk_part="$2"
@@ -963,6 +988,7 @@ install_room_kb() {
   # A single subshell (room_need_kb) isolates the walk. On a 32 MB Hub avoid
   # keeping two more shells resident for every gzip | wc during a crossing.
   _irk_failed=
+  _irk_freed=0
   _irk() {
     [ -z "$_irk_failed" ] || return 1
     [ -f "$1" ] || return 0
@@ -976,6 +1002,15 @@ install_room_kb() {
       if [ "$2" = /cache/icons.tar.gz ]; then
         flash_bytes "$2" || { _irk_failed=1; return 1; }
         _o=$_fb_bytes
+      elif [ -n "$IRK_FREED" ]; then
+        case "$2" in
+          */hub_util|*/update.sh) ;;
+          *)
+            flash_bytes "$2" || { _irk_failed=1; return 1; }
+            # the packed size without flash_bytes' margin: never more than what comes back
+            [ "$_fb_gz" -lt "$_fb_bytes" ] && _fb_bytes=$_fb_gz
+            _irk_freed=$((_irk_freed + _fb_bytes)) ;;
+        esac
       fi
     fi
     flash_bytes "$1" || { _irk_failed=1; return 1; }
@@ -1055,6 +1090,58 @@ room_need_kb() {
   fi
   echo "$_rn"
 }
+# room_grow_kb PKG [over]: the KB the flash holds more once the package is installed and the old
+# programs have ended (below 0: less)
+room_grow_kb() {
+  IRK_FREED=1
+  install_room_kb "$1" "" "$2" || return 1
+  echo $(( (_grow - _irk_freed) / 1024 + 1 ))
+}
+
+# kernel6_later PKG MODE NEED_KB FREE_KB: 0 when the update fits in two steps, for a flash without
+# room for the new root file system beside the old and the new programs (NEED_KB, FREE_KB:
+# install_room_check): the programs first, and the root file system once the old programs are gone
+# (kernel6_late, K6_LATER=1). The image goes back to RAM, or is fetched again when RAM is short.
+# Both steps are checked here, before anything is installed. The previous version is not kept
+# (keep_previous): it takes the room the second step needs.
+K6_LATER=0
+K6_STOPPED=0
+# there from kernel6_late's stop of the services until restart_services: apply_locked starts them
+# when the shell that stopped them was killed
+K6_STOP_MARK=/tmp/harmony_update_stopped
+kernel6_later() {
+  [ "$K6" = 1 ] && [ "$K6_USB" = 0 ] && [ "$K6_LATER" = 0 ] && [ -z "$STAGE" ] || return 1
+  _kl_img="$TMPDIR/harmony-hub-rootfs.sqfs"
+  _kl_free=$4
+  _kl_need=$3
+  _kl_kpkg=0
+  if [ "${K6_DEFER_KB:-0}" -gt 0 ]; then
+    # the image is in RAM, and its packages are not fetched yet
+    _kl_kpkg=${KPKG_KB:-0}
+    _kl_need=$((_kl_need - K6_DEFER_KB - _kl_kpkg))
+    _kl_raw=$(wc -c < "$_kl_img") || return 1
+  else
+    _kl_raw=$(wc -c < "$K6_ROOT_NEW") || return 1
+  fi
+  _kl_raw=$((${_kl_raw##* } / 1024))
+  [ "${K6_DEFER_KB:-0}" -gt 0 ] || _kl_free=$((_kl_free + _kl_raw))
+  [ "$_kl_free" -ge "$_kl_need" ] || return 1
+  _kl_grow=$(room_grow_kb "$1" "$2")
+  case "${_kl_grow#-}" in ''|*[!0-9]*) return 1 ;; esac
+  K6_LATE_KB=$((_kl_raw + _kl_raw * 7 / 100 + 64 + $(flash_reserve_kb) + _kl_kpkg))
+  [ $((_kl_free - _kl_grow)) -ge "$K6_LATE_KB" ] || return 1
+  if [ "${K6_DEFER_KB:-0}" = 0 ]; then
+    _kl_ram=$(ram_free_kb)
+    if ! [ "${_kl_ram:-0}" -ge $((_kl_raw + PLUGIN_RAM_SPARE_KB)) ] || ! cp "$K6_ROOT_NEW" "$_kl_img" 2>/dev/null; then
+      rm -f "$_kl_img"
+    fi
+    rm -f "$K6_ROOT_NEW"
+  fi
+  K6_LATER=1
+  echo "[*] Not enough room on flash for the new root file system beside the old and the new programs: the programs are installed first, then the root file system."
+  return 0
+}
+
 install_room_check() {
   _rc_pkg="$1"
   _rc_mode="$2"
@@ -1073,6 +1160,8 @@ install_room_check() {
     _rc_need=$(room_need_kb "$_rc_pkg" "$_rc_part" "$_rc_mode")
     case "$_rc_need" in ''|*[!0-9]*) echo "[-] Could not measure the flash space the update needs. Nothing was changed: restart the Hub and run the update again."; return 1 ;; esac
     [ "$_rc_free" -ge "$_rc_need" ] && continue
+    # in two steps, when that fits: nothing has to go then
+    [ -z "$_rc_part" ] && kernel6_later "$_rc_pkg" "$_rc_mode" "$_rc_need" "$_rc_free" && continue
     # the icon archive is the last thing that goes (on /cache: the one partition, or cache), and
     # only when the update then fits (drop_icons: free plus the archive against the estimate
     # without it)
@@ -1127,10 +1216,9 @@ room_hint() {
       _rh="$_rh $_e"
     done
   fi
-  # (du with no name would measure the current directory)
-  [ -n "$_rh" ] || return 0
-  # shellcheck disable=SC2086
-  du -sk $_rh 2>/dev/null | sort -rn | awk '$1 >= 64 && n < 3 { printf "%s%s %s KB", (n++ ? ", " : ""), $2, $1 }'
+  for _e in $_rh; do
+    [ -e "$_e" ] && echo "$(packed_kb "$_e") $_e"
+  done | sort -rn | awk '$1 >= 64 && n < 3 { printf "%s%s %s KB", (n++ ? ", " : ""), $2, $1 }'
 }
 
 # Where the icon archive goes: /cache (on the USB stick when the Hub keeps its data and cache
@@ -1609,6 +1697,7 @@ since_secs() {
   if [ -n "$1" ] && [ -n "$_n" ]; then echo $((_n - $1)); else echo "$2"; fi
 }
 wait_activity_switch() {
+  [ "$K6_STOPPED" = 1 ] && return 0   # kernel6_late stopped hub_daemon: nothing switches
   local max="${UPDATE_ACTIVITY_WAIT_SECS:-600}"
   local fail_max="${UPDATE_ACTIVITY_FAIL_SECS:-60}"
   case "$max" in ''|*[!0-9]*) max=600 ;; esac
@@ -1859,6 +1948,7 @@ kernel6_fetch() {
   K6_KERNEL_DEFERRED=0
   K6_ROOT_NEW=/cache/kernel6/rootfs.sqfs.new
   K6_DEFER_KB=0
+  K6_LATER=0
   KPKG_KB=0
   KPKG_NEW=""
   KPKG_STORED=""
@@ -2014,6 +2104,7 @@ kernel6_fetch() {
 K6_DEFER_KB=0
 K6_PF=v4
 kernel6_store() {
+  [ "$K6_LATER" = 1 ] && return 0   # kernel6_late does it
   [ "${K6_DEFER_KB:-0}" -gt 0 ] || return 0
   if ! cp "$TMPDIR/harmony-hub-rootfs.sqfs" "$K6_ROOT_NEW"; then
     k6_tmp_drop
@@ -2027,6 +2118,53 @@ kernel6_store() {
     kpkg_get_failed
     return 1
   fi
+  return 0
+}
+
+# kernel6_late: the second step of an update that kernel6_later split, once the new programs are in
+# place: the old ones end, which frees their flash, and the root file system is stored. When that
+# fails, the new programs run on the old system, as after a kernel that was not written, and the
+# version is offered again: its programs then need no room. Exit codes: kernel6_not_written.
+kernel6_late() {
+  [ "$K6_LATER" = 1 ] || return 0
+  _kl_img="$TMPDIR/harmony-hub-rootfs.sqfs"
+  _kl_old="the new programs are installed, the kernel and the root file system are still the old ones (the Hub can be restarted). Run the update again."
+  if { [ ! -f "$_kl_img" ] || ! verify_files "kernel6/harmony-hub-rootfs.sqfs=$_kl_img"; } &&
+     { ! download_retry "${REPO}/kernel6/harmony-hub-rootfs.sqfs?_=${TIMESTAMP}" "$_kl_img" 35 3 signed ||
+       ! verify_files "kernel6/harmony-hub-rootfs.sqfs=$_kl_img"; }; then
+    rm -f "$_kl_img"
+    kernel6_not_written "[-] The root file system could not be fetched again: $_kl_old"
+    return $?
+  fi
+  wait_activity_switch
+  echo "[*] Stopping the Hub services: the old programs free their flash when they end. The web UI is back after the restart."
+  # as init.sh stop, but the network stays (kernel and packages may still be fetched)
+  K6_STOPPED=1
+  touch "$K6_STOP_MARK" /tmp/harmony_stop
+  killall -15 hub_rf hub_btstack hub_daemon 2>/dev/null
+  sleep 3
+  killall -9 hub_rf hub_btstack hub_daemon 2>/dev/null
+  _kl_i=0
+  while _free=$(flash_free_kb /cache/kernel6); [ "${_free:-0}" -lt "$K6_LATE_KB" ]; do
+    if [ $_kl_i -ge 10 ]; then
+      kernel6_not_written "[-] /cache has ${_free} KB free, the root file system needs ${K6_LATE_KB} KB: $_kl_old"
+      return $?
+    fi
+    sleep 1
+    _kl_i=$((_kl_i + 1))
+  done
+  if ! cp "$_kl_img" "$K6_ROOT_NEW"; then
+    k6_tmp_drop
+    kernel6_not_written "[-] The root file system could not be stored in /cache: $_kl_old"
+    return $?
+  fi
+  rm -f "$_kl_img"
+  if [ "${K6_DEFER_KB:-0}" -gt 0 ] && ! kpkg_get "$K6_PF"; then
+    k6_tmp_drop
+    kernel6_not_written "[-] The kernel module package $KPKG_FAILED could not be installed: $_kl_old"
+    return $?
+  fi
+  K6_DEFER_KB=0
   return 0
 }
 
@@ -2289,6 +2427,7 @@ apply_kernel6() {
   # staged on a pending root) without its kernel and root file system, and the next check offers
   # this version again (a written kernel or the version record removes the mark)
   kernel_retry_early
+  kernel6_late || return $?
   # the packages nothing uses now: when they fit beside all the rest (the required ones are on
   # flash since kernel6_fetch). Before the root file system is staged, so that little time passes
   # between that and the written kernel.
@@ -3219,6 +3358,12 @@ apply_locked() {
       rm -rf "$STAGE_DIR.new" 2>/dev/null
     else
       stage_drop
+    fi
+    # killed after kernel6_late stopped the services, before the kernel step (kernel6_killed starts
+    # them there): without this the Hub has no web UI and no remotes until its next power cycle
+    if [ -e "$K6_STOP_MARK" ]; then
+      rm -f /tmp/harmony_stop "$HUB_LED_BUSY" 2>/dev/null || true
+      restart_services
     fi
   fi
   rm -rf "$APPLY_LOCK" 2>/dev/null

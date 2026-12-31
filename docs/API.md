@@ -1081,6 +1081,15 @@ Returns running version, commit hash, build date, architecture, and whether an u
   again on the PC from the official remote firmware and copies it to a Hub that lacks it, once
   there is room (for example with the data on a USB stick). An update that would not fit anyway
   removes nothing.
+  **Two steps**: the new root file system waits on flash for the restart, beside the old and the new
+  programs. When they do not fit together, but do one after the other, the programs are installed
+  first. Then the Hub services stop, which frees the flash of the old programs, and the root file
+  system is stored (from RAM, or fetched again when RAM is short). Both steps are checked before
+  anything is installed, and this comes before the icon archive and the plugins. The Hub's API does
+  not answer from the stop until the restart. The Hub cannot go back to the previous version by
+  itself after such an update. When the second step fails, the new programs run on the old system,
+  and the update is `failed` and offered again.
+  Plugins count with their compressed size on flash, also in the list of what to remove.
   **32 MB Hubs** (less than 48000 KB of `MemTotal`, not on a USB stick system): the package and the
   kernel image do not fit in RAM together. The kernel image is fetched and checked, dropped, and
   fetched and checked again once the programs are installed. When the second fetch fails, the
@@ -5640,6 +5649,12 @@ The signed remote plugin catalog, official repository first (`plugins`, `reposit
 adding or removing a repository (`{"action": "add" | "remove", "url"}`, authentication on). The
 catalog's signature carries `"catalog": "remote-plugins"`, so a signed Hub plugin catalog is not
 taken as this one.
+
+#### GET `/api/remote-plugins/package?id=<id>`
+The package of a catalog entry (`application/gzip`), fetched by the Hub and checked against the
+catalog's SHA-256. The web UI's screen preview draws Dark, Light and other catalog themes with it.
+`400` no valid id; `404` not in the catalog; `409` an official id that only an added repository has;
+`413` larger than 4 MB; `502` the catalog or the package could not be fetched, or does not match.
 
 #### Internal routes
 `POST /api/rf/plugin-message` (hub_rf to hub_daemon, loopback only) carries a gateway message of

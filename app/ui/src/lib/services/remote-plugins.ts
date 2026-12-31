@@ -161,6 +161,17 @@ export async function getRemoteCatalog(
   };
 }
 
+/** The bytes of a catalog package (.tar.gz), which the Hub fetches and checks. */
+export async function getRemotePluginPackage(
+  http: Pick<HubHttpClient, 'getBlob'>,
+  id: string,
+): Promise<Uint8Array> {
+  const blob = await http.getBlob(`/api/remote-plugins/package?id=${encodeURIComponent(id)}`, {
+    timeoutMs: CATALOG_TIMEOUT_MS,
+  });
+  return new Uint8Array(await blob.arrayBuffer());
+}
+
 /**
  * The Hub answers 409 with `needs_acceptance` for an app that asks for permissions: the reply,
  * not an error, so the caller can show them and send again with `accept`.
