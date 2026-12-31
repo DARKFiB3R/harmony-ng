@@ -1780,6 +1780,12 @@ static int sanitize_devices_json_impl(cJSON *root, int for_import) {
             if (bhold_rc > 0) cJSON_AddNumberToObject(cdev, "btKeyHoldMs", bhold);
             else if (bhold_rc < 0) fprintf(stderr, "[!] Config: device %s: btKeyHoldMs is not a number %d to %d, left out\n",
                                            id_str, HUB_BT_KEY_HOLD_MS_MIN, HUB_BT_KEY_HOLD_MS_MAX);
+            const cJSON *j_bkeep = cJSON_GetObjectItemCaseSensitive(src_d, "btKeepBond");
+            bool bkeep = false;
+            int bkeep_rc = hub_bt_keep_bond_json(j_bkeep, &bkeep);
+            if (bkeep_rc > 0 && bkeep) cJSON_AddBoolToObject(cdev, "btKeepBond", 1);
+            else if (bkeep_rc < 0) fprintf(stderr, "[!] Config: device %s: btKeepBond is not a boolean (or 0/1), left out\n",
+                                           id_str);
         }
 
         /* MQTT */

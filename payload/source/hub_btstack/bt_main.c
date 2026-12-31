@@ -217,6 +217,8 @@ void bt_set_pairing_profile(uint8_t profile) {
 
 /* build/patches/btstack.patch: peers whose L2CAP channels need no authentication */
 void l2cap_set_security_exempt_handler(bool (*handler)(const uint8_t *addr, uint16_t psm));
+/* build/patches/btstack.patch: peers for which SSP keeps the local bonding flag even if peer asks for none */
+void gap_ssp_set_force_bonding_handler(bool (*handler)(const uint8_t *addr));
 /* build/patches/btstack.patch: DATA packets as received, before the descriptor check */
 void hid_device_register_raw_data_callback(bool (*callback)(uint16_t hid_cid, const uint8_t *packet, uint16_t size));
 
@@ -231,6 +233,13 @@ static bool ps3_security_exempt(const uint8_t *addr, uint16_t psm) {
     if (bt_classic_input_is_ours(addr)) return true;
     if (g_host_pairing && g_pairing_profile == BT_PROFILE_PS3) return true;
     return host_profile_load(addr) == BT_PROFILE_PS3;
+}
+
+/* Peers configured with btKeepBond (or paired with keepBond: true) keep the local SSP bonding
+ * flag even when the peer sends auth_req=0x00 (No Bonding), so both sides persist a link key. */
+static bool host_force_bonding(const uint8_t *addr) {
+    if (g_host_pairing && g_pairing_keep_bond) return true;
+    return bt_identity_keep_bond(bd_addr_to_str(addr));
 }
 
 /* The inquiry access codes the Hub answers while discoverable: the limited one (LIAC) too, not
@@ -305,17 +314,31 @@ static void packet_handler(uint8_t packet_type, uint16_t channel, uint8_t *packe
                          * next TARGET; the pinned host is the last one paired, not necessarily this */
                         host_conn_t *h = register_host_target(tgt, NULL);
                         if (h) g_active_host_idx = (int)(h - g_hosts);
-                        char bmsg[128];
-                        snprintf(bmsg, sizeof(bmsg), "Boot reconnect: reconnecting to the host of activity %s: %s",
-                                 cur_act, bd_addr_to_str(tgt));
-                        log_msg(bmsg);
-                        start_host_reconnect(tgt, MAX_HOST_RECONNECT_ATTEMPTS);
+                        if (host_auto_reconnect_disabled(tgt)) {
+                            char bmsg[128];
+                            snprintf(bmsg, sizeof(bmsg), "Boot reconnect: %s has btAutoReconnect disabled, waiting for a button press",
+                                     bd_addr_to_str(tgt));
+                            log_msg(bmsg);
+                        } else {
+                            char bmsg[128];
+                            snprintf(bmsg, sizeof(bmsg), "Boot reconnect: reconnecting to the host of activity %s: %s",
+                                     cur_act, bd_addr_to_str(tgt));
+                            log_msg(bmsg);
+                            start_host_reconnect(tgt, MAX_HOST_RECONNECT_ATTEMPTS);
+                        }
                     } else if (get_pinned_host_target(tgt)) {
-                        char bmsg[128];
-                        snprintf(bmsg, sizeof(bmsg), "Boot reconnect: reconnecting to host %s (activity=%s)",
-                                 bd_addr_to_str(tgt), cur_act);
-                        log_msg(bmsg);
-                        start_host_reconnect(tgt, MAX_HOST_RECONNECT_ATTEMPTS);
+                        if (host_auto_reconnect_disabled(tgt)) {
+                            char bmsg[128];
+                            snprintf(bmsg, sizeof(bmsg), "Boot reconnect: %s has btAutoReconnect disabled, waiting for a button press",
+                                     bd_addr_to_str(tgt));
+                            log_msg(bmsg);
+                        } else {
+                            char bmsg[128];
+                            snprintf(bmsg, sizeof(bmsg), "Boot reconnect: reconnecting to host %s (activity=%s)",
+                                     bd_addr_to_str(tgt), cur_act);
+                            log_msg(bmsg);
+                            start_host_reconnect(tgt, MAX_HOST_RECONNECT_ATTEMPTS);
+                        }
                     } else {
                         log_msg("Boot reconnect: resuming connect for active activity");
                         try_connect_host();
@@ -653,9 +676,24 @@ static void packet_handler(uint8_t packet_type, uint16_t channel, uint8_t *packe
                 g_pairing_new_key_valid = true;
             }
             bt_tlv_store_if_changed(TLV_TAG_HIDR, (const uint8_t *)lk_addr, sizeof(bd_addr_t));
-            char msg[96];
-            snprintf(msg, sizeof(msg), "Classic BT: Link Key saved for %s", bd_addr_to_str(lk_addr));
+            link_key_t saved_lk;
+            link_key_type_t saved_lkt;
+            bool stored = gap_get_link_key_for_bd_addr(lk_addr, saved_lk, &saved_lkt);
+            char msg[112];
+            snprintf(msg, sizeof(msg), "Classic BT: Link Key %s for %s",
+                     stored ? "saved" : "NOT saved (no bonding)", bd_addr_to_str(lk_addr));
             log_msg(msg);
+            break;
+        }
+
+        case HCI_EVENT_AUTHENTICATION_COMPLETE: {
+            uint8_t status = packet[2];
+            uint16_t handle = little_endian_read_16(packet, 3);
+            if (status != ERROR_CODE_SUCCESS) {
+                char msg[96];
+                snprintf(msg, sizeof(msg), "Classic BT: Authentication Complete handle=0x%04x status=0x%02x", handle, status);
+                log_msg(msg);
+            }
             break;
         }
 
@@ -1192,6 +1230,7 @@ int main(int argc, const char *argv[]) {
     hid_device_init(1, hid_descriptor_composite_len, hid_descriptor_composite);
     hid_device_register_packet_handler(&packet_handler);
     l2cap_set_security_exempt_handler(ps3_security_exempt);
+    gap_ssp_set_force_bonding_handler(host_force_bonding);
     bt_classic_input_init(dispatch_bd_button_event);
     hid_device_register_raw_data_callback(bt_classic_input_report);
     bt_hid_queue_init();

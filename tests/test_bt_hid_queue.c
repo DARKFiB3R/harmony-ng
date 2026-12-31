@@ -12,7 +12,8 @@ static int failed;
 /* Fake stack */
 static int s_refuse;             /* refuse this many sends, then take them */
 static int s_refuse_forever;
-static uint8_t s_sent[64][16];
+static uint8_t s_sent[64][HIDQ_REPORT_MAX];
+static uint16_t s_sent_len[64];
 static uint16_t s_sent_cid[64];
 static int s_nsent;
 static int s_requests;
@@ -24,8 +25,10 @@ static uint8_t fake_send(uint16_t cid, const uint8_t *report, uint16_t len) {
         return 0x57;
     }
     if (s_nsent < 64) {
-        memset(s_sent[s_nsent], 0, 16);
-        memcpy(s_sent[s_nsent], report, len);
+        uint16_t copy_len = len > HIDQ_REPORT_MAX ? HIDQ_REPORT_MAX : len;
+        memset(s_sent[s_nsent], 0, HIDQ_REPORT_MAX);
+        memcpy(s_sent[s_nsent], report, copy_len);
+        s_sent_len[s_nsent] = len;
         s_sent_cid[s_nsent] = cid;
         s_nsent++;
     }
@@ -176,6 +179,21 @@ int main(void) {
     hidq_send_tagged(SHIELD, big, sizeof(big), 7400, 24);
     CHECK(s_ndone == 4 && s_done_tag[3] == 24 && s_done_ok[3] == 1, "one too large to queue, taken: done(ok)");
     hidq_set_done(NULL);
+
+    /* Extended reports up to HIDQ_REPORT_MAX (50 bytes) are queued and flushed intact */
+    CHECK(HIDQ_REPORT_MAX == 50, "HIDQ_REPORT_MAX is 50 bytes");
+    reset();
+    uint8_t ext[50];
+    ext[0] = 0xa1;
+    ext[1] = 0x21;
+    for (size_t i = 2; i < sizeof(ext); i++) ext[i] = (uint8_t)(0x10 + i);
+    s_refuse = 1;
+    hidq_send(SHIELD, ext, sizeof(ext), 8000);
+    CHECK(hidq_pending(SHIELD) == 1 && s_nsent == 0, "50-byte report waits in the queue when stack is busy");
+    hidq_service(SHIELD, 8005);
+    CHECK(s_nsent == 1 && hidq_pending(SHIELD) == 0 && s_sent_len[0] == sizeof(ext) &&
+              memcmp(s_sent[0], ext, sizeof(ext)) == 0,
+          "50-byte report flushed intact byte-for-byte");
 
     if (failed) {
         printf("[-] %d check(s) failed\n", failed);

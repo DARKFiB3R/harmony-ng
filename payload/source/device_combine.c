@@ -1078,6 +1078,19 @@ cJSON *device_combine_build(const cJSON *devices, const cJSON *sources, const cJ
         }
     }
     if (combine_inputs(out, src, ids, n, map, inputs, err, err_sz) != 0) goto fail;
+    /* Preserve a paired Bluetooth host address when exactly one distinct address is present across sources */
+    if (!cJSON_GetObjectItemCaseSensitive(out, "bdaddr")) {
+        const char *found_bd = NULL;
+        int bd_count = 0;
+        for (int i = 0; i < n; i++) {
+            const char *bd = str_of(src[i], "bdaddr");
+            if (bd && bd[0]) {
+                if (!found_bd || strcasecmp(found_bd, bd) != 0) bd_count++;
+                found_bd = bd;
+            }
+        }
+        if (bd_count == 1 && found_bd) cJSON_AddStringToObject(out, "bdaddr", found_bd);
+    }
     for (int i = 0; i < n; i++) cJSON_Delete(src[i]);
     *remap = map;
     return out;

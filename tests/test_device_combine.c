@@ -659,6 +659,36 @@ int main(void) {
     cJSON_Delete(remap);
     cJSON_Delete(src);
     cJSON_Delete(more);
+
+    printf("[-] bdaddr preservation on combine\n");
+    cJSON *bt_devs = cJSON_Parse(
+        "[{\"id\":\"1\",\"name\":\"Wake\",\"type\":\"plugin:wake\",\"commands\":[{\"name\":\"PowerOn\"}]},"
+        "{\"id\":\"2\",\"name\":\"Pad\",\"type\":\"BT\",\"bdaddr\":\"AA:BB:CC:DD:EE:11\",\"commands\":[{\"name\":\"A\",\"keyCode\":\"HID:07:04\"}]},"
+        "{\"id\":\"3\",\"name\":\"WakeSame\",\"type\":\"plugin:wake\",\"bdaddr\":\"aa:bb:cc:dd:ee:11\",\"commands\":[{\"name\":\"PowerOn\"}]},"
+        "{\"id\":\"4\",\"name\":\"WakeDiff\",\"type\":\"plugin:wake\",\"bdaddr\":\"AA:BB:CC:DD:EE:22\",\"commands\":[{\"name\":\"PowerOn\"}]}]");
+    cJSON *s_one = cJSON_Parse("[\"1\",\"2\"]");
+    cJSON *s_same = cJSON_Parse("[\"2\",\"3\"]");
+    cJSON *s_diff = cJSON_Parse("[\"2\",\"4\"]");
+    cJSON *in_out = NULL;
+    dev = device_combine_build(bt_devs, s_one, NULL, "10", "One", single, &remap, &in_out, err, sizeof(err));
+    cJSON_Delete(in_out);
+    CHECK(dev && strcmp(s(dev, "bdaddr"), "AA:BB:CC:DD:EE:11") == 0, "single source bdaddr preserved");
+    cJSON_Delete(dev);
+    cJSON_Delete(remap);
+    dev = device_combine_build(bt_devs, s_same, NULL, "11", "Same", single, &remap, &in_out, err, sizeof(err));
+    cJSON_Delete(in_out);
+    CHECK(dev && strcmp(s(dev, "bdaddr"), "aa:bb:cc:dd:ee:11") == 0, "matching bdaddr (case-insensitive) preserved");
+    cJSON_Delete(dev);
+    cJSON_Delete(remap);
+    dev = device_combine_build(bt_devs, s_diff, NULL, "12", "Diff", single, &remap, &in_out, err, sizeof(err));
+    cJSON_Delete(in_out);
+    CHECK(dev && !cJSON_GetObjectItemCaseSensitive(dev, "bdaddr"), "conflicting bdaddrs omitted");
+    cJSON_Delete(dev);
+    cJSON_Delete(remap);
+    cJSON_Delete(s_one);
+    cJSON_Delete(s_same);
+    cJSON_Delete(s_diff);
+    cJSON_Delete(bt_devs);
     cJSON_Delete(root);
     review_cases();
 

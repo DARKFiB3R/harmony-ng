@@ -14,7 +14,7 @@
 
 #define HIDQ_HOSTS      4   /* HID host instances in hub_btstack (btstack.patch) */
 #define HIDQ_DEPTH      16  /* reports waiting per host */
-#define HIDQ_REPORT_MAX 16  /* largest report hub_btstack sends */
+#define HIDQ_REPORT_MAX 50  /* largest report hub_btstack sends (extended HID reports) */
 
 /* Sends one report now; returns 0 when the stack took it, anything else when it refused it */
 typedef uint8_t (*hidq_send_fn)(uint16_t cid, const uint8_t *report, uint16_t len);

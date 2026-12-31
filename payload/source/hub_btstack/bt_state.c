@@ -24,6 +24,7 @@ bool g_host_connected = false;
 bool g_host_pairing = false;
 uint8_t g_pairing_profile = 0; /* BT_PROFILE_KEYBOARD */
 uint8_t g_pairing_pages = BT_PAGES_ALL;
+bool g_pairing_keep_bond = false;
 bool g_pairing_new_key_valid = false;
 bd_addr_t g_pairing_new_key_addr;
 char g_host_name[64] = "Harmony Keyboard";

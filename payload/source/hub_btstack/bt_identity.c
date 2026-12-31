@@ -16,7 +16,7 @@
 typedef struct {
     bool used;
     uint8_t addr[6];
-    bool has_vendor, has_product, has_name, has_key_hold_ms;
+    bool has_vendor, has_product, has_name, has_key_hold_ms, keep_bond;
     uint16_t vendor_id, product_id, key_hold_ms;
     char name[64];
 } bt_identity_entry_t;
@@ -103,11 +103,13 @@ static void read_devices_file(void) {
             uint8_t addr[6];
             if (!parse_addr(ja->valuestring, addr)) continue;
             uint16_t vid = 0, pid = 0, hold_ms = 0;
+            bool keep_bond = false;
             char name[64] = "";
             int rv = hub_bt_identity_json_id(cJSON_GetObjectItemCaseSensitive(item, "btVendorId"), &vid);
             int rp = hub_bt_identity_json_id(cJSON_GetObjectItemCaseSensitive(item, "btProductId"), &pid);
             int rn = hub_bt_identity_json_name(cJSON_GetObjectItemCaseSensitive(item, "btName"), name, sizeof(name));
             int rh = hub_bt_key_hold_json(cJSON_GetObjectItemCaseSensitive(item, "btKeyHoldMs"), &hold_ms);
+            int rk = hub_bt_keep_bond_json(cJSON_GetObjectItemCaseSensitive(item, "btKeepBond"), &keep_bond);
             bt_identity_entry_t *e = NULL;
             for (int i = 0; i < BT_IDENTITY_MAX; i++) {
                 if (s_entries[i].used && memcmp(s_entries[i].addr, addr, 6) == 0) {
@@ -142,6 +144,9 @@ static void read_devices_file(void) {
             if (rh > 0) {
                 e->has_key_hold_ms = true;
                 e->key_hold_ms = hold_ms;
+            }
+            if (rk > 0) {
+                e->keep_bond = keep_bond;
             }
         }
     }
@@ -208,4 +213,17 @@ uint32_t bt_identity_key_hold_ms(const char *addr) {
         return e->has_key_hold_ms ? (uint32_t)e->key_hold_ms : HUB_BT_KEY_HOLD_MS_DEFAULT;
     }
     return HUB_BT_KEY_HOLD_MS_DEFAULT;
+}
+
+bool bt_identity_keep_bond(const char *addr) {
+    if (!s_path[0]) bt_identity_load(BT_IDENTITY_DEVICES_FILE);
+    else refresh();
+    uint8_t a[6];
+    if (!addr || !parse_addr(addr, a)) return false;
+    for (int i = 0; i < BT_IDENTITY_MAX; i++) {
+        const bt_identity_entry_t *e = &s_entries[i];
+        if (!e->used || memcmp(e->addr, a, 6) != 0) continue;
+        return e->keep_bond;
+    }
+    return false;
 }

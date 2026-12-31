@@ -186,6 +186,51 @@ int main(void) {
                   "{\"id\":\"1\",\"name\":\"TV\",\"type\":\"BT\",\"bdaddr\":\"AA:BB:CC:DD:EE:01\",\"btKeyHoldMs\":85}]}");
     CHECK(bt_identity_key_hold_ms("AA:BB:CC:DD:EE:01") == 85, "re-read devices.json updates btKeyHoldMs");
 
+    /* btKeepBond parser and per-host lookup */
+    bool kb = false;
+    n = cJSON_CreateBool(1);
+    CHECK(hub_bt_keep_bond_json(n, &kb) == 1 && kb, "btKeepBond true accepted");
+    cJSON_Delete(n);
+    n = cJSON_CreateBool(0);
+    CHECK(hub_bt_keep_bond_json(n, &kb) == 1 && !kb, "btKeepBond false accepted");
+    cJSON_Delete(n);
+    n = cJSON_CreateNumber(1);
+    CHECK(hub_bt_keep_bond_json(n, &kb) == 1 && kb, "btKeepBond 1 accepted");
+    cJSON_Delete(n);
+    n = cJSON_CreateNumber(0);
+    CHECK(hub_bt_keep_bond_json(n, &kb) == 1 && !kb, "btKeepBond 0 accepted");
+    cJSON_Delete(n);
+    n = cJSON_CreateNumber(2);
+    CHECK(hub_bt_keep_bond_json(n, &kb) == -1, "btKeepBond 2 refused");
+    cJSON_Delete(n);
+    n = cJSON_CreateString("true");
+    CHECK(hub_bt_keep_bond_json(n, &kb) == 1 && kb, "btKeepBond \"true\" accepted");
+    cJSON_Delete(n);
+    n = cJSON_CreateString("false");
+    CHECK(hub_bt_keep_bond_json(n, &kb) == 1 && !kb, "btKeepBond \"false\" accepted");
+    cJSON_Delete(n);
+    n = cJSON_CreateString("maybe");
+    CHECK(hub_bt_keep_bond_json(n, &kb) == -1, "btKeepBond \"maybe\" refused");
+    cJSON_Delete(n);
+    n = cJSON_CreateString("");
+    CHECK(hub_bt_keep_bond_json(n, &kb) == 0, "btKeepBond \"\" removes field");
+    cJSON_Delete(n);
+    n = cJSON_CreateNull();
+    CHECK(hub_bt_keep_bond_json(n, &kb) == 0, "btKeepBond null removes field");
+    cJSON_Delete(n);
+    CHECK(hub_bt_keep_bond_json(NULL, &kb) == 0, "btKeepBond absent uses default false");
+
+    write_devices("{\"devices\":["
+                  "{\"id\":\"1\",\"name\":\"HostA\",\"type\":\"BT\",\"bdaddr\":\"AA:BB:CC:DD:EE:01\",\"btKeepBond\":true},"
+                  "{\"id\":\"2\",\"name\":\"HostB\",\"type\":\"BT\",\"bdaddr\":\"AA:BB:CC:DD:EE:02\"},"
+                  "{\"id\":\"3\",\"name\":\"HostC\",\"type\":\"BT\",\"bdaddr\":\"AA:BB:CC:DD:EE:03\",\"btKeepBond\":\"bad\"}]}");
+    bt_identity_load(TEST_DEVICES);
+    CHECK(bt_identity_keep_bond("AA:BB:CC:DD:EE:01"), "per-host btKeepBond true returned");
+    CHECK(bt_identity_keep_bond("aa:bb:cc:dd:ee:01"), "lower-case address matches btKeepBond");
+    CHECK(!bt_identity_keep_bond("AA:BB:CC:DD:EE:02"), "unset btKeepBond defaults to false");
+    CHECK(!bt_identity_keep_bond("AA:BB:CC:DD:EE:03"), "invalid btKeepBond defaults to false");
+    CHECK(!bt_identity_keep_bond("AA:BB:CC:DD:EE:99"), "unknown host defaults to false");
+
     unlink(TEST_DEVICES);
     if (s_fail) {
         printf("bt identity checks failed\n");

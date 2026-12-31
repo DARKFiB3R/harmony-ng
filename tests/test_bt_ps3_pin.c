@@ -692,6 +692,42 @@ static void test_pages(void) {
     CHECK(g_pairing_pages == BT_PAGES_ALL && strcmp(g_host_name, "pages=x TV") == 0, "each option once: the name 'pages=x TV' stays whole");
     execute_btstack_cmd("pair_host_off");
 
+    printf("[-] pair_host_on keep_bond=\n");
+    setup_hosts();
+    execute_btstack_cmd("pair_host_on keep_bond=1 Bonded Pad");
+    CHECK(g_host_pairing && g_pairing_keep_bond && strcmp(g_host_name, "Bonded Pad") == 0,
+          "keep_bond=1 sets g_pairing_keep_bond");
+    execute_btstack_cmd("pair_host_off");
+    CHECK(!g_pairing_keep_bond, "pair_host_off clears g_pairing_keep_bond");
+    execute_btstack_cmd("pair_host_on profile=keyboard pages=kbd+media+mouse keep_bond=0 keep_bond=x Pad");
+    CHECK(!g_pairing_keep_bond && strcmp(g_host_name, "keep_bond=x Pad") == 0,
+          "each option once: the name 'keep_bond=x Pad' stays whole");
+    execute_btstack_cmd("pair_host_off");
+
+    printf("[-] btAutoReconnect=0 applies uniformly to every host on close\n");
+    setup_hosts();
+    g_hosts[1].connected = false;
+    g_hosts[1].profile = BT_PROFILE_KEYBOARD;
+    f = fopen(DEVICES_FILE, "w");
+    if (f) { fputs("{\"devices\":[{\"id\":\"2\",\"name\":\"Host B\",\"type\":\"BT\",\"bdaddr\":\"AA:BB:CC:DD:EE:02\",\"btAutoReconnect\":0}]}", f); fclose(f); }
+    f = fopen(ACTIVITIES_FILE, "w");
+    if (f) { fputs("{\"activities\":[{\"id\":\"10\",\"deviceIds\":[\"2\"]}]}", f); fclose(f); }
+    f = fopen(ACTIVITY_TARGET_FILE, "w");
+    if (f) { fputs("10\n", f); fclose(f); }
+    g_host_reconnect_active = false;
+    CHECK(host_auto_reconnect_disabled(ADDR_B), "host_auto_reconnect_disabled reports true for btAutoReconnect: 0");
+    host_closed_reconnect();
+    CHECK(!g_host_reconnect_active, "host_closed_reconnect skips keyboard host with btAutoReconnect: 0");
+    f = fopen(DEVICES_FILE, "w");
+    if (f) { fputs("{\"devices\":[{\"id\":\"2\",\"name\":\"Host B\",\"type\":\"BT\",\"bdaddr\":\"AA:BB:CC:DD:EE:02\",\"btAutoReconnect\":1}]}", f); fclose(f); }
+    CHECK(!host_auto_reconnect_disabled(ADDR_B), "host_auto_reconnect_disabled reports false for btAutoReconnect: 1");
+    host_closed_reconnect();
+    CHECK(g_host_reconnect_active, "host_closed_reconnect reconnects keyboard host with btAutoReconnect: 1");
+    g_host_reconnect_active = false;
+    unlink(ACTIVITIES_FILE);
+    unlink(ACTIVITY_TARGET_FILE);
+    unlink(DEVICES_FILE);
+
     printf("[-] the status file lists the pages\n");
     setup_hosts();
     g_hosts[1].pages = BT_PAGE_MEDIA | BT_PAGE_MOUSE;

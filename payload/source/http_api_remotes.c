@@ -244,6 +244,8 @@ int bt_pairing_request(const cJSON *in, cJSON **out) {
     char target_dev[64] = {0};
     const char *profile = "keyboard";
     int bad_profile = 0;
+    int keep_bond = 0;
+    int bad_keep_bond = 0;
     char pages[24] = "";
     int pages_bits = 7;
     int pages_rc = 0;
@@ -260,6 +262,11 @@ int bt_pairing_request(const cJSON *in, cJSON **out) {
             else if (cJSON_IsNumber(je)) enable = je->valueint;
             else if (cJSON_IsString(je)) enable = (atoi(je->valuestring) != 0 || strcmp(je->valuestring, "true") == 0 || strcmp(je->valuestring, "1") == 0);
         }
+        cJSON *jk = cJSON_GetObjectItem(params, "keepBond");
+        if (jk && !cJSON_IsNull(jk)) {
+            if (cJSON_IsBool(jk)) keep_bond = cJSON_IsTrue(jk) ? 1 : 0;
+            else bad_keep_bond = 1;
+        }
         cJSON *jn = cJSON_GetObjectItem(params, "name");
         if (jn && cJSON_IsString(jn) && jn->valuestring[0]) {
             strncpy(name, jn->valuestring, sizeof(name) - 1);
@@ -274,6 +281,9 @@ int bt_pairing_request(const cJSON *in, cJSON **out) {
     }
     if (bad_profile) {
         return bt_err(out, 400, "profile must be \"keyboard\" or \"ps3\"");
+    }
+    if (bad_keep_bond) {
+        return bt_err(out, 400, "keepBond must be a boolean");
     }
     if (pages_rc < 0) {
         return bt_err(out, 400, "pages must be a non-empty array of \"keyboard\", \"media\", \"mouse\"");
@@ -302,14 +312,25 @@ int bt_pairing_request(const cJSON *in, cJSON **out) {
             if (bt_instance_path(pend, sizeof(pend), ids[i], "/tmp/bt_pending_pair_device") == 0) unlink(pend);
         }
     }
-    char pipe_cmd[160];
+    char pipe_cmd[192];
     /* hub_btstack reads each option once before the name: a name that starts like one
-     * ("pages=x TV") gets both options named first, so it stays whole. Otherwise the keyboard
-     * with every page keeps the old line (an older hub_btstack takes "profile=" for the name). */
-    int opt_name = strncasecmp(name, "pages=", 6) == 0 || strncasecmp(name, "profile=", 8) == 0;
-    if (enable && opt_name) snprintf(pipe_cmd, sizeof(pipe_cmd), "pair_host_on profile=%s pages=%s %s\n", profile,
-                                     pages_rc > 0 ? pages : "kbd+media+mouse", name);
-    else if (enable && strcmp(profile, "ps3") == 0) snprintf(pipe_cmd, sizeof(pipe_cmd), "pair_host_on profile=ps3 %s\n", name);
+     * ("pages=x TV") gets options named first, so it stays whole. Otherwise the keyboard
+     * with every page (and keepBond false) keeps the old line (an older hub_btstack takes
+     * "profile=" or "keep_bond=" for the name). */
+    int opt_name = strncasecmp(name, "pages=", 6) == 0 || strncasecmp(name, "profile=", 8) == 0 ||
+                   strncasecmp(name, "keep_bond=", 10) == 0;
+    if (enable && (opt_name || keep_bond)) {
+        char opts[96] = "";
+        size_t used = 0;
+        if (opt_name || strcmp(profile, "ps3") == 0)
+            used += (size_t)snprintf(opts + used, sizeof(opts) - used, "profile=%s ", profile);
+        if (opt_name || (strcmp(profile, "ps3") != 0 && pages_rc > 0 && pages_bits != 7))
+            used += (size_t)snprintf(opts + used, sizeof(opts) - used, "pages=%s ",
+                                     pages_rc > 0 ? pages : "kbd+media+mouse");
+        if (keep_bond || strncasecmp(name, "keep_bond=", 10) == 0)
+            used += (size_t)snprintf(opts + used, sizeof(opts) - used, "keep_bond=%d ", keep_bond ? 1 : 0);
+        snprintf(pipe_cmd, sizeof(pipe_cmd), "pair_host_on %s%s\n", opts, name);
+    } else if (enable && strcmp(profile, "ps3") == 0) snprintf(pipe_cmd, sizeof(pipe_cmd), "pair_host_on profile=ps3 %s\n", name);
     else if (enable && pages_rc > 0 && pages_bits != 7) snprintf(pipe_cmd, sizeof(pipe_cmd), "pair_host_on pages=%s %s\n", pages, name);
     else if (enable) snprintf(pipe_cmd, sizeof(pipe_cmd), "pair_host_on %s\n", name);
     else snprintf(pipe_cmd, sizeof(pipe_cmd), "pair_host_off\n");
@@ -320,6 +341,7 @@ int bt_pairing_request(const cJSON *in, cJSON **out) {
     cJSON_AddBoolToObject(st, "ok", 1);
     cJSON_AddBoolToObject(st, "pairing", enable);
     if (enable) cJSON_AddStringToObject(st, "profile", profile);
+    if (enable && keep_bond) cJSON_AddBoolToObject(st, "keepBond", 1);
     if (enable && bt_route_multi()) cJSON_AddStringToObject(st, "adapter", inst);
     if (enable && strcmp(profile, "ps3") != 0) {
         /* the shape of /api/bt-status hosts[].pages and of the request */
