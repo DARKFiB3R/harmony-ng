@@ -180,20 +180,20 @@ int main(void) {
     CHECK(s_ndone == 4 && s_done_tag[3] == 24 && s_done_ok[3] == 1, "one too large to queue, taken: done(ok)");
     hidq_set_done(NULL);
 
-    /* Extended reports up to HIDQ_REPORT_MAX (50 bytes) are queued and flushed intact */
-    CHECK(HIDQ_REPORT_MAX == 50, "HIDQ_REPORT_MAX is 50 bytes");
+    /* Extended reports up to HIDQ_REPORT_MAX (64 bytes) are queued and flushed intact */
+    CHECK(HIDQ_REPORT_MAX == 64, "HIDQ_REPORT_MAX is 64 bytes");
     reset();
-    uint8_t ext[50];
+    uint8_t ext[64];
     ext[0] = 0xa1;
     ext[1] = 0x21;
     for (size_t i = 2; i < sizeof(ext); i++) ext[i] = (uint8_t)(0x10 + i);
     s_refuse = 1;
     hidq_send(SHIELD, ext, sizeof(ext), 8000);
-    CHECK(hidq_pending(SHIELD) == 1 && s_nsent == 0, "50-byte report waits in the queue when stack is busy");
+    CHECK(hidq_pending(SHIELD) == 1 && s_nsent == 0, "64-byte report waits in the queue when stack is busy");
     hidq_service(SHIELD, 8005);
     CHECK(s_nsent == 1 && hidq_pending(SHIELD) == 0 && s_sent_len[0] == sizeof(ext) &&
               memcmp(s_sent[0], ext, sizeof(ext)) == 0,
-          "50-byte report flushed intact byte-for-byte");
+          "64-byte report flushed intact byte-for-byte");
 
     if (failed) {
         printf("[-] %d check(s) failed\n", failed);

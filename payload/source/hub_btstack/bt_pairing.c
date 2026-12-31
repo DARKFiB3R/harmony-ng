@@ -1270,72 +1270,34 @@ static bool auto_reconnect_allowed(char *act, size_t len) {
 }
 
 /* True when btAutoReconnect is disabled (0/false) for host on this BT instance.
- * When the running activity names device(s) for host, only those devices decide (so an inactive
- * device sharing the same bdaddr with btAutoReconnect: 0 does not block the active activity).
- * Otherwise falls back to checking all devices on this instance with that bdaddr. */
+ * When the running activity has Bluetooth device(s) for host, activity_find_host() and
+ * activity_reconnects_host() decide (so non-BT linked devices sharing that bdaddr without
+ * btAutoReconnect cannot override a BT device set to 0, and an inactive BT device set to 0
+ * does not block the active activity). Otherwise falls back to checking all devices on this
+ * instance with that bdaddr (covering standalone plugin devices and no running activity). */
 bool host_auto_reconnect_disabled(const bd_addr_t host) {
     if (!host || is_null_bd_addr(host)) return false;
+    char cur_act[64] = "-1";
+    read_current_activity(cur_act, sizeof(cur_act));
+    if (cur_act[0] && strcmp(cur_act, "-1") != 0 && strcasecmp(cur_act, "poweroff") != 0) {
+        bd_addr_t found;
+        if (activity_find_host(cur_act, NULL, host, false, found))
+            return !activity_reconnects_host(cur_act, host);
+    }
     cJSON *devs = load_json_file(DEVICES_FILE, harmony_effective_config_max());
     cJSON *dlist = devs ? cJSON_GetObjectItemCaseSensitive(devs, "devices") : NULL;
     bool disabled = false;
     if (dlist && cJSON_IsArray(dlist)) {
-        char cur_act[64] = "-1";
-        read_current_activity(cur_act, sizeof(cur_act));
-        bool act_decided = false;
-        if (cur_act[0] && strcmp(cur_act, "-1") != 0 && strcasecmp(cur_act, "poweroff") != 0) {
-            cJSON *acts = load_json_file(ACTIVITIES_FILE, harmony_effective_config_max());
-            cJSON *alist = acts ? cJSON_GetObjectItemCaseSensitive(acts, "activities") : NULL;
-            if (alist && cJSON_IsArray(alist)) {
-                bool any_enabled = false;
-                bool seen_in_act = false;
-                cJSON *act = NULL;
-                cJSON_ArrayForEach(act, alist) {
-                    char aid[64];
-                    if (!json_id_str(cJSON_GetObjectItemCaseSensitive(act, "id"), aid, sizeof(aid)) ||
-                        strcmp(aid, cur_act) != 0) continue;
-                    cJSON *ids = cJSON_GetObjectItemCaseSensitive(act, "deviceIds");
-                    cJSON *did = NULL;
-                    if (ids && cJSON_IsArray(ids)) {
-                        cJSON_ArrayForEach(did, ids) {
-                            char want[64];
-                            if (!json_id_str(did, want, sizeof(want))) continue;
-                            cJSON *dev = NULL;
-                            cJSON_ArrayForEach(dev, dlist) {
-                                char have[64];
-                                if (!json_id_str(cJSON_GetObjectItemCaseSensitive(dev, "id"), have, sizeof(have)) ||
-                                    strcmp(have, want) != 0) continue;
-                                cJSON *jaddr = cJSON_GetObjectItemCaseSensitive(dev, "bdaddr");
-                                if (!jaddr) jaddr = cJSON_GetObjectItemCaseSensitive(dev, "btHost");
-                                bd_addr_t da;
-                                if (!jaddr || !cJSON_IsString(jaddr) || !parse_bd_addr(jaddr->valuestring, da)) break;
-                                if (memcmp(da, host, 6) != 0 || !bt_instance_owns_device(dev)) break;
-                                seen_in_act = true;
-                                if (device_auto_reconnect(dev)) any_enabled = true;
-                                break;
-                            }
-                        }
-                    }
-                    break;
-                }
-                if (seen_in_act) {
-                    act_decided = true;
-                    disabled = !any_enabled;
-                }
-            }
-            if (acts) cJSON_Delete(acts);
-        }
-        if (!act_decided) {
-            cJSON *dev = NULL;
-            cJSON_ArrayForEach(dev, dlist) {
-                cJSON *jaddr = cJSON_GetObjectItemCaseSensitive(dev, "bdaddr");
-                if (!jaddr) jaddr = cJSON_GetObjectItemCaseSensitive(dev, "btHost");
-                bd_addr_t da;
-                if (!jaddr || !cJSON_IsString(jaddr) || !parse_bd_addr(jaddr->valuestring, da)) continue;
-                if (memcmp(da, host, 6) != 0 || !bt_instance_owns_device(dev)) continue;
-                if (!device_auto_reconnect(dev)) {
-                    disabled = true;
-                    break;
-                }
+        cJSON *dev = NULL;
+        cJSON_ArrayForEach(dev, dlist) {
+            cJSON *jaddr = cJSON_GetObjectItemCaseSensitive(dev, "bdaddr");
+            if (!jaddr) jaddr = cJSON_GetObjectItemCaseSensitive(dev, "btHost");
+            bd_addr_t da;
+            if (!jaddr || !cJSON_IsString(jaddr) || !parse_bd_addr(jaddr->valuestring, da)) continue;
+            if (memcmp(da, host, 6) != 0 || !bt_instance_owns_device(dev)) continue;
+            if (!device_auto_reconnect(dev)) {
+                disabled = true;
+                break;
             }
         }
     }

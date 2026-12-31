@@ -748,6 +748,40 @@ static void test_pages(void) {
     snprintf(s_activity, sizeof(s_activity), "11");
     CHECK(host_auto_reconnect_disabled(ADDR_B),
           "active activity's device with btAutoReconnect: 0 disables auto-reconnect");
+    /* Linked non-BT IR device (no btAutoReconnect field) sharing ADDR_B must not override BT device's 0 */
+    f = fopen(DEVICES_FILE, "w");
+    if (f) {
+        fputs("{\"devices\":["
+              "{\"id\":\"2\",\"name\":\"Host B Off\",\"type\":\"BT\",\"bdaddr\":\"00:11:22:33:44:02\",\"btAutoReconnect\":0},"
+              "{\"id\":\"3\",\"name\":\"IR TV\",\"type\":\"IR\",\"controlPort\":1,\"bdaddr\":\"00:11:22:33:44:02\"},"
+              "{\"id\":\"4\",\"name\":\"Host C On\",\"type\":\"BT\",\"bdaddr\":\"00:11:22:33:44:03\",\"btAutoReconnect\":1}]}",
+              f);
+        fclose(f);
+    }
+    f = fopen(ACTIVITIES_FILE, "w");
+    if (f) {
+        fputs("{\"activities\":[{\"id\":\"12\",\"deviceIds\":[\"2\",\"3\"]}]}", f);
+        fclose(f);
+    }
+    snprintf(s_activity, sizeof(s_activity), "12");
+    CHECK(host_auto_reconnect_disabled(ADDR_B),
+          "linked IR device without btAutoReconnect does not override BT device set to 0");
+    /* Restore DEVICES_FILE for bt_hosts_restore_after_start() check */
+    f = fopen(DEVICES_FILE, "w");
+    if (f) {
+        fputs("{\"devices\":["
+              "{\"id\":\"2\",\"name\":\"Host B On\",\"type\":\"BT\",\"bdaddr\":\"00:11:22:33:44:02\",\"btAutoReconnect\":1},"
+              "{\"id\":\"3\",\"name\":\"Host B Off\",\"type\":\"BT\",\"bdaddr\":\"00:11:22:33:44:02\",\"btAutoReconnect\":0},"
+              "{\"id\":\"4\",\"name\":\"Host C On\",\"type\":\"BT\",\"bdaddr\":\"00:11:22:33:44:03\",\"btAutoReconnect\":1}]}",
+              f);
+        fclose(f);
+    }
+    f = fopen(ACTIVITIES_FILE, "w");
+    if (f) {
+        fputs("{\"activities\":[{\"id\":\"10\",\"deviceIds\":[\"2\"]},{\"id\":\"11\",\"deviceIds\":[\"3\"]}]}", f);
+        fclose(f);
+    }
+    snprintf(s_activity, sizeof(s_activity), "11");
     f = fopen(BT_HOSTS_UP_FILE, "w");
     if (f) { fputs("00:11:22:33:44:02\n00:11:22:33:44:03\n", f); fclose(f); }
     rq_clear();

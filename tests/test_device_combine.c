@@ -666,7 +666,8 @@ int main(void) {
         "{\"id\":\"2\",\"name\":\"Pad\",\"type\":\"plugin:pad\",\"plugin\":\"pad\",\"bdaddr\":\"AA:BB:CC:DD:EE:11\","
         "\"btKeepBond\":true,\"btAutoReconnect\":0,\"btKeyHoldMs\":120,\"btName\":\"Pad\",\"btVendorId\":13,\"btProductId\":4660,"
         "\"commands\":[{\"name\":\"A\"}]},"
-        "{\"id\":\"3\",\"name\":\"IrSame\",\"type\":\"IR\",\"controlPort\":1,\"bdaddr\":\"aa:bb:cc:dd:ee:11\",\"commands\":[{\"name\":\"Mute\"}]},"
+        "{\"id\":\"3\",\"name\":\"IrSame\",\"type\":\"IR\",\"controlPort\":1,\"bdaddr\":\"aa:bb:cc:dd:ee:11\","
+        "\"btAutoReconnect\":1,\"btAdapter\":\"usb1\",\"commands\":[{\"name\":\"Mute\"}]},"
         "{\"id\":\"4\",\"name\":\"IrDiff\",\"type\":\"IR\",\"controlPort\":1,\"bdaddr\":\"AA:BB:CC:DD:EE:22\",\"commands\":[{\"name\":\"Mute\"}]}]");
     cJSON *s_one = cJSON_Parse("[\"1\",\"2\"]");
     cJSON *s_same = cJSON_Parse("[\"1\",\"2\",\"3\"]");
@@ -687,7 +688,16 @@ int main(void) {
     cJSON_Delete(remap);
     dev = device_combine_build(bt_devs, s_same, NULL, "11", "Same", single, &remap, &in_out, err, sizeof(err));
     cJSON_Delete(in_out);
-    CHECK(dev && strcmp(s(dev, "bdaddr"), "aa:bb:cc:dd:ee:11") == 0, "matching bdaddr (case-insensitive) preserved");
+    CHECK(dev && strcmp(s(dev, "bdaddr"), "AA:BB:CC:DD:EE:11") == 0 &&
+          cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(dev, "btKeepBond")) &&
+          cJSON_IsNumber(cJSON_GetObjectItemCaseSensitive(dev, "btAutoReconnect")) &&
+          cJSON_GetObjectItemCaseSensitive(dev, "btAutoReconnect")->valueint == 0 &&
+          cJSON_GetObjectItemCaseSensitive(dev, "btKeyHoldMs")->valueint == 120 &&
+          strcmp(s(dev, "btName"), "Pad") == 0 &&
+          cJSON_GetObjectItemCaseSensitive(dev, "btVendorId")->valueint == 13 &&
+          cJSON_GetObjectItemCaseSensitive(dev, "btProductId")->valueint == 4660 &&
+          strcmp(s(dev, "btAdapter"), "usb1") == 0,
+          "matching bdaddr merges bt* settings from every source without overwriting earlier values");
     cJSON_Delete(dev);
     cJSON_Delete(remap);
     dev = device_combine_build(bt_devs, s_diff, NULL, "12", "Diff", single, &remap, &in_out, err, sizeof(err));
