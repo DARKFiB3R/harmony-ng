@@ -11,6 +11,7 @@
 
 bool rf_plugin_busy(void) { return false; }
 #ifndef RF_PLUGIN_STUBS_BUSY_ONLY
+__attribute__((weak)) void rf_diag_api(int fd,int slot,int op,unsigned src,unsigned kb) { (void)fd;(void)slot;(void)op;(void)src;(void)kb; }
 bool rf_plugin_stage_path_ok(const char *path) { (void)path; return false; }
 int rf_plugin_install_start(int slot, const char *path, const char *id) { (void)slot; (void)path; (void)id; return -2; }
 int rf_plugin_status_json(char *buf, size_t len) { return snprintf(buf, len, "{\"state\":\"idle\"}"); }

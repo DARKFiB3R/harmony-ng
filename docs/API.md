@@ -5253,6 +5253,29 @@ file cannot be written, `409` during an RF OTA). Kept for old clients only:
 the remote's direct mode was removed (every remote runs in activity mode, `remoteMode` is always
 `0`), so nothing reads the file and nothing is pushed to the remote.
 
+#### Wireless diagnostic logs
+
+In Settings → Remotes, expand **Remote diagnostics** on a screen remote.
+Only administrators can use these routes. Each request needs one paired
+`slot` (1–6). Logs can contain personal details. Check the file before sharing.
+
+- `POST /api/rf/diag-start?slot=1&source=flight&kb=2` queues one tail and returns
+  202. Sources are `flight` (default), `ui`, `crash` and `kernel`. The limit is
+  1–64 KiB (default 2). The request neither enables logging nor clears the kernel
+  buffer. An empty or unavailable source returns a short explanation.
+- `GET /api/rf/diag-status?slot=1` returns `state`, `capable`, `received` and
+  `total` (byte counts). States are `idle`, `waiting`, `requested`, `receiving`,
+  `ready` and `failed`. After a Hub restart, wait for a fresh version report.
+  A sleeping remote has up to one hour to check in. Reception expires after
+  20 seconds without progress or 15 minutes in total.
+- `GET /api/rf/diag-download?slot=1` returns the verified log as
+  `application/octet-stream` for five minutes. A new request replaces it.
+- `POST /api/rf/diag-cancel?slot=1` cancels a pending request or discards a
+  completed capture. The reply has the same shape as status.
+
+The service returns 409 for an unavailable capture, unsupported remote, busy
+slot or invalid source or size. A malformed slot returns 400.
+
 #### `GET /api/rf/ota-status`
 Returns remote firmware chunk update progress.
 - **Response `200 OK`**:

@@ -161,6 +161,7 @@ static void handle_rf_frame_body(const rf_frame_t *f) {
         if (!rf_slot_takes_frames(f->dev_slot)) return; /* released: no remote on its pipe (#935) */
         mark_remote_slot_active(f->dev_slot);
         rf_slot_saw_protocol_frame(f->dev_slot);
+        rf_diag_heard(f->dev_slot, f->msg_type==RF_MSG_VERSION_REPORT ? (f->payload[13] & RF_CAP13_DIAG) : -1);
     }
     switch (f->msg_type) {
         case RF_MSG_ACK: {
@@ -514,7 +515,7 @@ static void handle_rf_frame_body(const rf_frame_t *f) {
         case RF_MSG_BLOB_START:
         case RF_MSG_BLOB_CHUNK:
         case RF_MSG_BLOB_END:
-            /* a code learned on the remote (rf_blob.h, rf_ir_push.h) */
+            /* Learned IR or an admin-requested diagnostic log. */
             rf_blob_handle_frame(f->dev_slot & 0x0F, f->msg_type, f->seq, f->flags, f->payload);
             break;
 
@@ -619,8 +620,9 @@ static bool cmdstate_hold(void) {
 }
 
 /* What rf_cmdstate.c takes from the rest of hub_rf; a function of its own for the tests, which run no main() */
+static void forget_slot(uint8_t slot) { rf_cmdstate_forget(slot); rf_diag_forget(slot); }
 void hub_rf_wire_cmdstate(void) {
-    g_rf_slot_forget_hook = rf_cmdstate_forget;
+    g_rf_slot_forget_hook = forget_slot;
     rf_cmdstate_set_hold(cmdstate_hold);
 }
 
@@ -796,6 +798,7 @@ int main(int argc, char **argv) {
     bool restarting = false;
     while (g_running) {
         sleep(1);
+        rf_diag_tick(cmdstate_hold());
         if (g_fw_version == 0 && fw_retries < 5) {
             rf_query_fw_version();
             fw_retries++;

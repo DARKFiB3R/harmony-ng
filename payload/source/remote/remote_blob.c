@@ -401,6 +401,8 @@ static int send_acked(rf_frame_t *f, int timeout_ms, int tries, uint8_t *status)
     return -1;
 }
 
+#include "remote_diag.inc"
+
 int remote_blob_send(uint8_t kind, uint8_t fmt, const uint8_t *data, size_t len, uint8_t *status) {
     uint8_t scratch;
     if (!status) status = &scratch;
@@ -424,10 +426,16 @@ int remote_blob_send(uint8_t kind, uint8_t fmt, const uint8_t *data, size_t len,
     }
     rf_frame_t f;
     int rc = -1;
-    rf_build_frame(&f, g_remote_slot, RF_MSG_BLOB_START, ++g_tx_seq, RF_FLAG_ACK_REQ, p, 10);
+    bool diag = kind == RF_BLOB_KIND_DIAG_LOG;
+    if (diag) {
+        if (!diag_yield()) goto out;
+        for (int i = 0; i < 4; i++) p[10 + i] = (uint8_t)(diag_id >> (8 * i));
+    }
+    rf_build_frame(&f, g_remote_slot, RF_MSG_BLOB_START, ++g_tx_seq, RF_FLAG_ACK_REQ, p, diag ? 14 : 10);
     if (send_acked(&f, 500, 4, status) != 0 || *status != RF_BLOB_OK) goto out;
     uint32_t chunks = (uint32_t)((len + RF_BLOB_CHUNK_BYTES - 1) / RF_BLOB_CHUNK_BYTES);
     for (uint32_t c = 0; c < chunks; c++) {
+        if (diag && !diag_yield()) goto out;
         size_t off = (size_t)c * RF_BLOB_CHUNK_BYTES;
         size_t k = len - off < RF_BLOB_CHUNK_BYTES ? len - off : RF_BLOB_CHUNK_BYTES;
         memset(p, 0, sizeof(p));

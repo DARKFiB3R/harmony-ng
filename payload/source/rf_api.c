@@ -819,6 +819,15 @@ void *api_server_worker(void *arg) {
                 const char *res = "HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n"
                                   "{\"error\":\"slot: 1 to 6 (0 or all for every remote where the route allows it)\",\"ok\":false}";
                 write(cli, res, strlen(res));
+            } else if (route_is(buf,"POST /api/rf/diag-start") || route_is(buf,"POST /api/rf/diag-cancel") ||
+                       route_is(buf,"GET /api/rf/diag-status") || route_is(buf,"GET /api/rf/diag-download")) {
+                char source[8]="flight", limit[8]="2";
+                query_param(buf,"source",source,sizeof(source));
+                query_param(buf,"kb",limit,sizeof(limit));
+                int src=!strcmp(source,"flight")?0:!strcmp(source,"ui")?1:!strcmp(source,"crash")?2:!strcmp(source,"kernel")?3:4;
+                int op=route_is(buf,"POST /api/rf/diag-start")?1:route_is(buf,"POST /api/rf/diag-cancel")?2:
+                       route_is(buf,"GET /api/rf/diag-download")?3:0;
+                rf_diag_api(cli,qslot,op,src,strspn(limit,"0123456789")==strlen(limit)?atoi(limit):0);
             } else if (route_is(buf, "GET /api/rf/pair") || route_is(buf, "POST /api/rf/pair")) {
                 if (is_ota_busy()) {
                     const char *res = "HTTP/1.1 409 Conflict\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{\"error\":\"RF OTA in progress\",\"ok\":false}";

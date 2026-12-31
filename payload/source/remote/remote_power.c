@@ -1,5 +1,6 @@
 #include "remote_ir.h"
 #include "remote_power.h"
+#include "remote_blob.h"
 #include "remote_input.h"
 #include "remote_transition.h"
 #include "remote_fb.h"
@@ -671,7 +672,7 @@ __attribute__((weak)) bool remote_picture_active(void) { return false; }
  * remote that sleeps stops its pairing requests (and its question to the Hub before an unpair),
  * and wakes into a locked switch overlay */
 bool remote_suspend_blocked(void) {
-    return g_pairing_state == 1 || g_unpair_step == UNPAIR_ASKING || g_is_switching_activity || g_is_syncing_config ||
+    return remote_diag_busy() || g_pairing_state == 1 || g_unpair_step == UNPAIR_ASKING || g_is_switching_activity || g_is_syncing_config ||
            g_is_ota_updating || remote_key_held() || gestures_key_held() || screen_btn_keeps_awake() || remote_ir_busy() ||
            remote_picture_active();
 }

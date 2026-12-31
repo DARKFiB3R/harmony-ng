@@ -60,6 +60,8 @@ void remote_blob_note_ack(const rf_frame_t *f);
 /* Sends data (at most 64 KB) to the Hub as a blob of kind and fmt; waits for the answers (a few
  * seconds at most). 0, or -1 with *status (may be NULL) the Hub's status, 0xFF no answer. Not on
  * the RF thread. */
+bool remote_diag_busy(void);
+void remote_diag_request(const uint8_t *p);
 int remote_blob_send(uint8_t kind, uint8_t fmt, const uint8_t *data, size_t len, uint8_t *status);
 
 #endif

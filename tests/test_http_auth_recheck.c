@@ -358,6 +358,10 @@ static void test_account_while_off(void) {
 
 int main(void) {
     printf("[-] http_auth recheck helpers\n");
+    CHECK(!http_auth_is_user_role_permitted("POST", "/api/rf/diag-start"), "only admins can request logs");
+    CHECK(!http_auth_is_user_role_permitted("POST", "/api/rf/diag-cancel"), "only admins can cancel logs");
+    CHECK(!http_auth_is_user_role_permitted("GET", "/api/rf/diag-status"), "only admins can inspect captures");
+    CHECK(!http_auth_is_user_role_permitted("GET", "/api/rf/diag-download"), "only admins can download logs");
     test_one_read_per_pass();
     test_generation_hooks();
     test_session_made_off();

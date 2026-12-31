@@ -1,6 +1,27 @@
 import type { Catalog } from './en';
 
 const nl: Catalog = {
+  remote_diag: {
+    title: 'Diagnose afstandsbediening',
+    hint: 'Grote logboeken kosten minuten. Controleer op privégegevens voor het delen.',
+    source: 'Logboekbron',
+    flight: 'Vluchtrecorder (indien actief)',
+    ui: 'Afstandsbediening',
+    kernel: 'Kernel',
+    crash: 'Crashlogboek',
+    size: 'Maximale grootte',
+    collect: 'Ophalen',
+    download: 'Laatste logboek downloaden',
+    refresh: 'Diagnose vernieuwen',
+    version: 'Wachten op de versie van een geschikte afstandsbediening.',
+    waiting: 'Wachten op de afstandsbediening.',
+    sent: 'Verzoek verzonden…',
+    received: 'Ontvangen bytes',
+    bytes: 'bytes',
+    ready: 'Geverifieerd. Vijf minuten beschikbaar.',
+    failed: 'Overdracht mislukt. Probeer een kleiner logboek.',
+    error: 'Diagnose niet beschikbaar. Probeer opnieuw.',
+  },
   terms: {
     activity: 'Activiteit',
     device: 'Apparaat',

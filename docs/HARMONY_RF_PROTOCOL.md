@@ -294,6 +294,7 @@ All application messages are encapsulated in the payload section of Report `0x12
 | `0x51` | `RF_MSG_FETCH` | Remote -> Hub | Empty, never answered: fetches a frame the Hub has queued (see `RF_MSG_BUTTON_PRESS`) |
 | `0x52` | `RF_MSG_DEV_GROUP` | Hub -> Remote | A group of the device list: its name, its icon and its devices (ACK'd); only to remotes that report `RF_CAP13_DEV_GROUPS` in `VERSION_REPORT` `payload[13]` |
 | `0x53` | `RF_MSG_ACT_SWIPE_ORDER` | Hub -> Remote | Custom activity swipe order (ACK'd); only to remotes reporting `RF_CAP13_ACT_SWIPE_ORDER` |
+| `0x7E` | `RF_MSG_DIAG_CONTROL` | Hub -> Remote | Request or cancel a diagnostic log from a capable remote |
 
 The remote sets no ACK request flag on `RF_MSG_BATTERY_STATUS`, `RF_MSG_REMOTE_CONFIG_BACKUP`, `RF_MSG_VERSION_REPORT`, `RF_MSG_UNIT_ID` and `RF_MSG_OTA_REQUEST`; the Hub answers each of them with `RF_MSG_ACK` all the same (not the first two while an RF OTA runs).
 
@@ -412,6 +413,7 @@ The remote sets no ACK request flag on `RF_MSG_BATTERY_STATUS`, `RF_MSG_REMOTE_C
   `RF_MSG_TOUCH_KEY_BIND` and sends the keys `0x0FFB` and `0x0FFC`; `0x04` (`RF_CAP13_DEV_GROUPS`) takes
   `RF_MSG_DEV_GROUP` and knows `RF_ACT_FLAG_HIDDEN` of `RF_MSG_ACT_FLAGS`. `0x08`
   (`RF_CAP13_ACT_SWIPE_ORDER`) takes `RF_MSG_ACT_SWIPE_ORDER`. An update that brings one of them makes the Hub push again.
+  Bit `0x80` (`RF_CAP13_DIAG`) permits diagnostic requests without a config push.
 
 The remote sends this report when its link first comes up, every 24 hours, and before each full config request, so a Hub that restarted learns the capabilities before it builds the push. The Hub keeps them in `/data/harmony/remote_slot<N>_version.json` (`caps`, and `caps9`, `caps13`, `plugin_api`, `theme_api` and `max_activities` when they are not 0). A remote drops frame types it doesn't know without an ACK, so the Hub must not send newer frame types to a remote that doesn't report them. The config push depends on the capabilities (Warmup steps, Help keys, device-page icons, Home Assistant pages): when a known remote reports other capabilities (`caps`, or `RF_CAP9_DEVICE_ICONS`, `RF_CAP9_HA_LIGHT_COLOR`, `RF_CAP9_HA_OWN_ORDER` or `RF_CAP9_HA_CLIMATE` of `caps9`, or `RF_CAP13_OPEN_PAGE`, `RF_CAP13_TOUCH_KEYS`, `RF_CAP13_DEV_GROUPS` or `RF_CAP13_ACT_SWIPE_ORDER` of `caps13`, or another number of activities, `0` as 24) with the current config version (an update, or `init.sh` falling back to `remote_ui.bak`), the Hub raises its config version, so the remote asks for a new push. An update of the Hub that pushes something new about the same settings raises it too: `hub_rf` keeps the number `RF_PUSH_REVISION` (`rf_config_push.h`) behind the config version in `/data/harmony/config_version` and raises the version once at its start when that number is another one or missing.
 
@@ -521,6 +523,17 @@ The app of an activity (`startApp` in the remote map, docs/API.md), one frame fo
 names one, not for Off; only to remotes that report `RF_CAP9_ACT_APPS`:
 - `payload[0]`: the activity, its place in the activity list
 - `payload[1..16]`: the app's id, NUL-padded
+
+#### `RF_MSG_DIAG_CONTROL` (`0x7E`)
+
+Send only after a version report with `RF_CAP13_DIAG`. Byte 0 holds the maximum
+tail size in KiB (1–64, zero cancels). Byte 1 chooses flight recorder (0), UI (1),
+crash (2) or kernel (3). Bytes 2–5 hold a nonzero little-endian request ID.
+The worker replies via a raw stop-and-wait blob of kind `0x09`
+(`RF_BLOB_KIND_DIAG_LOG`). START bytes 10–13 echo the ID. A repeated request
+with the same ID does not start another transfer. The Hub accepts only the
+requested slot, ID and size limit and verifies CRC32 and the END digest before
+allowing download. No file name crosses the radio link.
 
 #### `RF_MSG_OPEN_PAGE` (`0x4F`)
 Hub -> remote, for a key bound to `open_page`, and as the answer to a touch key; no ACK:

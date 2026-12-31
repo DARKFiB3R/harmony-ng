@@ -5511,6 +5511,118 @@ paths:
                 otaInProgress:
                   value: {status: ota_in_progress, ok: true}
 
+  /api/rf/diag-start:
+    post:
+      tags: [RF & Remote]
+      summary: Request a remote log tail
+      description: Administrator only. See API.md 7.5 for limits and expiry.
+      parameters:
+        - name: slot
+          in: query
+          required: true
+          schema: {type: integer, minimum: 1, maximum: 6}
+        - name: source
+          in: query
+          schema: {type: string, enum: [flight, ui, crash, kernel], default: flight}
+        - name: kb
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 64, default: 2}
+      responses:
+        '202':
+          description: Request a remote log tail
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  state: {type: string, enum: [idle, waiting, requested, receiving, ready, failed]}
+                  capable: {type: boolean}
+                  received: {type: integer}
+                  total: {type: integer}
+        '400':
+          description: Invalid slot
+        '403':
+          description: Administrator required
+        '409':
+          description: Invalid request or capture unavailable
+  /api/rf/diag-status:
+    get:
+      tags: [RF & Remote]
+      summary: Read remote diagnostic progress
+      description: Administrator only. See API.md 7.5 for limits and expiry.
+      parameters:
+        - name: slot
+          in: query
+          required: true
+          schema: {type: integer, minimum: 1, maximum: 6}
+      responses:
+        '200':
+          description: Read remote diagnostic progress
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  state: {type: string, enum: [idle, waiting, requested, receiving, ready, failed]}
+                  capable: {type: boolean}
+                  received: {type: integer}
+                  total: {type: integer}
+        '400':
+          description: Invalid slot
+        '403':
+          description: Administrator required
+        '409':
+          description: Invalid request or capture unavailable
+  /api/rf/diag-download:
+    get:
+      tags: [RF & Remote]
+      summary: Download a verified remote log
+      description: Administrator only. See API.md 7.5 for limits and expiry.
+      parameters:
+        - name: slot
+          in: query
+          required: true
+          schema: {type: integer, minimum: 1, maximum: 6}
+      responses:
+        '200':
+          description: Download a verified remote log
+          content:
+            application/octet-stream:
+              schema: {type: string, format: binary}
+        '400':
+          description: Invalid slot
+        '403':
+          description: Administrator required
+        '409':
+          description: Invalid request or capture unavailable
+  /api/rf/diag-cancel:
+    post:
+      tags: [RF & Remote]
+      summary: Cancel or discard a remote log
+      description: Administrator only. See API.md 7.5 for limits and expiry.
+      parameters:
+        - name: slot
+          in: query
+          required: true
+          schema: {type: integer, minimum: 1, maximum: 6}
+      responses:
+        '200':
+          description: Cancel or discard a remote log
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  state: {type: string, enum: [idle, waiting, requested, receiving, ready, failed]}
+                  capable: {type: boolean}
+                  received: {type: integer}
+                  total: {type: integer}
+        '400':
+          description: Invalid slot
+        '403':
+          description: Administrator required
+        '409':
+          description: Invalid request or capture unavailable
   /api/rf/ota-status:
     get:
       tags:

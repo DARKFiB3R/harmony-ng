@@ -47,8 +47,12 @@ bool rf_blob_busy(void);
 /* The text of a RF_BLOB_* status, for logs and API answers */
 const char *rf_blob_status_text(uint8_t status);
 
-/* hub_rf's RF thread: a RF_MSG_BLOB_* frame from a remote. Answers it (ACK), and hands a complete
- * RF_BLOB_KIND_IR_LEARNED blob to rf_ir_learned_received() (rf_ir_push.h). Never blocks. */
+/* Per-slot diagnostics. Negative capability means no new version report. */
+void rf_diag_forget(uint8_t slot);
+void rf_diag_heard(uint8_t slot, int capability);
+void rf_diag_tick(bool busy);
+void rf_diag_api(int cli, int slot, int op, unsigned src, unsigned kb);
+/* Receive learned IR or diagnostic data on the RF thread. */
 void rf_blob_handle_frame(uint8_t slot, uint8_t type, uint8_t seq, uint8_t flags, const uint8_t *payload);
 
 #ifdef __cplusplus
