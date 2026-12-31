@@ -11,6 +11,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -39,6 +40,7 @@
 
 #define BCSP_SYNC_MS      250
 #define BCSP_RETX_MS      250
+#define BCSP_MAX_RETX     12
 
 static const uint8_t BCSP_MSG_SYNC[4]      = { 0xDA, 0xDC, 0xED, 0xED };
 static const uint8_t BCSP_MSG_SYNC_RESP[4] = { 0xAC, 0xAF, 0xEF, 0xEE };
@@ -63,9 +65,17 @@ static uint8_t s_rx_seq = 0;   /* next seq expected from peer (0..7) */
 static int s_use_crc = 1;
 
 static int s_tx_pending = 0;
+static int s_tx_retx = 0;
 static uint8_t s_tx_slip[BCSP_TX_RAW_MAX];
 static int s_tx_slip_len = 0;
+static uint8_t s_tx_ch = 0;
+static uint8_t s_tx_payload[BCSP_MAX_PAYLOAD];
+static int s_tx_payload_len = 0;
 static uint8_t s_tx_seq_sent = 0;
+
+static uint32_t s_err_csum = 0;
+static uint32_t s_err_crc = 0;
+static uint32_t s_err_eagain = 0;
 
 static uint8_t s_rx_buf[BCSP_RX_FRAME_MAX];
 static int s_rx_len = 0;
@@ -157,15 +167,29 @@ static int bcsp_encode_frame(uint8_t *dst, int cap, uint8_t seq, uint8_t ack,
 static void raw_write_all(const uint8_t *buf, int len) {
     if (s_fd < 0 || len <= 0) return;
     int off = 0;
+    int retries = 0;
     while (off < len) {
         ssize_t w = write(s_fd, buf + off, (size_t)(len - off));
         if (w < 0) {
             if (errno == EINTR) continue;
-            if (errno == EAGAIN || errno == EWOULDBLOCK) break;
+            if (errno == EAGAIN || errno == EWOULDBLOCK) {
+                if (retries++ < 5) {
+                    struct pollfd pfd = { .fd = s_fd, .events = POLLOUT, .revents = 0 };
+                    (void)poll(&pfd, 1, 20);
+                    continue;
+                }
+                s_err_eagain++;
+                if (s_err_eagain <= 5 || (s_err_eagain % 50) == 0) {
+                    fprintf(stderr, "[hci_transport_bcsp] write EAGAIN drop (%d/%d bytes, count=%u)\n",
+                            off, len, s_err_eagain);
+                }
+                break;
+            }
             fprintf(stderr, "[hci_transport_bcsp] write error: %s\n", strerror(errno));
             break;
         }
         off += (int)w;
+        retries = 0;
     }
 }
 
@@ -197,10 +221,13 @@ static void handle_le_msg(const uint8_t *p, int len) {
     if (memcmp(p, BCSP_MSG_SYNC, 4) == 0) {
         if (s_le_state == BCSP_LE_ACTIVE) {
             /* Peer reset: re-sync link state */
+            fprintf(stderr, "[hci_transport_bcsp] peer SYNC while active (tx_pending=%d, tx_seq=%u, rx_seq=%u) — re-syncing\n",
+                    s_tx_pending, s_tx_seq, s_rx_seq);
             s_le_state = BCSP_LE_UNINIT;
             s_tx_seq = 0;
             s_rx_seq = 0;
             s_tx_pending = 0;
+            s_tx_retx = 0;
             schedule_timer(BCSP_SYNC_MS);
         }
         send_unreliable(BCSP_CH_LE, BCSP_MSG_SYNC_RESP, 4);
@@ -227,7 +254,13 @@ static void handle_le_msg(const uint8_t *p, int len) {
 static void handle_complete_frame(const uint8_t *f, int len) {
     if (len < 4) return;
     uint8_t h0 = f[0], h1 = f[1], h2 = f[2], h3 = f[3];
-    if (bcsp_header_checksum(h0, h1, h2) != h3) return;
+    if (bcsp_header_checksum(h0, h1, h2) != h3) {
+        s_err_csum++;
+        if (s_err_csum <= 5 || (s_err_csum % 50) == 0) {
+            fprintf(stderr, "[hci_transport_bcsp] bad hdr checksum (len=%d, count=%u)\n", len, s_err_csum);
+        }
+        return;
+    }
 
     uint8_t seq = h0 & 7u;
     uint8_t ack = (h0 >> 3) & 7u;
@@ -243,12 +276,19 @@ static void handle_complete_frame(const uint8_t *f, int len) {
         for (int i = 0; i < 4 + plen; i++) crc = bcsp_crc_update(crc, f[i]);
         crc = bcsp_bitrev16(crc);
         uint16_t wire = (uint16_t)(((uint16_t)f[4 + plen] << 8) | f[4 + plen + 1]);
-        if (crc != wire) return;
+        if (crc != wire) {
+            s_err_crc++;
+            if (s_err_crc <= 5 || (s_err_crc % 50) == 0) {
+                fprintf(stderr, "[hci_transport_bcsp] bad CRC (ch=%u len=%d count=%u)\n", ch, plen, s_err_crc);
+            }
+            return;
+        }
     }
 
     /* Check peer ACK for our in-flight reliable frame */
     if (s_tx_pending && ack == (uint8_t)((s_tx_seq_sent + 1u) & 7u)) {
         s_tx_pending = 0;
+        s_tx_retx = 0;
         btstack_run_loop_remove_timer(&s_timer);
         notify_packet_sent();
     }
@@ -312,6 +352,8 @@ static void bcsp_feed_byte(uint8_t b) {
     }
 }
 
+static void bcsp_reset_link(void);
+
 static void bcsp_timer_handler(btstack_timer_source_t *ts) {
     (void)ts;
     if (s_le_state == BCSP_LE_UNINIT) {
@@ -321,6 +363,17 @@ static void bcsp_timer_handler(btstack_timer_source_t *ts) {
         send_unreliable(BCSP_CH_LE, BCSP_MSG_CONF, 4);
         schedule_timer(BCSP_SYNC_MS);
     } else if (s_tx_pending) {
+        if (++s_tx_retx > BCSP_MAX_RETX) {
+            fprintf(stderr, "[hci_transport_bcsp] TX ACK timeout after %d retries (seq=%u ch=%u len=%d csum=%u crc=%u eagain=%u) — resetting link\n",
+                    BCSP_MAX_RETX, s_tx_seq_sent, s_tx_ch, s_tx_payload_len,
+                    s_err_csum, s_err_crc, s_err_eagain);
+            bcsp_reset_link();
+            return;
+        }
+        /* Re-encode with the latest s_rx_seq so the peer always sees our freshest ACK */
+        int flen = bcsp_encode_frame(s_tx_slip, sizeof(s_tx_slip), s_tx_seq_sent, s_rx_seq,
+                                     1, s_use_crc, s_tx_ch, s_tx_payload, s_tx_payload_len);
+        if (flen > 0) s_tx_slip_len = flen;
         raw_write_all(s_tx_slip, s_tx_slip_len);
         schedule_timer(BCSP_RETX_MS);
     }
@@ -442,13 +495,18 @@ static int bcsp_send_packet(uint8_t packet_type, uint8_t *packet, int size) {
         case HCI_SCO_DATA_PACKET:     ch = BCSP_CH_HCI_SCO; break;
         default: return -1;
     }
+    if (size < 0 || size > BCSP_MAX_PAYLOAD) return -1;
     uint8_t seq = s_tx_seq;
+    s_tx_ch = ch;
+    s_tx_payload_len = size;
+    if (size > 0) memcpy(s_tx_payload, packet, (size_t)size);
     int flen = bcsp_encode_frame(s_tx_slip, sizeof(s_tx_slip), seq, s_rx_seq, 1, s_use_crc, ch, packet, size);
     if (flen < 0) return -1;
     s_tx_slip_len = flen;
     s_tx_seq_sent = seq;
     s_tx_seq = (uint8_t)((s_tx_seq + 1u) & 7u);
     s_tx_pending = 1;
+    s_tx_retx = 0;
     raw_write_all(s_tx_slip, s_tx_slip_len);
     schedule_timer(BCSP_RETX_MS);
     return 0;
@@ -464,6 +522,7 @@ static void bcsp_reset_link(void) {
     s_tx_seq = 0;
     s_rx_seq = 0;
     s_tx_pending = 0;
+    s_tx_retx = 0;
     send_unreliable(BCSP_CH_LE, BCSP_MSG_SYNC, 4);
     schedule_timer(BCSP_SYNC_MS);
 }
