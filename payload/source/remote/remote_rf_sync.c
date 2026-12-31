@@ -98,7 +98,7 @@ bool remote_stream_active(void) {
 void remote_stream_tick(uint64_t now_ms) {
     if (!s_stream_active || ms_since(now_ms, s_stream_last_ms) < STREAM_QUIET_MS) return;
     s_stream_active = false;
-    if (!g_is_ota_updating && !remote_blob_streaming() && !remote_plugin_blob_active()) remote_rf_set_power_mode(RF_PM_ACTIVE);
+    if (!g_is_ota_updating && !remote_cover_stream_active() && !remote_blob_streaming() && !remote_plugin_blob_active()) remote_rf_set_power_mode(RF_PM_ACTIVE);
     printf("[*] Streamed config push ended (%u frames in order)\n", (unsigned)s_stream_contig);
 }
 

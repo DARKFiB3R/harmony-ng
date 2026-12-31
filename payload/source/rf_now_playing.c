@@ -238,6 +238,55 @@ void rf_np_dedupe_on_version_report(rf_np_dedupe_t *d) {
     d->version_reset_hint = 1;
 }
 
+/* Advances the cover stream window ONLY when the remote reports strictly more contiguous chunks
+ * (contig > base && contig <= tot_chunks). Keeps base and counts a retry when contig == base or
+ * when the ACK timed out. Returns 1 on progress, 0 on retry, -1 when retry limit (3) is hit. */
+int rf_np_cover_advance(uint16_t base, uint16_t tot_chunks, int ack_ok, uint16_t contig,
+                        uint16_t *out_base, int *retries) {
+    if (out_base) *out_base = base;
+    if (ack_ok && contig > base && contig <= tot_chunks) {
+        if (out_base) *out_base = contig;
+        if (retries) *retries = 0;
+        return 1;
+    }
+    if (retries && ++(*retries) >= 3) return -1;
+    return 0;
+}
+
+void rf_np_cover_retry_reset(rf_np_cover_retry_t *r) {
+    if (!r) return;
+    memset(r, 0, sizeof(*r));
+}
+
+int rf_np_cover_should_try(const rf_np_cover_retry_t *r, const char *hash, uint64_t now_ms) {
+    if (!r || !hash || !hash[0]) return 0;
+    if (strcmp(r->fail_hex, hash) != 0) return 1;
+    if (r->gave_up) return 0;
+    return now_ms >= r->next_retry_ms;
+}
+
+void rf_np_cover_note_result(rf_np_cover_retry_t *r, const char *hash, int ok, uint64_t now_ms) {
+    if (!r) return;
+    if (ok || !hash || !hash[0]) {
+        memset(r, 0, sizeof(*r));
+        return;
+    }
+    if (strcmp(r->fail_hex, hash) != 0) {
+        snprintf(r->fail_hex, sizeof(r->fail_hex), "%s", hash);
+        r->fail_count = 1;
+        r->gave_up = 0;
+    } else {
+        r->fail_count++;
+    }
+    if (r->fail_count >= 3) {
+        r->gave_up = 1;
+        r->next_retry_ms = 0;
+    } else {
+        uint64_t backoff = (r->fail_count == 1) ? 5000ULL : 15000ULL;
+        r->next_retry_ms = now_ms + backoff;
+    }
+}
+
 static void emit_text_parts(const char *text, uint8_t p0, uint8_t p1, uint8_t gen,
                             uint8_t out_payloads[6][25], int *n) {
     if (!text || !text[0]) return;
@@ -329,7 +378,8 @@ typedef struct {
     rf_np_state_t sent;
     int sent_vol_included;
     char last_meta_device[64];    /* full id of last META sent to slot */
-    char last_cover_hex[17];      /* cover already delivered/attempted for this slot */
+    char last_cover_hex[17];      /* cover already delivered for this slot */
+    rf_np_cover_retry_t cover_retry;
     uint64_t last_send_ms;
     uint64_t last_time_sync_ms;
     unsigned reports;
@@ -359,7 +409,7 @@ static uint16_t s_cack_contig;
 static unsigned s_cack_gen;
 
 void rf_now_playing_note_stream_ack(uint8_t slot, const uint8_t *payload) {
-    if (!payload || payload[4] != RF_PUSH_STREAMED) return;
+    if (!rf_ack_is_stream_only(payload)) return;
     uint16_t contig = (uint16_t)((uint16_t)payload[2] | ((uint16_t)payload[3] << 8));
     pthread_mutex_lock(&s_cack_lock);
     if (s_cover_inflight && slot == s_cack_slot) {
@@ -538,6 +588,7 @@ void rf_now_playing_on_version_report(uint8_t slot) {
     sl->silent = 0;
     sl->kick = 1;
     sl->last_cover_hex[0] = '\0';
+    rf_np_cover_retry_reset(&sl->cover_retry);
     rf_np_dedupe_on_version_report(&sl->dedupe);
     pthread_mutex_unlock(&s_np_lock);
 }
@@ -560,6 +611,7 @@ void rf_now_playing_on_activity_change(const char *act_id) {
             s_slots[slot].known = 0;
             s_slots[slot].has_sent = 0;
             s_slots[slot].last_cover_hex[0] = '\0';
+            rf_np_cover_retry_reset(&s_slots[slot].cover_retry);
             s_slots[slot].watch.watching = 0;
             s_slots[slot].watch.first_ms = 0;
             s_slots[slot].watch.last_ms = 0;
@@ -741,27 +793,38 @@ static void *np_send_worker(void *arg) {
     pthread_mutex_lock(&s_np_lock);
     rf_np_slot_t *sl = &s_slots[job.slot];
     if (rc == 0) {
+        uint64_t sent_ms = get_monotonic_ms();
         if (job.force_clear) {
             sl->cleared_once = 1;
-            sl->known = 0;
-            sl->has_sent = 0;
             sl->last_meta_device[0] = '\0';
             sl->last_cover_hex[0] = '\0';
-            sl->kick = 1; /* send current session right after clear if any */
+            rf_np_cover_retry_reset(&sl->cover_retry);
+            sl->has_sent = 0;
+            sl->last_send_ms = sent_ms;
+            if (!s_cur.has_session) {
+                /* Already cleared and nothing is playing: stay quiet instead of sending META 0 every second. */
+                sl->known = (job.reports == sl->reports);
+                memset(&sl->sent, 0, sizeof(sl->sent));
+                if (job.reports == sl->reports) sl->need_version_resend = 0;
+            } else {
+                sl->known = 0;
+                sl->kick = 1; /* send current session right after clear */
+            }
         } else {
             sl->cleared_once = 1;
             sl->known = (job.reports == sl->reports);
-            sl->has_sent = 1;
+            sl->has_sent = job.st.has_session ? 1 : 0;
             sl->gen = job.gen;
             sl->sent = job.st;
             sl->sent_vol_included = job.include_vol;
-            sl->last_send_ms = get_monotonic_ms();
-            if (job.time_only) sl->last_time_sync_ms = sl->last_send_ms;
+            sl->last_send_ms = sent_ms;
+            if (job.time_only) sl->last_time_sync_ms = sent_ms;
             if (job.st.has_session) {
                 snprintf(sl->last_meta_device, sizeof(sl->last_meta_device), "%s", job.st.device);
             } else {
                 sl->last_meta_device[0] = '\0';
                 sl->last_cover_hex[0] = '\0';
+                rf_np_cover_retry_reset(&sl->cover_retry);
             }
             if (job.reports == sl->reports) sl->need_version_resend = 0;
         }
@@ -784,6 +847,19 @@ typedef struct {
     char hash[17];
 } cover_job_t;
 
+static void cover_note_slot_result(uint8_t slot, const char *hash, int ok, int count_failure) {
+    uint64_t now = get_monotonic_ms();
+    pthread_mutex_lock(&s_np_lock);
+    rf_np_slot_t *sl = &s_slots[slot];
+    if (ok) {
+        snprintf(sl->last_cover_hex, sizeof(sl->last_cover_hex), "%s", hash);
+        rf_np_cover_note_result(&sl->cover_retry, hash, 1, now);
+    } else if (count_failure) {
+        rf_np_cover_note_result(&sl->cover_retry, hash, 0, now);
+    }
+    pthread_mutex_unlock(&s_np_lock);
+}
+
 static void *cover_stream_worker(void *arg) {
     cover_job_t job = *(cover_job_t *)arg;
     free(arg);
@@ -792,11 +868,13 @@ static void *cover_stream_worker(void *arg) {
     snprintf(path, sizeof(path), "%s/%s.png", RF_MEDIA_COVER_CACHE_DIR, job.hash);
     struct stat st;
     if (stat(path, &st) != 0 || st.st_size <= 0 || st.st_size > RF_MEDIA_COVER_MAX_BYTES) {
+        cover_note_slot_result(job.slot, job.hash, 0, 1);
         s_cover_inflight = 0;
         return NULL;
     }
     FILE *fp = fopen(path, "rb");
     if (!fp) {
+        cover_note_slot_result(job.slot, job.hash, 0, 1);
         s_cover_inflight = 0;
         return NULL;
     }
@@ -805,6 +883,7 @@ static void *cover_stream_worker(void *arg) {
     if (!buf || fread(buf, 1, tot_bytes, fp) != tot_bytes) {
         fclose(fp);
         free(buf);
+        cover_note_slot_result(job.slot, job.hash, 0, 1);
         s_cover_inflight = 0;
         return NULL;
     }
@@ -828,19 +907,19 @@ static void *cover_stream_worker(void *arg) {
         if (rf_send_frame_acked(&frame, 500) == 0) { started = 1; break; }
     }
     if (!started) {
+        cover_note_slot_result(job.slot, job.hash, 0, !s_cover_abort && !radio_taken());
         free(buf);
         s_cover_inflight = 0;
         return NULL;
     }
     if (g_ack_status == RF_ICON_STATUS_ALREADY_EXISTS) {
-        pthread_mutex_lock(&s_np_lock);
-        snprintf(s_slots[job.slot].last_cover_hex, sizeof(s_slots[job.slot].last_cover_hex), "%s", job.hash);
-        pthread_mutex_unlock(&s_np_lock);
+        cover_note_slot_result(job.slot, job.hash, 1, 0);
         free(buf);
         s_cover_inflight = 0;
         return NULL;
     }
     if (g_ack_status != RF_ICON_STATUS_OK || g_ack_payload[4] != RF_PUSH_STREAMED) {
+        cover_note_slot_result(job.slot, job.hash, 0, 1);
         free(buf);
         s_cover_inflight = 0;
         return NULL;
@@ -859,8 +938,6 @@ static void *cover_stream_worker(void *arg) {
     while (base < tot_chunks && g_running && !s_cover_abort && !radio_taken()) {
         uint16_t win = (uint16_t)(tot_chunks - base);
         if (win > 15) win = 15;
-        uint16_t last_idx = (uint16_t)(base + win - 1);
-        int got_ack = 0;
 
         pthread_mutex_lock(&s_cack_lock);
         ack_gen = s_cack_gen;
@@ -883,31 +960,29 @@ static void *cover_stream_worker(void *arg) {
                 usleep(2000); /* 2 ms spacing in RF_PM_TRANSFER (Section 6) */
             } else {
                 uint16_t contig = 0;
-                if (wait_cover_stream_ack(ack_gen, 400, &contig)) {
-                    if (contig > base && contig <= tot_chunks) base = contig;
-                    else base = (uint16_t)(last_idx + 1);
-                    retries = 0;
-                    got_ack = 1;
+                int ack_ok = wait_cover_stream_ack(ack_gen, 400, &contig);
+                int adv = rf_np_cover_advance(base, tot_chunks, ack_ok, contig, &base, &retries);
+                if (adv < 0) {
+                    ok = 0;
+                } else if (adv == 0) {
+                    usleep(20000);
                 }
             }
         }
-        if (!got_ack) {
-            if (++retries >= 3) { ok = 0; break; }
-            usleep(20000);
-        }
+        if (!ok) break;
     }
 
+    int stored = 0;
     if (ok && base >= tot_chunks && g_running && !s_cover_abort && !radio_taken()) {
         uint8_t ep[25] = {0};
         ep[0] = (uint8_t)(crc & 0xFFu);
         ep[1] = (uint8_t)((crc >> 8) & 0xFFu);
         rf_build_frame(&frame, job.slot, RF_MSG_ICON_END, ++g_tx_seq, RF_FLAG_ACK_REQ, ep, 2);
         if (rf_send_frame_acked(&frame, 1000) == 0 && g_ack_status == 0x00) {
-            pthread_mutex_lock(&s_np_lock);
-            snprintf(s_slots[job.slot].last_cover_hex, sizeof(s_slots[job.slot].last_cover_hex), "%s", job.hash);
-            pthread_mutex_unlock(&s_np_lock);
+            stored = 1;
         }
     }
+    cover_note_slot_result(job.slot, job.hash, stored, !stored && !s_cover_abort && !radio_taken());
 
     rf_set_power_mode(RF_PM_ACTIVE);
     free(buf);
@@ -1054,10 +1129,11 @@ void rf_now_playing_poll(void) {
         }
 
         /* Cover streaming: only after META for same track is ACKed, while slot is watching,
-         * and not during the 2 s yield after a key frame. */
+         * and not during the 2 s yield after a key frame or backoff after a failed transfer. */
         if (!s_cover_inflight && sl->watch.watching && s_cur.has_session &&
             (s_cur.flags & RF_NP_F_COVER) && s_cur.cover_hex[0] &&
             strcmp(sl->last_cover_hex, s_cur.cover_hex) != 0 &&
+            rf_np_cover_should_try(&sl->cover_retry, s_cur.cover_hex, now) &&
             now >= sl->cover_hold_until_ms) {
             cover_job_t *cj = (cover_job_t *)calloc(1, sizeof(*cj));
             if (cj) {

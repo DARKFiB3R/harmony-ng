@@ -2,6 +2,7 @@
 #include "../payload/source/remote/remote_state.h"
 #include "../payload/source/remote/remote_ui.h"
 #include "../payload/source/remote/remote_rf.h"
+#include "../payload/source/remote/remote_rf_ota.h"
 #include "../payload/source/media_control.h"
 
 #include <stdio.h>
@@ -143,6 +144,32 @@ int main(void) {
     rf_np_note_control_ack(g_last_tx.seq, RF_MC_ACK_UNSUPPORTED);
     CHECK(g_now_playing.cmd_failed == true, "non-zero ACK flags cmd_failed");
     CHECK(rf_send_media_control(MC_PLAY_PAUSE, 0, 0) == 0 && g_last_tx.payload[10] == 2, "counter increments to 2");
+
+    /* 5. Review #1 & #2: type-3 cover ICON_START ACK uses payload[4]=RF_PUSH_STREAMED and
+     * payload[5]=RF_ICON_TYPE_MEDIA_COVER (so rf_main delivers it to rf_send_frame_acked),
+     * and remote_cover_stream_tick() ends the stream after 3 s quiet. */
+    {
+        uint8_t sp[25] = {0};
+        sp[0] = RF_ICON_TYPE_MEDIA_COVER;
+        sp[1] = 22; /* 1 chunk */
+        sp[3] = 1;
+        memcpy(&sp[5], "deadbeef01020304", 16);
+        rf_frame_t ist;
+        rf_build_frame(&ist, 1, RF_MSG_ICON_START, 42, RF_FLAG_ACK_REQ, sp, 25);
+        g_tx_count = 0;
+        CHECK(handle_icon_frame(&ist), "handle_icon_frame takes type-3 ICON_START");
+        CHECK(g_tx_count == 1 && g_last_tx.msg_type == RF_MSG_ACK &&
+              g_last_tx.payload[1] == RF_ICON_STATUS_OK &&
+              g_last_tx.payload[4] == RF_PUSH_STREAMED &&
+              g_last_tx.payload[5] == RF_ICON_TYPE_MEDIA_COVER &&
+              !rf_ack_is_stream_only(g_last_tx.payload),
+              "ICON_START ACK carries RF_PUSH_STREAMED + type-3 marker and wakes rf_send_frame_acked()");
+        CHECK(remote_cover_stream_active(), "cover stream active after ICON_START");
+        remote_cover_stream_tick(g_now_ms + 2900);
+        CHECK(remote_cover_stream_active(), "cover stream stays active at +2.9 s");
+        remote_cover_stream_tick(g_now_ms + 3000);
+        CHECK(!remote_cover_stream_active(), "cover stream watchdog ends stream at +3.0 s");
+    }
 
     printf("[+] test_remote_now_playing: %d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;

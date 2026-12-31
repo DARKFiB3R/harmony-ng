@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 static int g_pass = 0, g_fail = 0;
 #define CHECK(cond, msg) do { \
@@ -35,10 +36,21 @@ bool rf_keymap_volume_device(uint8_t slot, const char *act_id, char *out, size_t
     (void)slot; (void)act_id; (void)out; (void)sz;
     return false;
 }
+static uint64_t g_test_now_ms = 1000;
+static int g_np_frames_sent = 0;
+static uint8_t g_last_np_state = 0xFF;
+
 void get_current_activity(char *out, size_t sz) { snprintf(out, sz, "-1"); }
-uint64_t get_monotonic_ms(void) { return 1000; }
+uint64_t get_monotonic_ms(void) { return g_test_now_ms; }
 int rf_send_frame(rf_frame_t *f) { (void)f; return 0; }
-int rf_send_frame_acked(rf_frame_t *f, int timeout_ms) { (void)f; (void)timeout_ms; return 0; }
+int rf_send_frame_acked(rf_frame_t *f, int timeout_ms) {
+    (void)timeout_ms;
+    if (f && f->msg_type == RF_MSG_NOW_PLAYING) {
+        g_np_frames_sent++;
+        if (f->payload[0] == RF_NP_PART_META) g_last_np_state = f->payload[2];
+    }
+    return 0;
+}
 int rf_set_power_mode(uint8_t mode) { (void)mode; return 0; }
 int http_request_local(int port, const char *method, const char *path, const char *body,
                        char *resp, size_t resp_sz, int timeout_ms) {
@@ -134,6 +146,90 @@ int main(void) {
     CHECK(rf_np_map_http_ack(404) == RF_MC_ACK_UNSUPPORTED, "HTTP 404 -> 0x02");
     CHECK(rf_np_map_http_ack(409) == RF_MC_ACK_UNSUPPORTED, "HTTP 409 -> 0x02");
     CHECK(rf_np_map_http_ack(503) == RF_MC_ACK_UNAVAILABLE, "HTTP 503 -> 0x03");
+
+    /* 7. Review #1: rf_ack_is_stream_only routes ICON_START ACK to rf_send_frame_acked(),
+     * while chunk stream ACKs stay stream-only. */
+    uint8_t ack_p[25] = {0};
+    ack_p[4] = RF_PUSH_STREAMED;
+    ack_p[5] = RF_ICON_TYPE_MEDIA_COVER;
+    CHECK(!rf_ack_is_stream_only(ack_p), "ICON_START ACK (payload[5]=3) completes rf_send_frame_acked()");
+    ack_p[5] = 0;
+    CHECK(rf_ack_is_stream_only(ack_p), "chunk stream ACK (payload[5]=0) stays stream-only");
+    ack_p[4] = 0;
+    CHECK(!rf_ack_is_stream_only(ack_p), "plain ACK completes rf_send_frame_acked()");
+
+    /* 8. Review #3: rf_now_playing_poll() with nothing playing sends META state 0 ONCE,
+     * then stays quiet across 30 seconds of polling. */
+    rf_now_playing_reset_for_tests();
+    memset(g_paired_remotes, 0, sizeof(g_paired_remotes));
+    memset(g_remote_versions, 0, sizeof(g_remote_versions));
+    g_paired_remotes[0].active = true;
+    g_remote_versions[0].caps = RF_CAP_NOW_PLAYING;
+    g_test_now_ms = 5000;
+    g_np_frames_sent = 0;
+    g_last_np_state = 0xFF;
+    cJSON *empty_np = cJSON_Parse("{\"ok\":true,\"activity\":\"-1\",\"device\":null,\"position\":null,\"state\":null}");
+    CHECK(rf_now_playing_set_json(empty_np) == 0, "set empty now-playing snapshot");
+    cJSON_Delete(empty_np);
+    rf_now_playing_poll();
+    for (int w = 0; w < 50 && g_np_frames_sent == 0; w++) usleep(5000);
+    usleep(30000); /* let worker mark cleared_once + known */
+    CHECK(g_np_frames_sent == 1 && g_last_np_state == RF_NP_STOPPED,
+          "initial idle poll sends META state 0 once");
+    for (int s = 1; s <= 30; s++) {
+        g_test_now_ms += 1000ULL;
+        rf_now_playing_poll();
+        usleep(2000);
+    }
+    CHECK(g_np_frames_sent == 1, "idle poll sends zero extra frames over 30 s");
+
+    /* 9. Review #4: multi-window cover advance keeps base on contig==base (lost first chunk)
+     * and recovers cleanly with zero holes. */
+    {
+        uint16_t base = 0, out_base = 0;
+        int retries = 0;
+        /* Window 1 (0..14): chunk 0 dropped -> remote replies contig=0 */
+        CHECK(rf_np_cover_advance(base, 40, 1, 0, &out_base, &retries) == 0 &&
+              out_base == 0 && retries == 1, "lost chunk 0 keeps base=0 and counts retry 1");
+        /* Retry window 1 succeeds -> remote replies contig=15 */
+        CHECK(rf_np_cover_advance(out_base, 40, 1, 15, &out_base, &retries) == 1 &&
+              out_base == 15 && retries == 0, "window 1 retry advances base=15, resets retries");
+        /* Window 2 (15..29): chunk 15 dropped -> remote replies contig=15 */
+        CHECK(rf_np_cover_advance(out_base, 40, 1, 15, &out_base, &retries) == 0 &&
+              out_base == 15 && retries == 1, "lost chunk 15 keeps base=15 and counts retry 1");
+        /* Two more failures hit cap (-1) */
+        CHECK(rf_np_cover_advance(out_base, 40, 0, 0, &out_base, &retries) == 0 && retries == 2,
+              "timeout increments retries to 2");
+        CHECK(rf_np_cover_advance(out_base, 40, 1, 15, &out_base, &retries) == -1 && retries == 3,
+              "third stuck window aborts (-1)");
+        /* Fresh retry from 15 succeeds through 40 */
+        retries = 0;
+        CHECK(rf_np_cover_advance(out_base, 40, 1, 30, &out_base, &retries) == 1 && out_base == 30,
+              "window 2 advances to 30");
+        CHECK(rf_np_cover_advance(out_base, 40, 1, 40, &out_base, &retries) == 1 && out_base == 40,
+              "window 3 advances to 40");
+    }
+
+    /* 10. Review #5: cover failure backoff (5 s, 15 s, stop after 3) and reset on new hash. */
+    {
+        rf_np_cover_retry_t cr = {0};
+        const char *h1 = "1111111111111111";
+        const char *h2 = "2222222222222222";
+        CHECK(rf_np_cover_should_try(&cr, h1, 1000) == 1, "fresh cover tries immediately");
+        rf_np_cover_note_result(&cr, h1, 0, 1000);
+        CHECK(rf_np_cover_should_try(&cr, h1, 1200) == 0, "no immediate retry at +200 ms");
+        CHECK(rf_np_cover_should_try(&cr, h1, 5999) == 0, "still in 5 s backoff at 5999 ms");
+        CHECK(rf_np_cover_should_try(&cr, h1, 6000) == 1, "retries after 5 s backoff");
+        rf_np_cover_note_result(&cr, h1, 0, 6000);
+        CHECK(rf_np_cover_should_try(&cr, h1, 20999) == 0, "still in 15 s backoff at 20999 ms");
+        CHECK(rf_np_cover_should_try(&cr, h1, 21000) == 1, "retries after 15 s backoff");
+        rf_np_cover_note_result(&cr, h1, 0, 21000);
+        CHECK(cr.gave_up == 1 && rf_np_cover_should_try(&cr, h1, 9999999) == 0,
+              "stops retrying same hash after 3 failures");
+        CHECK(rf_np_cover_should_try(&cr, h2, 21001) == 1, "new cover hash resets backoff immediately");
+        rf_np_cover_note_result(&cr, h2, 1, 22000);
+        CHECK(cr.fail_count == 0 && cr.gave_up == 0, "success clears retry state");
+    }
 
     printf("[+] test_rf_now_playing: %d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;

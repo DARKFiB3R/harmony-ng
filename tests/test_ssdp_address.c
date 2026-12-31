@@ -8,6 +8,8 @@
 #include "hub_info.h"
 #include "hub_network_util.h"
 
+void http_api_media_ws_close(int fd) { (void)fd; }
+
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <stdio.h>

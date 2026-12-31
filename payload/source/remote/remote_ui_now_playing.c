@@ -196,7 +196,7 @@ void np_draw_hero_card(const rf_activity_t *act, int x, int card_y, int card_bot
     int row_h = f->height > 16 ? f->height : 16;
 
     /* Status mark + optional Paused label + mute mark */
-    const char *word = g_now_playing.state == RF_NP_PAUSED ? "Paused" : "";
+    const char *word = g_now_playing.state == RF_NP_PAUSED ? tr(STR_PAUSED) : "";
     int word_w = word[0] ? fb_text_width_aa(word, f) + 5 : 0;
     int mute_w = (g_now_playing.flags & RF_NP_F_MUTED) ? 12 : 0;
     int mark_x = ix + iw - 8 - word_w;
@@ -382,10 +382,10 @@ static void np_draw_btn_glyph(const np_btn_t *b, uint16_t col) {
             lbl = (g_now_playing.repeat == RF_NP_REPEAT_ONE) ? "R1" :
                   (g_now_playing.repeat == RF_NP_REPEAT_ALL) ? "RA" : "Rep";
             break;
-        case MC_VOLUME_DOWN: lbl = "Vol -"; break;
-        case MC_VOLUME_UP:   lbl = "Vol +"; break;
+        case MC_VOLUME_DOWN: lbl = tr(STR_VOL_DOWN); break;
+        case MC_VOLUME_UP:   lbl = tr(STR_VOL_UP); break;
         case MC_MUTE:
-            lbl = (g_now_playing.flags & RF_NP_F_MUTED) ? "Muted" : "Mute";
+            lbl = (g_now_playing.flags & RF_NP_F_MUTED) ? tr(STR_MUTED) : tr(STR_MUTE);
             break;
         default: lbl = ""; break;
     }
@@ -428,19 +428,19 @@ void ui_now_playing_render(void) {
 
     /* Top row: back chevron + heading + transient error pill */
     fb_draw_text_aa(NP_BACK_X + 6, NP_HDR_Y + (NP_HDR_H - ft->height) / 2, "<", RGB_WHITE, ft);
-    const char *hdr = "Now Playing";
+    const char *hdr = tr(STR_NOW_PLAYING);
     int hw = fb_text_width_aa(hdr, ft);
     fb_draw_text_aa((FB_WIDTH - hw) / 2, NP_HDR_Y + (NP_HDR_H - ft->height) / 2, hdr, RGB_WHITE, ft);
 
     uint64_t now = get_monotonic_ms();
     if (g_now_playing.cmd_failed && now < g_now_playing.err_until_ms) {
-        const char *em = "Failed";
+        const char *em = tr(STR_FAILED);
         int ew = fb_text_width_aa(em, f);
         fb_draw_text_aa(FB_WIDTH - ew - 10, NP_HDR_Y + (NP_HDR_H - f->height) / 2, em, RGB_RED, f);
     }
 
     if (!np_has_session()) {
-        ui_empty("Nothing Playing", "Start playback to control it here", NULL);
+        ui_empty(tr(STR_NOTHING_PLAYING), tr(STR_NP_START_HINT), NULL);
         return;
     }
 

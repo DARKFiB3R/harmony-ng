@@ -68,6 +68,8 @@ static const struct { remote_str_id_t id; unsigned langs; } s_same_as_en[] = {
     { STR_HOME_ASSISTANT, L_de | L_fr | L_nl | L_es | L_it },
     { STR_BATTERY_CHG_SHORT, L_fr },
     { STR_BADGE_OK, L_de | L_fr | L_nl | L_es | L_it },
+    { STR_VOL_DOWN, L_fr | L_nl | L_es | L_it },
+    { STR_VOL_UP, L_fr | L_nl | L_es | L_it },
 };
 
 static bool may_equal_en(remote_str_id_t id, remote_lang_t lang) {

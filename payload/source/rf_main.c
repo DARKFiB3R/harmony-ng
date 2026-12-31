@@ -169,7 +169,7 @@ static void handle_rf_frame_body(const rf_frame_t *f) {
             rf_now_playing_note_stream_ack(f->dev_slot, f->payload);
             /* a stream ACK belongs to the streamed push only: its 4-bit index would complete
              * another thread's acked send to the same remote */
-            if (f->payload[4] != RF_PUSH_STREAMED)
+            if (!rf_ack_is_stream_only(f->payload))
                 rf_signal_ack_from(f->dev_slot, f->payload[0], f->payload[1], f->payload);
             break;
         }

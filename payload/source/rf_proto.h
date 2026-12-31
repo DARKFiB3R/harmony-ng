@@ -76,6 +76,13 @@
 #define RF_OTA_WINDOWED            0xF1
 /* ACK payload[4] of a streamed config push; payload[2..3] = frames received in order */
 #define RF_PUSH_STREAMED           0xF2
+/* Returns true when an RF_MSG_ACK belongs exclusively to a streamed chunk transfer (config push
+ * or cover chunks) and must not wake rf_send_frame_acked(). An ICON_START ACK for a type-3 cover
+ * carries RF_PUSH_STREAMED in payload[4] (per NOW_PLAYING_DESIGN.md §6) and marks payload[5] =
+ * RF_ICON_TYPE_MEDIA_COVER so it still completes rf_send_frame_acked(). */
+static inline bool rf_ack_is_stream_only(const uint8_t *payload) {
+    return payload && payload[4] == RF_PUSH_STREAMED && payload[5] != 3;
+}
 /* OTA data frame, Hub -> Remote, windowed transfer only. It has no message type: like Logitech's
  * own HOT continuation packets it uses the header byte 0x60 and carries 26 data bytes in the
  * 30-byte Hub frame: 12 <slot> <0x60 | idx[3:0] | ack> <idx[11:4]> <data[26]>, where ack = 0x10

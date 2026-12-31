@@ -69,6 +69,7 @@ static int g_rf_np_last_has_pos;
 static int g_rf_np_last_pos;
 static long long g_rf_np_last_pos_ms;
 static long long g_rf_np_last_push_ms;
+static long long g_rf_np_last_check_ms;
 static long long g_rf_np_next_retry_ms;
 static char *g_rf_np_last_sig;
 
@@ -311,13 +312,17 @@ static cJSON *build_now_playing_json(long long now, int *out_playing,
 
 static void maybe_sync_hub_rf(long long now) {
     int need_watch = 0, need_push = 0, inflight = 0;
-    long long last_push = 0, next_retry = 0;
+    long long last_check = 0, next_retry = 0;
     pthread_mutex_lock(&g_media_lock);
     inflight = g_rf_np_inflight;
     need_watch = g_rf_np_need_watch;
     need_push = g_rf_np_need_push;
-    last_push = g_rf_np_last_push_ms;
+    last_check = g_rf_np_last_check_ms;
     next_retry = g_rf_np_next_retry_ms;
+    int due_check = (need_push || last_check == 0 || now - last_check >= 1000LL);
+    if (due_check && !inflight && !(next_retry > 0 && now < next_retry)) {
+        g_rf_np_last_check_ms = now;
+    }
     pthread_mutex_unlock(&g_media_lock);
     if (inflight) return;
     if (next_retry > 0 && now < next_retry) return;
@@ -327,7 +332,7 @@ static void maybe_sync_hub_rf(long long now) {
     char *push_sig = NULL;
     int playing = 0, has_pos = 0, pos = 0;
 
-    if (need_push || now - last_push >= 1000LL) {
+    if (due_check) {
         cJSON *snap = build_now_playing_json(now, &playing, &has_pos, &pos, &push_sig);
         if (snap) {
             int changed = need_push;

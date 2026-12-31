@@ -939,6 +939,7 @@ int main(int argc, char **argv) {
             }
         }
         remote_stream_tick(now_ms);
+        remote_cover_stream_tick(now_ms);
         remote_blob_tick(now_ms);
         touch_inhibit_sync();
         remote_system_tick(now_ms);

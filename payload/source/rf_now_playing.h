@@ -65,6 +65,20 @@ int rf_np_dedupe_begin(rf_np_dedupe_t *d, uint8_t counter, uint8_t *out_status);
 void rf_np_dedupe_finish(rf_np_dedupe_t *d, uint8_t counter, uint8_t status);
 void rf_np_dedupe_on_version_report(rf_np_dedupe_t *d);
 
+/* Per-slot cover retry/backoff state (stops after 3 failures until hash changes). */
+typedef struct {
+    char fail_hex[17];
+    int fail_count;
+    int gave_up;
+    uint64_t next_retry_ms;
+} rf_np_cover_retry_t;
+
+int rf_np_cover_advance(uint16_t base, uint16_t tot_chunks, int ack_ok, uint16_t contig,
+                        uint16_t *out_base, int *retries);
+int rf_np_cover_should_try(const rf_np_cover_retry_t *r, const char *hash, uint64_t now_ms);
+void rf_np_cover_note_result(rf_np_cover_retry_t *r, const char *hash, int ok, uint64_t now_ms);
+void rf_np_cover_retry_reset(rf_np_cover_retry_t *r);
+
 /* Builds the ordered RF_MSG_NOW_PLAYING (0x3F) payloads for a slot update.
  * Returns number of 25-byte payloads written (1..6).
  * If force_clear is 1, writes a single META payload with state RF_NP_STOPPED.

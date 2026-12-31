@@ -19,6 +19,9 @@ void remote_rf_set_power_mode(uint8_t mode);
  * saved for a resume). Tested again under g_ota_lock, and skipped while the RF thread holds it. */
 void ota_check_timeout(void);
 bool handle_icon_frame(const rf_frame_t *f);
+/* Cover stream (icon type 3) inactivity watchdog: returns radio to RF_PM_ACTIVE after 3 s quiet */
+bool remote_cover_stream_active(void);
+void remote_cover_stream_tick(uint64_t now_ms);
 extern const remote_blob_kind_t g_icon_blob_kind; /* an icon as a blob, after its ICON_START */
 /* Display data is copied separately from the receive lock. An install can
  * hold that lock through hashing, file replacement and the final frame. */
