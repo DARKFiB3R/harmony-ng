@@ -39,6 +39,8 @@ Rules for texts:
 - German uses "Sie", French "vous", Dutch "u", Spanish "tú", Italian the informal imperative
   ("Seleziona"), Bokmål and Nynorsk "du" and the imperative ("Velg", "Vel"). Use the terms the
   file already uses for the same thing (device, activity, remote, slot).
+- French: type normal spaces inside « » and before `:`, `;`, `?` and `!`. The build makes them
+  no-break spaces (`withFrenchSpaces` in `app/ui/src/lib/i18n/catalog-pack.ts`).
 
 ## Machine translations still to check
 

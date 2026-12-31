@@ -4344,7 +4344,7 @@ const fr: Catalog = {
     title: 'Séquences globales',
     link_subtitle: 'Chaînes de commandes multi-appareils réutilisables pour les touches',
     intro:
-      'Créez des séquences réutilisables envoyant des commandes à tout appareil avec des attentes.',
+      'Créez des séquences réutilisables qui envoient des commandes à tout appareil, avec des attentes entre elles. Affectez-les aux touches des télécommandes ou exécutez-les directement.',
     empty: 'Aucune séquence globale pour le moment.',
     new_title: 'Nouvelle séquence globale',
     edit_title: 'Modifier la séquence globale',
