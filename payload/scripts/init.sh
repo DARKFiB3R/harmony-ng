@@ -877,7 +877,7 @@ cap_log() {
     # 6.5 Periodic Log Capping (every 20s)
     _cap_tick=$(( (_cap_tick + 5) % 20 ))
     if [ "$_cap_tick" -eq 0 ]; then
-      for _log in "$LOG" /tmp/harmony-network.log; do
+      for _log in "$LOG" /tmp/harmony-network.log /tmp/hub-btstack.log; do
         cap_log "$_log"
       done
     fi

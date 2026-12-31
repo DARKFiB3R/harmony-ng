@@ -585,7 +585,7 @@ void rf_ir_note_version_report(uint8_t slot, uint8_t cfg_ver) {
     r->cfg_ver = cfg_ver;
     s_rechecking[slot - 1] = 1;
     pthread_t t;
-    if (pthread_create(&t, NULL, recheck_thread, r) == 0) {
+    if (rf_create_thread(&t, 64 * 1024, recheck_thread, r) == 0) {
         pthread_detach(t);
     } else {
         free(r);

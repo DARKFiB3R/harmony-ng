@@ -249,6 +249,7 @@ typedef struct {
     int on_demand;
     int enabled;
     int runnable; /* built for this Hub, and its program is there */
+    int has_events_or_apps; /* manifest declares "apps": true or non-empty "events" */
 #if HARMONY_NOW_PLAYING_V2
     int media_source; /* manifest "capabilities" contains "media_source" */
 #endif
@@ -773,6 +774,9 @@ static int meta_read_disk(const char *id, plugin_meta_t *m, cJSON **controls) {
         m->on_demand = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(root, "on_demand")) ? 1 : 0;
         m->runnable = platform_ok(manifest_platform(root)) && access(exe, X_OK) == 0;
     }
+    const cJSON *j_ev = cJSON_GetObjectItemCaseSensitive(root, "events");
+    m->has_events_or_apps = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(root, "apps")) ||
+                            (cJSON_IsArray(j_ev) && cJSON_GetArraySize(j_ev) > 0);
 #if HARMONY_NOW_PLAYING_V2
     const cJSON *caps = cJSON_GetObjectItemCaseSensitive(root, "capabilities");
     if (cJSON_IsArray(caps)) {
@@ -2237,6 +2241,16 @@ static void recover_replaced_dirs(void) {
     }
 }
 
+static int should_autostart(const char *plugin_id) {
+    plugin_meta_t m;
+    if (meta_get(plugin_id, &m)) {
+        if (m.has_events_or_apps) return 1;
+    } else if (meta_read_disk(plugin_id, &m, NULL) == 0 && m.has_events_or_apps) {
+        return 1;
+    }
+    return plugin_mgr_is_in_use_by_device(plugin_id, NULL, 0);
+}
+
 int plugin_mgr_init(void) {
     mkdir(HARMONY_PLUGINS_RUN_DIR, 0755);
     mkdir(HARMONY_PLUGIN_ROOT, 0755);
@@ -2264,7 +2278,7 @@ int plugin_mgr_init(void) {
         if (!is_safe_plugin_id(de->d_name)) continue;
         output_ids_refresh(de->d_name);
         if (is_plugin_enabled(de->d_name) && !is_plugin_on_demand_disk(de->d_name) &&
-            !plugin_mgr_is_running(de->d_name)) {
+            !plugin_mgr_is_running(de->d_name) && should_autostart(de->d_name)) {
             plugin_mgr_start(de->d_name);
         }
     }
@@ -2406,6 +2420,7 @@ void plugin_mgr_watchdog_tick(void) {
             continue;
         }
         if (installed_output(de->d_name) || installed_app_theme(de->d_name)) continue;
+        if (!should_autostart(de->d_name)) continue;
         int slot = wd_slot(de->d_name);
         if (plugin_mgr_is_running(de->d_name)) {
             /* ran a whole watchdog period: no longer counted as crashing */

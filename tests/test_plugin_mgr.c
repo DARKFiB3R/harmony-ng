@@ -1174,6 +1174,10 @@ int main(void) {
 
     /* 14. Crash: the exit is reaped, the watchdog restarts with a growing gap, and a plugin
      * stopped by request is left alone */
+    mkdir(ROOT "/config", 0755);
+    write_file(ROOT "/config/devices.json",
+               "{\"devices\": [{\"id\": \"c1\", \"name\": \"Crashy\", \"plugin\": \"crashy\"},"
+               " {\"id\": \"r1\", \"name\": \"Roku\", \"plugin\": \"test-roku\"}]}", 0);
     make_src("crashy", "1", "exit 3");
     pack("/tmp/test_crashy.tar.gz");
     assert(plugin_mgr_install_archive("/tmp/test_crashy.tar.gz", NULL, err, sizeof(err)) == 0);
@@ -2066,6 +2070,8 @@ int main(void) {
     write_file(ROOT "/plugins/.halfcopy.new/manifest.json", "{\"id\": \"halfcopy\", \"version\": \"1\", \"entrypoint\": \"bin/drv\"}\n", 0);
     write_file(ROOT "/plugins/.halfcopy.new/bin/drv", "#!/bin/sh\ntouch /tmp/test_halfcopy_ran\nexec sl", 1);
     unlink("/tmp/test_halfcopy_ran");
+    write_file(ROOT "/config/devices.json",
+               "{\"devices\": [{\"id\": \"ph1\", \"name\": \"Phoenix\", \"plugin\": \"phoenix\"}]}", 0);
     plugin_mgr_init();
     assert(access(ROOT "/plugins/phoenix/bin/drv", F_OK) == 0);
     assert(access(ROOT "/plugins/.phoenix.new", F_OK) != 0 && access(ROOT "/plugins/.phoenix.old", F_OK) != 0);
