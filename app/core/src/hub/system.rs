@@ -11,6 +11,8 @@
 //! of these checks in subsequent M3 PRs (`partition_backup`, `stage_system`,
 //! `write_kernel`, `deploy`, and `rollback`).
 
+pub mod backup;
+
 use std::fmt;
 use std::path::Path;
 use std::time::Duration;
