@@ -146,6 +146,7 @@ export class Install {
   startFresh = $state(false);
   /** The Linux 6.18 step also installs U-Boot-NG, USB recovery; off: --no-uboot-ng. */
   ubootNg = $state(true);
+  #usbStick = $state(false);
   /** The address of the Hub to repair, as typed; empty: the repair looks on USB and the network. */
   recoveryAddress = $state('');
   /** The next run takes no backup (--no-backup): chosen for one device, never kept for another. */
@@ -229,6 +230,19 @@ export class Install {
     this.steps.filter((step) => step.state === 'done' || step.state === 'skipped').length,
   );
 
+  /**
+   * Prepare a removable USB stick on this computer to boot the Hub over USB (--usb-stick). The Hub
+   * boots it with U-Boot-NG: choosing the stick turns that on, and without it there is no stick.
+   */
+  get usbStick(): boolean {
+    return this.#usbStick && this.ubootNg;
+  }
+
+  set usbStick(value: boolean) {
+    this.#usbStick = value;
+    if (value) this.ubootNg = true;
+  }
+
   /** The address the next run is given, until the user forgets it. */
   get hubAddress(): string | null {
     return this.#hubAddress;
@@ -286,8 +300,8 @@ export class Install {
    * address an earlier result named. It inspects the Hub there and skips what is done if it answers.
    */
   async start(hubIp: string | null = this.#hubAddress): Promise<void> {
-    const { startFresh, skipBackup, ubootNg } = this;
-    await this.#run({ device: 'hub', hubIp, startFresh, skipBackup, ubootNg });
+    const { startFresh, skipBackup, ubootNg, usbStick } = this;
+    await this.#run({ device: 'hub', hubIp, startFresh, skipBackup, ubootNg, usbStick });
   }
 
   /** Starts a remote's run: install_remote.py finds the remote on USB and skips what is done. */

@@ -634,6 +634,8 @@ impl Repair {
             rollback: None,
             speed: None,
             diagnosed: false,
+            reconnect_network: false,
+            usb_stick_ready: false,
             error: None,
         })
     }
@@ -710,6 +712,8 @@ impl Repair {
             rollback: None,
             speed: None,
             diagnosed: false,
+            reconnect_network: false,
+            usb_stick_ready: false,
             error: Some(Box::new(ResultError {
                 step: id,
                 code: code.to_owned(),

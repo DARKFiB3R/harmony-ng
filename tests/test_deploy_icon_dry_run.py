@@ -40,7 +40,7 @@ def make_bundle(root: pathlib.Path) -> pathlib.Path:
     for sub in ("bin", "www", "scripts", "tools", "modules", "config"):
         (b / sub).mkdir(parents=True)
     shutil.copy(REPO / "build" / "deploy_hub.py", b / "deploy_hub.py")
-    for tool in ("ssh_hostkeys.py", "ssh_session.py", "icon_pack.py"):
+    for tool in ("ssh_hostkeys.py", "ssh_session.py", "icon_pack.py", "icon_subset.py"):
         shutil.copy(REPO / "tools" / tool, b / "tools" / tool)
     with tarfile.open(b / "icons.tar.gz", "w:gz") as tf:
         for i in range(5):
@@ -68,7 +68,7 @@ def main():
         spec.loader.exec_module(dh)
         for name in dh.REQUIRED_HUB_BINARIES:
             (b / "bin" / name).write_bytes(b"")
-        d = dh.HubDeployer(hub_host="hub.invalid", ssh_key="/nonexistent", no_backup=True, dry_run=True)
+        d = dh.HubDeployer(hub_host="hub.invalid", ssh_key="/nonexistent", no_backup=True, dry_run=True, icon_archive=True)
 
         def fake_ssh(cmd):
             if cmd == "uname -m":

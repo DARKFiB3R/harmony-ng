@@ -32,6 +32,7 @@ import hub_discovery  # noqa: E402
 import install_core  # noqa: E402
 import install_kernel6  # noqa: E402
 import link_speed  # noqa: E402
+import network_conflict  # noqa: E402
 import root_hub_usb  # noqa: E402
 import set_wifi_usb  # noqa: E402
 import ssh_hostkeys  # noqa: E402
@@ -139,6 +140,17 @@ class Diagnosis:
         else:
             self.ui.check(COMPUTER, "ssh_key", INFO, text("check.no_ssh_key", "No Harmony-NG SSH key on this computer: "
                                                           "the first install makes one"))
+        ifaces = network_conflict.list_interfaces()
+        hub_conflicts = network_conflict.find_conflicts(network_conflict.HUB_USB_SUBNET, ifaces)
+        if hub_conflicts:
+            self.ui.check(COMPUTER, "network_conflict_hub", WARN,
+                          text("check.network_conflict_hub", "Network {interfaces} overlaps the Hub's USB network "
+                               "(192.168.7.x)", interfaces=network_conflict.format_conflicts(hub_conflicts)))
+        remote_conflicts = network_conflict.find_conflicts(network_conflict.REMOTE_USB_SUBNET, ifaces)
+        if remote_conflicts:
+            self.ui.check(COMPUTER, "network_conflict_remote", WARN,
+                          text("check.network_conflict_remote", "Network {interfaces} overlaps the remote's USB "
+                               "network (192.168.2.x)", interfaces=network_conflict.format_conflicts(remote_conflicts)))
 
     def find_hub(self) -> str | None:
         """What is known of a Hub on USB and on the network; the address to check, if any"""

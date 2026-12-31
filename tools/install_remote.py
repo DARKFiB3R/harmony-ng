@@ -55,6 +55,7 @@ import install_core  # noqa: E402
 import install_kernel6  # noqa: E402
 import install_remote_kernel6  # noqa: E402
 import link_speed  # noqa: E402
+import network_conflict  # noqa: E402
 import usb_state  # noqa: E402
 from install_core import (  # noqa: E402
     FIRMWARE_QUESTION, TOOL_CONFIRM, Cancelled, StepFailed, Text, ToolSteps, dated_backups, earlier_backup,
@@ -169,13 +170,15 @@ class Ui(install_core.Ui):
 
     def result(self, status: str, remote: dict[str, Any] | None = None, backup: str | None = None,
                rollback: str | None = None, speed: dict[str, Any] | None = None,
-               error: dict[str, Any] | None = None) -> None:
+               error: dict[str, Any] | None = None, reconnect_network: bool = False) -> None:
         """error: step, code, message and hint (Text or str); rollback "none" when a backup for a way back
         was skipped and none is on this computer; speed: the USB link's (tools/link_speed.py parse())"""
-        self.finish(status, {"remote": remote, "backup": backup, "rollback": rollback, "speed": speed}, error,
+        extra = {"reconnect_network": True} if reconnect_network else {}
+        self.finish(status, {"remote": remote, "backup": backup, "rollback": rollback, "speed": speed, **extra}, error,
                     lambda: "Harmony-NG is installed on the remote. For another remote, plug it in and run "
                             "install_remote.py again." + (" No backup of it exists: there is no way back to its "
-                                                          "original firmware." if rollback == "none" else ""))
+                                                          "original firmware." if rollback == "none" else "") +
+                            (" Reconnect your network now." if reconnect_network else ""))
 
 
 class Installer(ToolSteps):
@@ -201,6 +204,52 @@ class Installer(ToolSteps):
         self.rollback: str | None = None   # "none": a backup for a way back was skipped, and none is here
         self.paired: bool | None = None   # the remote keeps a pairing with a Hub (verify)
         self.driver_exit: int | None = None   # setup_remote_driver.ps1's last exit status (DRIVER_MANUAL)
+        self.disconnected_network = False   # user disconnected a conflicting 192.168.2.x network
+
+    # ---- network conflicts (192.168.2.x) --------------------------------------------------
+    def network_interfaces(self) -> list[network_conflict.NetInterface]:
+        return network_conflict.list_interfaces()
+
+    def wait_network(self, previous_sig, *, until_clear: str | None = None,
+                     on_tick=None) -> tuple[bool, list[network_conflict.NetInterface]]:
+        return network_conflict.wait_for_network_change(
+            previous_sig, until_clear=until_clear, on_tick=on_tick, probe=self.network_interfaces,
+        )
+
+    def ensure_remote_subnet_clear(self, step: str = "detect") -> None:
+        """Detect host interfaces colliding with 192.168.2.0/24 and wait for disconnect before probing."""
+        ifaces = self.network_interfaces()
+        conflicts = network_conflict.find_conflicts(network_conflict.REMOTE_USB_SUBNET, ifaces)
+        if not conflicts:
+            return
+        summary = network_conflict.format_conflicts(conflicts)
+        self.ui.log("warn", f"Network conflict: {summary} overlaps the remote's USB network (192.168.2.x).")
+        proceed = self.ui.prompt(
+            "network_conflict", "confirm",
+            text("prompt.network_conflict_remote", "This computer is connected to {interfaces}, which overlaps the "
+                 "remote's USB network (192.168.2.x). Disconnect that network temporarily before continuing (keep "
+                 "it connected only if you still need the online firmware check). Ready to disconnect and wait?",
+                 interfaces=summary),
+            default=True, when_yes=None,
+        )
+        if not proceed:
+            raise Cancelled("network_conflict")
+        prev_sig = network_conflict.network_signature(ifaces)
+        self.ui.log("info", f"Disconnect {summary} now; waiting for the network state to change before trying the remote.")
+        label = text("detect.remote_waiting_disconnect", "Waiting for {interfaces} to disconnect", interfaces=summary)
+        ok, _ = self.wait_network(
+            prev_sig, until_clear=network_conflict.REMOTE_USB_SUBNET,
+            on_tick=lambda elapsed, limit: self.ui.step(step, "progress", label, counts={"elapsed_s": elapsed, "limit_s": limit}),
+        )
+        if not ok:
+            raise StepFailed(
+                "network_conflict",
+                text("error.remote_network_conflict", "The conflicting network ({interfaces}) is still active, so "
+                     "the remote was not retried.", interfaces=summary),
+                text("hint.remote_network_conflict", "Disconnect {interfaces} (Wi-Fi, Ethernet, or VPN), then run "
+                     "the install again.", interfaces=summary),
+            )
+        self.disconnected_network = True
 
     # ---- ways out -------------------------------------------------------------------------
     def usb_state(self) -> usb_state.UsbState:
@@ -459,6 +508,7 @@ class Installer(ToolSteps):
         self.ui.step("detect", "start", text("detect.remote_looking", "Looking for the remote on USB"))
         self.folder = load(self.tool(SETUP)).backup_folder()
         self.backups_before = dated_backups(self.folder, REMOTE_BACKUP)
+        self.ensure_remote_subnet_clear("detect")
         state = self.wait_for_remote()
         if state.mode == usb_state.UsbMode.USB_HID:
             self.method = "hid"
@@ -671,12 +721,14 @@ def install(ui: Ui, installer: Installer) -> int:
     except BaseException as e:
         status, code, message = stop_result(ui, installer, e)
         ui.result(status, rollback=installer.rollback, speed=installer.speed, error={"step": installer.current, "code": code, "message": message,
-                                 "hint": getattr(e, "hint", None) or installer.rerun_hint()})
+                                 "hint": getattr(e, "hint", None) or installer.rerun_hint()},
+                  reconnect_network=installer.disconnected_network)
         return 1 if status == "failed" else 2
     version = release_version()
     remote = {"address": REMOTE_IP, **({"version": version} if version else {}), "paired": installer.paired}
     ui.result("ok", remote=remote, backup=str(installer.backup) if installer.backup else None,
-              rollback=installer.rollback, speed=installer.speed)
+              rollback=installer.rollback, speed=installer.speed,
+              reconnect_network=installer.disconnected_network)
     return 0
 
 

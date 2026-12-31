@@ -37,7 +37,14 @@ describe('NetworkHubs', () => {
     );
     expect(backend.start).toHaveBeenLastCalledWith(
       READY.script,
-      { device: 'hub', hubIp: '192.0.2.10', startFresh: false, skipBackup: false, ubootNg: true },
+      {
+        device: 'hub',
+        hubIp: '192.0.2.10',
+        startFresh: false,
+        skipBackup: false,
+        ubootNg: true,
+        usbStick: false,
+      },
       expect.any(Function),
     );
     expect(within(ng).getByRole('button', { name: /Update/ })).toHaveTextContent(
@@ -55,7 +62,14 @@ describe('NetworkHubs', () => {
     );
     expect(backend.start).toHaveBeenLastCalledWith(
       READY.script,
-      { device: 'hub', hubIp: '192.0.2.20', startFresh: false, skipBackup: false, ubootNg: true },
+      {
+        device: 'hub',
+        hubIp: '192.0.2.20',
+        startFresh: false,
+        skipBackup: false,
+        ubootNg: true,
+        usbStick: false,
+      },
       expect.any(Function),
     );
   });
@@ -136,6 +150,7 @@ describe('NetworkHubs', () => {
         startFresh: false,
         skipBackup: false,
         ubootNg: true,
+        usbStick: false,
       },
       expect.any(Function),
     );
@@ -144,7 +159,14 @@ describe('NetworkHubs', () => {
     await userEvent.type(field, ' 10.0.20.5 {Enter}');
     expect(backend.start).toHaveBeenLastCalledWith(
       READY.script,
-      { device: 'hub', hubIp: '10.0.20.5', startFresh: false, skipBackup: false, ubootNg: true },
+      {
+        device: 'hub',
+        hubIp: '10.0.20.5',
+        startFresh: false,
+        skipBackup: false,
+        ubootNg: true,
+        usbStick: false,
+      },
       expect.any(Function),
     );
   });

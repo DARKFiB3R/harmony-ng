@@ -380,6 +380,7 @@ fn resumes_with_skipped_steps_on_the_hub_it_names() {
         start_fresh: true,
         uboot_ng: false,
         skip_backup: false,
+        usb_stick: false,
     };
     let fake = start_with("resume", &options);
     let mut skipped = Vec::new();

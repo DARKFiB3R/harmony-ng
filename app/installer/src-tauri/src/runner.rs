@@ -115,13 +115,20 @@ impl Launch {
         options: &StartOptions,
     ) -> Self {
         let mut launch = Self::script(python, script, bundle, &["--json"]);
-        let (hub_ip, start_fresh, skip_backup, uboot_ng) = match options {
+        let (hub_ip, start_fresh, skip_backup, uboot_ng, usb_stick) = match options {
             StartOptions::Hub {
                 hub_ip,
                 start_fresh,
                 skip_backup,
                 uboot_ng,
-            } => (hub_ip.as_ref(), *start_fresh, *skip_backup, *uboot_ng),
+                usb_stick,
+            } => (
+                hub_ip.as_ref(),
+                *start_fresh,
+                *skip_backup,
+                *uboot_ng,
+                *usb_stick,
+            ),
             StartOptions::Remote {
                 skip_backup,
                 uboot_ng,
@@ -130,9 +137,9 @@ impl Launch {
                 launch.args.push("--skip-file".into());
                 launch.args.push(path.to_string_lossy().into_owned());
                 launch.skip_file = Some(path);
-                (None, false, *skip_backup, *uboot_ng)
+                (None, false, *skip_backup, *uboot_ng, false)
             }
-            StartOptions::Diagnose { hub_ip } => (hub_ip.as_ref(), false, false, true),
+            StartOptions::Diagnose { hub_ip } => (hub_ip.as_ref(), false, false, true, false),
         };
         if let Some(address) = hub_ip {
             launch.args.push("--hub-ip".into());
@@ -146,6 +153,9 @@ impl Launch {
         }
         if !uboot_ng {
             launch.args.push("--no-uboot-ng".into());
+        }
+        if usb_stick {
+            launch.args.push("--usb-stick".into());
         }
         launch
     }
@@ -305,6 +315,9 @@ pub enum StartOptions {
         /// Install U-Boot-NG, the USB recovery bootloader, when the Hub has none or an older one.
         #[serde(rename = "ubootNg")]
         uboot_ng: bool,
+        /// Prepare a removable USB stick plugged into this computer to boot the Hub over USB.
+        #[serde(default, rename = "usbStick")]
+        usb_stick: bool,
     },
     /// `install_remote.py`, from the bundle of install_hub.py: every remote answers at the same
     /// address.
@@ -332,6 +345,7 @@ impl Default for StartOptions {
             start_fresh: false,
             skip_backup: false,
             uboot_ng: true,
+            usb_stick: false,
         }
     }
 }
@@ -794,6 +808,7 @@ mod tests {
             start_fresh: true,
             skip_backup: true,
             uboot_ng: true,
+            usb_stick: false,
         };
         let launch = Launch::python(&python(), Path::new("install_hub.py"), None, &options);
         assert_eq!(
@@ -810,6 +825,7 @@ mod tests {
             start_fresh: false,
             skip_backup: false,
             uboot_ng: false,
+            usb_stick: false,
         };
         let remote = StartOptions::Remote {
             skip_backup: false,
@@ -887,11 +903,12 @@ mod tests {
                 hub_ip: None,
                 start_fresh: true,
                 skip_backup: false,
-                uboot_ng: false
+                uboot_ng: false,
+                usb_stick: false,
             }
         );
         let options: StartOptions = serde_json::from_str(
-            r#"{"device":"hub","hubIp":null,"startFresh":false,"skipBackup":false,"ubootNg":true}"#,
+            r#"{"device":"hub","hubIp":null,"startFresh":false,"skipBackup":false,"ubootNg":true,"usbStick":true}"#,
         )
         .unwrap();
         assert_eq!(
@@ -900,9 +917,12 @@ mod tests {
                 hub_ip: None,
                 start_fresh: false,
                 skip_backup: false,
-                uboot_ng: true
+                uboot_ng: true,
+                usb_stick: true,
             }
         );
+        let launch = Launch::python(&python(), Path::new("install_hub.py"), None, &options);
+        assert!(launch.args.contains(&"--usb-stick".to_owned()));
         let options: StartOptions =
             serde_json::from_str(r#"{"device":"remote","skipBackup":true,"ubootNg":true}"#)
                 .unwrap();

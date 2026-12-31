@@ -29,6 +29,10 @@ const es: InstallerCatalog = {
     uboot_ng: 'Instalar la recuperación por USB (U-Boot-NG)',
     uboot_ng_hint:
       'Recomendado. Un cargador de arranque que permite reparar por USB, o por la red en un Hub Pro 2400, un Hub que ya no arranca, sin cable serie. Las actualizaciones en línea con un nuevo sistema Linux lo necesitan. Con él, mantener pulsado Pair al encender inicia la recuperación por USB en lugar del restablecimiento de fábrica. Un Hub que ya tiene esta versión se queda como está.',
+    usb_stick: 'Preparar memoria USB de arranque',
+    usb_stick_hint:
+      'Formatear una memoria USB extraible conectada a este equipo (ext4, archivos de Harmony-NG, ajustes y controladores copiados) para arrancar el Hub con un concentrador USB alimentado o cable Y OTG.',
+
     stopped: 'La instalación se detuvo.',
     network: 'Hubs en su red',
     searching: 'Buscando Hubs en su red…',
@@ -60,6 +64,7 @@ const es: InstallerCatalog = {
     deploy: 'Instalar Harmony-NG',
     kernel6: 'Sistema Linux 6.18',
     verify: 'Comprobar el Hub',
+    usb_stick: 'Memoria USB de arranque',
   },
   steps_remote: {
     detect: 'Buscar el mando',
@@ -132,6 +137,9 @@ const es: InstallerCatalog = {
     confirm_uncut: 'Detener tras esta parte',
   },
   done: {
+    reconnect_network: 'Vuelve a conectar tu red (Wi-Fi, Ethernet o VPN) ahora.',
+    usb_stick_ready:
+      'La memoria USB de arranque está lista. Desconecta el Hub y la memoria del equipo, únelos con un concentrador USB alimentado o cable Y OTG (2 A o más) y enciende el Hub.',
     recovery_title: 'El Hub está reparado',
     recovery_hint:
       'El Hub funciona con el sistema Linux 6.18 de esta versión, con sus ajustes. Un Hub cuya instalación o vuelta atrás se interrumpió necesita que esa herramienta se ejecute de nuevo. Su interfaz web puede tardar un minuto en responder.',
@@ -282,7 +290,19 @@ const es: InstallerCatalog = {
     unknown: 'Algo salió mal: {detail}',
   },
   script: {
+    usb_stick: {
+      skipped: 'No se seleccionó la preparación de la memoria USB de arranque',
+      looking: 'Buscando una memoria USB extraíble en este equipo',
+      none_skipped: 'No se seleccionó ninguna memoria USB; el Hub permanece en la memoria flash',
+      cancelled_format: 'Formateo rechazado; la memoria USB no fue modificada',
+      copying: 'Copiando la configuración y los archivos de firmware del Hub',
+      formatting: 'Formateando {label} como ext4 y escribiendo archivos',
+      done: 'La memoria USB de arranque está lista. Desconecta el Hub y la memoria del equipo, conéctalos entre sí con un concentrador USB alimentado o un cable Y OTG y enciende el Hub.',
+    },
     check: {
+      network_conflict_hub: 'La red {interfaces} se solapa con la red USB del Hub (192.168.7.x)',
+      network_conflict_remote:
+        'La red {interfaces} se solapa con la red USB del mando (192.168.2.x)',
       system: '{system}',
       ssh_client: '{version}',
       no_ssh_client: 'No se encontró el cliente OpenSSH ({missing})',
@@ -321,6 +341,9 @@ const es: InstallerCatalog = {
       speed: 'Conexión: {up} KB/s de subida, {down} KB/s de bajada',
     },
     detect: {
+      waiting_disconnect: 'Esperando a que {interfaces} se desconecte',
+      waiting_reconnect: 'Esperando a que la red se vuelva a conectar',
+      remote_waiting_disconnect: 'Esperando a que {interfaces} se desconecte',
       recovery_searching: 'Buscando un Hub en recuperación por USB, por USB y en la red',
       recovery_usb: 'Se encontró un Hub en recuperación por USB ({version})',
       recovery_udp: 'Se encontró un Hub en recuperación en la red en {address} ({version})',
@@ -424,6 +447,23 @@ const es: InstallerCatalog = {
         'La interfaz del mando {version} funciona; el mando aún no está emparejado con un Hub',
     },
     prompt: {
+      icons_archive:
+        '¿Crear {file} ahora (unos 1.350 iconos de dispositivos y actividades, a partir de una copia de seguridad de un mando en este equipo si existe, o si no del firmware de Logitech)?',
+      network_conflict_hub:
+        'Este equipo está conectado a {interfaces}, que se solapa con la red USB del Hub (192.168.7.x). ¿Cómo deseas continuar?',
+      conflict_usb: 'Continuar por USB (desconectar la red temporalmente)',
+      conflict_lan: 'Cambiar a la instalación por red (LAN)',
+      network_reconnect_hub:
+        'Vuelve a conectar tu red ahora para que el instalador pueda alcanzar el Hub en la red local. ¿Listo para esperar a que se reconecte?',
+      network_conflict_remote:
+        'Este equipo está conectado a {interfaces}, que se solapa con la red USB del mando (192.168.2.x). Desconecta esa red temporalmente antes de continuar (mantenla conectada solo si aún necesitas comprobar el firmware en línea). ¿Listo para desconectar y esperar?',
+      usb_stick_none:
+        'No se encontró ninguna memoria USB extraíble en este equipo. ¿Conectar una memoria USB y volver a comprobar? (No omite la preparación.)',
+      usb_stick_device: 'Elige la memoria USB que se borrará y preparará para arrancar este Hub',
+      usb_stick_option: '{label}',
+      usb_stick_skip: 'Omitir la preparación de la memoria USB (mantener el Hub en flash)',
+      usb_stick_format:
+        '¿Borrar TODOS los datos de {label} (serie {serial}) e instalar en ella el sistema de arranque del Hub «{system}»?',
       host_key:
         'La clave de host SSH de {ip} ha cambiado (¿Hub abierto de nuevo, restablecido o sustituido?). ¿Olvidar la clave antigua y confiar en la nueva?',
       hub_ip: 'La dirección IP del Hub en su red',
@@ -445,7 +485,7 @@ const es: InstallerCatalog = {
       firmware_update:
         'El firmware no es el más reciente. ¿Descargar e instalar primero el firmware oficial más reciente ({version})?',
       icons:
-        'No se encontró {file}. ¿Crearlo ahora (unos 1350 iconos de dispositivos y actividades, a partir de una copia de un mando en este ordenador si la hay, si no del firmware de mando de Logitech)?',
+        'La configuración del Hub necesita {count} icono(s) estándar. ¿Descargar el firmware del mando de Logitech para extraer y transferir solo esos iconos (no el archivo completo)?',
       fallback_wifi_ssid:
         'Nombre de la red Wi-Fi de reserva (déjelo vacío para omitirla, solo Ethernet)',
       fallback_wifi_password: 'Contraseña de la red Wi-Fi de reserva (vacía para una red abierta)',
@@ -460,6 +500,21 @@ const es: InstallerCatalog = {
         'El mando se reinicia con el sistema Linux 6.18, varias veces con la recuperación por USB (U-Boot-NG). Manténgalo cargado y conectado al cable USB hasta que vuelva (de 10 a 40 minutos con su copia de seguridad, más con la recuperación por USB). ¿Continuar?',
     },
     error: {
+      network_conflict:
+        'La red en conflicto ({interfaces}) sigue activa, por lo que no se volvió a probar el dispositivo USB.',
+      network_reconnect:
+        'No se detectó ninguna conexión de red local antes de cambiar a la instalación por red.',
+      remote_network_conflict:
+        'La red en conflicto ({interfaces}) sigue activa, por lo que no se volvió a probar el mando.',
+      usb_stick_name: 'Nombre de sistema inválido para la memoria USB: {name}.',
+      usb_stick_images: 'Falta harmony-hub-usb.uImage o harmony-hub-rootfs.sqfs en esta versión.',
+      usb_stick_mke2fs:
+        'No se encontró mke2fs (e2fsprogs) en este equipo, por lo que no se puede formatear la memoria USB como ext4.',
+      usb_stick_no_uboot:
+        'Este Hub no tiene U-Boot-NG instalado, necesario para arrancar desde una memoria USB.',
+      usb_stick_missing: 'La memoria USB seleccionada ya no está disponible.',
+      usb_stick_seed: 'No se pudieron copiar los datos del Hub para la memoria USB.',
+      usb_stick_format: 'No se pudo preparar la memoria USB: {error}',
       recovery_not_found: 'No se encontró ningún Hub en recuperación por USB en {limit} s.',
       recovery_several: 'Se encontraron {count} Hubs en recuperación por USB.',
       recovery_images: 'El sistema Linux 6.18 de esta versión no se puede usar: {detail}',
@@ -532,6 +587,18 @@ const es: InstallerCatalog = {
       remote_hub_on_usb: 'Hay un Harmony Hub por USB, no un mando.',
     },
     hint: {
+      network_conflict:
+        'Desconecta {interfaces} (Wi-Fi, Ethernet o VPN) y vuelve a ejecutar la instalación.',
+      network_reconnect:
+        'Vuelve a conectar tu red Wi-Fi o Ethernet y ejecuta la instalación de nuevo.',
+      remote_network_conflict:
+        'Desconecta {interfaces} (Wi-Fi, Ethernet o VPN) y vuelve a ejecutar la instalación.',
+      usb_stick_images:
+        'Usa un paquete de versión completo que incluya kernel6/harmony-hub-usb.uImage.',
+      usb_stick_mke2fs:
+        'Instala e2fsprogs (Linux/macOS) o usa el paquete completo del instalador y vuelve a intentarlo.',
+      usb_stick_no_uboot:
+        'Vuelve a ejecutar la instalación con la recuperación USB (U-Boot-NG) activada.',
       recovery_not_found:
         'Mantenga pulsado Pair al conectar el Hub, hasta que su luz se ponga ámbar, y vuelva a empezar. Un Hub Pro 2400, o un Hub con un adaptador Ethernet USB, debe estar en esta red por Ethernet.',
       recovery_several: 'Conecte solo el Hub que quiere reparar y vuelva a empezar.',
