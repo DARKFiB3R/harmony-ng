@@ -62,6 +62,7 @@ void rf_config_version_load(void);
 int rf_nav_migrate_at_start(void);
 int rf_push_custom_icon(int target_slot, const char *type_str, const char *id_str);
 int rf_push_custom_icon_file(int target_slot, const char *file_path, const char *id_str);
+bool rf_icon_push_active(void);
 void *activity_sync_worker(void *arg);
 
 #ifdef __cplusplus

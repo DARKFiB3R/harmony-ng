@@ -6,6 +6,7 @@
 #include "rf_keymap.h"
 #include "rf_plugin.h"
 #include "rf_spi.h"
+#include "rf_sync.h"
 
 #include <arpa/inet.h>
 #include <errno.h>
@@ -372,9 +373,11 @@ typedef struct {
     int has_sent;
     int inflight;
     int silent;
-    int kick;
     int need_version_resend;
     uint8_t gen;
+    uint8_t last_started_gen;
+    int has_started_text;
+    rf_np_state_t started_st;
     rf_np_state_t sent;
     int sent_vol_included;
     char last_meta_device[64];    /* full id of last META sent to slot */
@@ -400,6 +403,8 @@ static int s_watch_dirty = 1;
 static char s_last_watch_body[128];
 static volatile int s_cover_inflight;
 static volatile int s_cover_abort;
+static char s_cover_inflight_hash[17];
+static pthread_cond_t s_cover_done_cond = PTHREAD_COND_INITIALIZER;
 static volatile int s_daemon_fetch_inflight;
 
 static pthread_mutex_t s_cack_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -454,13 +459,37 @@ void rf_now_playing_reset_for_tests(void) {
     s_last_watch_body[0] = '\0';
     s_cover_inflight = 0;
     s_cover_abort = 0;
+    s_cover_inflight_hash[0] = '\0';
     s_daemon_fetch_inflight = 0;
+    pthread_mutex_unlock(&s_np_lock);
+}
+
+void rf_now_playing_abort_cover_wait(int timeout_ms) {
+    struct timespec ts;
+    clock_gettime(CLOCK_REALTIME, &ts);
+    if (timeout_ms < 0) timeout_ms = 0;
+    ts.tv_sec += timeout_ms / 1000;
+    ts.tv_nsec += (long)(timeout_ms % 1000) * 1000000L;
+    if (ts.tv_nsec >= 1000000000L) {
+        ts.tv_sec++;
+        ts.tv_nsec -= 1000000000L;
+    }
+    pthread_mutex_lock(&s_np_lock);
+    if (s_cover_inflight) {
+        s_cover_abort = 1;
+        pthread_mutex_lock(&s_cack_lock);
+        pthread_cond_broadcast(&s_cack_cond);
+        pthread_mutex_unlock(&s_cack_lock);
+        while (s_cover_inflight) {
+            if (pthread_cond_timedwait(&s_cover_done_cond, &s_np_lock, &ts) == ETIMEDOUT) break;
+        }
+    }
     pthread_mutex_unlock(&s_np_lock);
 }
 
 static bool radio_taken(void) {
     return is_ota_busy() || g_rf_ota.status_code == 3 || rf_plugin_busy() || rf_blob_busy() ||
-           rf_config_push_active();
+           rf_config_push_active() || rf_icon_push_active();
 }
 
 static bool slot_has_np(int slot) {
@@ -524,10 +553,16 @@ int rf_now_playing_set_json(const cJSON *root) {
     pthread_mutex_lock(&s_np_lock);
     s_have_state = 1;
     s_cur = next;
-    for (int slot = 1; slot <= MAX_PAIRED_REMOTES; slot++) {
-        if (slot_has_np(slot)) s_slots[slot].kick = 1;
+    /* Section 6: abort an in-flight cover only when the session ends or the cover hash changes;
+     * volume/pause/seek updates for the same cover let the transfer keep running. */
+    if (s_cover_inflight &&
+        (!next.has_session || !(next.flags & RF_NP_F_COVER) || !next.cover_hex[0] ||
+         strcmp(s_cover_inflight_hash, next.cover_hex) != 0)) {
+        s_cover_abort = 1;
+        pthread_mutex_lock(&s_cack_lock);
+        pthread_cond_broadcast(&s_cack_cond);
+        pthread_mutex_unlock(&s_cack_lock);
     }
-    if (s_cover_inflight) s_cover_abort = 1;
     pthread_mutex_unlock(&s_np_lock);
     return 0;
 }
@@ -573,7 +608,6 @@ void rf_now_playing_on_sync_request(uint8_t slot) {
     if (cur != prev) s_watch_dirty = 1;
     sl->heard++;
     sl->silent = 0;
-    sl->kick = 1;
     pthread_mutex_unlock(&s_np_lock);
 }
 
@@ -586,7 +620,6 @@ void rf_now_playing_on_version_report(uint8_t slot) {
     sl->reports++;
     sl->heard++;
     sl->silent = 0;
-    sl->kick = 1;
     sl->last_cover_hex[0] = '\0';
     rf_np_cover_retry_reset(&sl->cover_retry);
     rf_np_dedupe_on_version_report(&sl->dedupe);
@@ -598,7 +631,12 @@ void rf_now_playing_on_key(uint8_t slot) {
     uint64_t now = get_monotonic_ms();
     pthread_mutex_lock(&s_np_lock);
     s_slots[slot].cover_hold_until_ms = now + 2000ULL;
-    if (s_cover_inflight) s_cover_abort = 1;
+    if (s_cover_inflight) {
+        s_cover_abort = 1;
+        pthread_mutex_lock(&s_cack_lock);
+        pthread_cond_broadcast(&s_cack_cond);
+        pthread_mutex_unlock(&s_cack_lock);
+    }
     pthread_mutex_unlock(&s_np_lock);
 }
 
@@ -610,6 +648,7 @@ void rf_now_playing_on_activity_change(const char *act_id) {
         for (int slot = 1; slot <= MAX_PAIRED_REMOTES; slot++) {
             s_slots[slot].known = 0;
             s_slots[slot].has_sent = 0;
+            s_slots[slot].has_started_text = 0;
             s_slots[slot].last_cover_hex[0] = '\0';
             rf_np_cover_retry_reset(&s_slots[slot].cover_retry);
             s_slots[slot].watch.watching = 0;
@@ -804,11 +843,11 @@ static void *np_send_worker(void *arg) {
             if (!s_cur.has_session) {
                 /* Already cleared and nothing is playing: stay quiet instead of sending META 0 every second. */
                 sl->known = (job.reports == sl->reports);
+                sl->has_started_text = 0;
                 memset(&sl->sent, 0, sizeof(sl->sent));
                 if (job.reports == sl->reports) sl->need_version_resend = 0;
             } else {
                 sl->known = 0;
-                sl->kick = 1; /* send current session right after clear */
             }
         } else {
             sl->cleared_once = 1;
@@ -818,10 +857,11 @@ static void *np_send_worker(void *arg) {
             sl->sent = job.st;
             sl->sent_vol_included = job.include_vol;
             sl->last_send_ms = sent_ms;
-            if (job.time_only) sl->last_time_sync_ms = sent_ms;
+            if (job.time_only || job.st.has_session) sl->last_time_sync_ms = sent_ms;
             if (job.st.has_session) {
                 snprintf(sl->last_meta_device, sizeof(sl->last_meta_device), "%s", job.st.device);
             } else {
+                sl->has_started_text = 0;
                 sl->last_meta_device[0] = '\0';
                 sl->last_cover_hex[0] = '\0';
                 rf_np_cover_retry_reset(&sl->cover_retry);
@@ -829,11 +869,9 @@ static void *np_send_worker(void *arg) {
             if (job.reports == sl->reports) sl->need_version_resend = 0;
         }
     } else if (rc == -2) {
-        sl->kick = 1;
+        /* preempted by radio_taken(); poll retries next tick */
     } else if (job.heard == sl->heard) {
         sl->silent = 1;
-    } else {
-        sl->kick = 1;
     }
     sl->inflight = 0;
     pthread_mutex_unlock(&s_np_lock);
@@ -860,6 +898,14 @@ static void cover_note_slot_result(uint8_t slot, const char *hash, int ok, int c
     pthread_mutex_unlock(&s_np_lock);
 }
 
+static void cover_worker_finish(void) {
+    pthread_mutex_lock(&s_np_lock);
+    s_cover_inflight = 0;
+    s_cover_inflight_hash[0] = '\0';
+    pthread_cond_broadcast(&s_cover_done_cond);
+    pthread_mutex_unlock(&s_np_lock);
+}
+
 static void *cover_stream_worker(void *arg) {
     cover_job_t job = *(cover_job_t *)arg;
     free(arg);
@@ -869,13 +915,13 @@ static void *cover_stream_worker(void *arg) {
     struct stat st;
     if (stat(path, &st) != 0 || st.st_size <= 0 || st.st_size > RF_MEDIA_COVER_MAX_BYTES) {
         cover_note_slot_result(job.slot, job.hash, 0, 1);
-        s_cover_inflight = 0;
+        cover_worker_finish();
         return NULL;
     }
     FILE *fp = fopen(path, "rb");
     if (!fp) {
         cover_note_slot_result(job.slot, job.hash, 0, 1);
-        s_cover_inflight = 0;
+        cover_worker_finish();
         return NULL;
     }
     uint32_t tot_bytes = (uint32_t)st.st_size;
@@ -884,7 +930,7 @@ static void *cover_stream_worker(void *arg) {
         fclose(fp);
         free(buf);
         cover_note_slot_result(job.slot, job.hash, 0, 1);
-        s_cover_inflight = 0;
+        cover_worker_finish();
         return NULL;
     }
     fclose(fp);
@@ -909,19 +955,19 @@ static void *cover_stream_worker(void *arg) {
     if (!started) {
         cover_note_slot_result(job.slot, job.hash, 0, !s_cover_abort && !radio_taken());
         free(buf);
-        s_cover_inflight = 0;
+        cover_worker_finish();
         return NULL;
     }
     if (g_ack_status == RF_ICON_STATUS_ALREADY_EXISTS) {
         cover_note_slot_result(job.slot, job.hash, 1, 0);
         free(buf);
-        s_cover_inflight = 0;
+        cover_worker_finish();
         return NULL;
     }
     if (g_ack_status != RF_ICON_STATUS_OK || g_ack_payload[4] != RF_PUSH_STREAMED) {
         cover_note_slot_result(job.slot, job.hash, 0, 1);
         free(buf);
-        s_cover_inflight = 0;
+        cover_worker_finish();
         return NULL;
     }
 
@@ -984,9 +1030,10 @@ static void *cover_stream_worker(void *arg) {
     }
     cover_note_slot_result(job.slot, job.hash, stored, !stored && !s_cover_abort && !radio_taken());
 
-    rf_set_power_mode(RF_PM_ACTIVE);
+    /* Do not drop RF_PM_TRANSFER out from under an OTA, config push, or icon push. */
+    if (!radio_taken()) rf_set_power_mode(RF_PM_ACTIVE);
     free(buf);
-    s_cover_inflight = 0;
+    cover_worker_finish();
     return NULL;
 }
 
@@ -1111,12 +1158,23 @@ void rf_now_playing_poll(void) {
             job->heard = sl->heard;
             job->now_ms = now;
             job->st = s_cur;
-            if (!force_clear && !time_only && (!sl->has_sent || !rf_np_same_track(&sl->sent, &s_cur))) {
-                job->gen = (uint8_t)(sl->gen + 1);
+            if (!force_clear && !time_only) {
+                /* Section 7: remember the last gen started and the text it stood for, so a
+                 * failed META never lets the next track reuse the same gen. */
+                if (!s_cur.has_session) {
+                    job->gen = sl->last_started_gen;
+                    sl->has_started_text = 0;
+                } else if (!sl->has_started_text || !rf_np_same_track(&sl->started_st, &s_cur)) {
+                    job->gen = (uint8_t)(sl->last_started_gen + 1);
+                    sl->last_started_gen = job->gen;
+                    sl->has_started_text = 1;
+                    sl->started_st = s_cur;
+                } else {
+                    job->gen = sl->last_started_gen;
+                }
             } else {
                 job->gen = sl->gen;
             }
-            sl->kick = 0;
             sl->inflight = 1;
             pthread_t th;
             if (rf_create_thread(&th, 64 * 1024, np_send_worker, job) == 0) {
@@ -1130,7 +1188,7 @@ void rf_now_playing_poll(void) {
 
         /* Cover streaming: only after META for same track is ACKed, while slot is watching,
          * and not during the 2 s yield after a key frame or backoff after a failed transfer. */
-        if (!s_cover_inflight && sl->watch.watching && s_cur.has_session &&
+        if (!s_cover_inflight && !radio_taken() && sl->watch.watching && s_cur.has_session &&
             (s_cur.flags & RF_NP_F_COVER) && s_cur.cover_hex[0] &&
             strcmp(sl->last_cover_hex, s_cur.cover_hex) != 0 &&
             rf_np_cover_should_try(&sl->cover_retry, s_cur.cover_hex, now) &&
@@ -1140,12 +1198,15 @@ void rf_now_playing_poll(void) {
                 cj->slot = (uint8_t)slot;
                 snprintf(cj->hash, sizeof(cj->hash), "%s", s_cur.cover_hex);
                 s_cover_abort = 0;
+                snprintf(s_cover_inflight_hash, sizeof(s_cover_inflight_hash), "%s", s_cur.cover_hex);
                 s_cover_inflight = 1;
                 pthread_t th;
                 if (rf_create_thread(&th, 64 * 1024, cover_stream_worker, cj) == 0) {
                     pthread_detach(th);
                 } else {
                     s_cover_inflight = 0;
+                    s_cover_inflight_hash[0] = '\0';
+                    pthread_cond_broadcast(&s_cover_done_cond);
                     free(cj);
                 }
             }

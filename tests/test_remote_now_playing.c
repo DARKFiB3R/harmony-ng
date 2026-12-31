@@ -169,6 +169,17 @@ int main(void) {
         CHECK(remote_cover_stream_active(), "cover stream stays active at +2.9 s");
         remote_cover_stream_tick(g_now_ms + 3000);
         CHECK(!remote_cover_stream_active(), "cover stream watchdog ends stream at +3.0 s");
+
+        /* Re-review #6: late chunk / ICON_END after watchdog close are safely ignored. */
+        uint8_t cp[25] = {0};
+        cp[2] = 10;
+        rf_frame_t chk;
+        rf_build_frame(&chk, 1, RF_MSG_ICON_CHUNK, 43, RF_FLAG_STREAM | RF_FLAG_ACK_REQ, cp, 13);
+        g_tx_count = 0;
+        CHECK(handle_icon_frame(&chk) && g_tx_count == 0, "late ICON_CHUNK ignored after watchdog close");
+        rf_frame_t endf;
+        rf_build_frame(&endf, 1, RF_MSG_ICON_END, 44, RF_FLAG_ACK_REQ, cp, 2);
+        CHECK(handle_icon_frame(&endf) && g_tx_count == 0, "late ICON_END ignored after watchdog close");
     }
 
     printf("[+] test_remote_now_playing: %d passed, %d failed\n", g_pass, g_fail);

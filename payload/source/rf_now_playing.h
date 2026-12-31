@@ -96,6 +96,7 @@ void rf_now_playing_on_key(uint8_t slot);
 void rf_now_playing_on_activity_change(const char *act_id);
 void rf_now_playing_handle_control(const rf_frame_t *f);
 void rf_now_playing_note_stream_ack(uint8_t slot, const uint8_t *payload);
+void rf_now_playing_abort_cover_wait(int timeout_ms);
 void rf_now_playing_poll(void);
 void rf_now_playing_reset_for_tests(void);
 

@@ -8,9 +8,11 @@
 #include "../payload/source/rf_plugin.h"
 #include "../payload/source/rf_blob.h"
 
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 static int g_pass = 0, g_fail = 0;
@@ -32,26 +34,103 @@ bool is_ota_busy(void) { return false; }
 bool rf_plugin_busy(void) { return false; }
 bool rf_blob_busy(void) { return false; }
 bool rf_config_push_active(void) { return false; }
+static int g_icon_push_active = 0;
+bool rf_icon_push_active(void) { return __atomic_load_n(&g_icon_push_active, __ATOMIC_ACQUIRE) != 0; }
 bool rf_keymap_volume_device(uint8_t slot, const char *act_id, char *out, size_t sz) {
     (void)slot; (void)act_id; (void)out; (void)sz;
     return false;
 }
+static pthread_mutex_t g_tx_mu = PTHREAD_MUTEX_INITIALIZER;
 static uint64_t g_test_now_ms = 1000;
 static int g_np_frames_sent = 0;
 static uint8_t g_last_np_state = 0xFF;
+static int g_fail_meta_acks = 0;
+static uint8_t g_np_log_part[64];
+static uint8_t g_np_log_gen[64];
+static int g_np_log_len = 0;
+static int g_cover_start_seen = 0;
+static int g_cover_end_seen = 0;
+static int g_cover_chunk_seen = 0;
+static int g_pm_active_calls = 0;
+static int g_pm_transfer_calls = 0;
+static char g_act_id[32] = "-1";
 
-void get_current_activity(char *out, size_t sz) { snprintf(out, sz, "-1"); }
-uint64_t get_monotonic_ms(void) { return g_test_now_ms; }
-int rf_send_frame(rf_frame_t *f) { (void)f; return 0; }
-int rf_send_frame_acked(rf_frame_t *f, int timeout_ms) {
-    (void)timeout_ms;
-    if (f && f->msg_type == RF_MSG_NOW_PLAYING) {
-        g_np_frames_sent++;
-        if (f->payload[0] == RF_NP_PART_META) g_last_np_state = f->payload[2];
+static void test_tx_reset(void) {
+    pthread_mutex_lock(&g_tx_mu);
+    g_np_frames_sent = 0;
+    g_last_np_state = 0xFF;
+    g_fail_meta_acks = 0;
+    g_np_log_len = 0;
+    g_cover_start_seen = 0;
+    g_cover_end_seen = 0;
+    g_cover_chunk_seen = 0;
+    g_pm_active_calls = 0;
+    g_pm_transfer_calls = 0;
+    pthread_mutex_unlock(&g_tx_mu);
+}
+
+void get_current_activity(char *out, size_t sz) {
+    pthread_mutex_lock(&g_tx_mu);
+    snprintf(out, sz, "%s", g_act_id);
+    pthread_mutex_unlock(&g_tx_mu);
+}
+uint64_t get_monotonic_ms(void) { return __atomic_load_n(&g_test_now_ms, __ATOMIC_ACQUIRE); }
+int rf_send_frame(rf_frame_t *f) {
+    if (f && f->msg_type == RF_MSG_ICON_CHUNK) {
+        pthread_mutex_lock(&g_tx_mu);
+        g_cover_chunk_seen++;
+        pthread_mutex_unlock(&g_tx_mu);
     }
     return 0;
 }
-int rf_set_power_mode(uint8_t mode) { (void)mode; return 0; }
+int rf_send_frame_acked(rf_frame_t *f, int timeout_ms) {
+    (void)timeout_ms;
+    if (!f) return -1;
+    if (f->msg_type == RF_MSG_NOW_PLAYING) {
+        pthread_mutex_lock(&g_tx_mu);
+        g_np_frames_sent++;
+        if (g_np_log_len < 64) {
+            g_np_log_part[g_np_log_len] = f->payload[0];
+            g_np_log_gen[g_np_log_len] = f->payload[1];
+            g_np_log_len++;
+        }
+        if (f->payload[0] == RF_NP_PART_META) {
+            if (g_fail_meta_acks > 0) {
+                g_fail_meta_acks--;
+                pthread_mutex_unlock(&g_tx_mu);
+                return -1;
+            }
+            g_last_np_state = f->payload[2];
+        }
+        pthread_mutex_unlock(&g_tx_mu);
+        return 0;
+    }
+    if (f->msg_type == RF_MSG_ICON_START && f->payload[0] == RF_ICON_TYPE_MEDIA_COVER) {
+        pthread_mutex_lock(&g_tx_mu);
+        g_cover_start_seen++;
+        pthread_mutex_unlock(&g_tx_mu);
+        g_ack_status = RF_ICON_STATUS_OK;
+        memset(g_ack_payload, 0, sizeof(g_ack_payload));
+        g_ack_payload[4] = RF_PUSH_STREAMED;
+        g_ack_payload[5] = RF_ICON_TYPE_MEDIA_COVER;
+        return 0;
+    }
+    if (f->msg_type == RF_MSG_ICON_END) {
+        pthread_mutex_lock(&g_tx_mu);
+        g_cover_end_seen++;
+        pthread_mutex_unlock(&g_tx_mu);
+        g_ack_status = 0x00;
+        return 0;
+    }
+    return 0;
+}
+int rf_set_power_mode(uint8_t mode) {
+    pthread_mutex_lock(&g_tx_mu);
+    if (mode == RF_PM_ACTIVE) g_pm_active_calls++;
+    else if (mode == RF_PM_TRANSFER) g_pm_transfer_calls++;
+    pthread_mutex_unlock(&g_tx_mu);
+    return 0;
+}
 int http_request_local(int port, const char *method, const char *path, const char *body,
                        char *resp, size_t resp_sz, int timeout_ms) {
     (void)port; (void)method; (void)path; (void)body; (void)resp; (void)resp_sz; (void)timeout_ms;
@@ -68,8 +147,8 @@ int main(void) {
     CHECK(rf_is_valid_frame(raw, sizeof(raw)) == 1, "rf_is_valid_frame accepts 0x3F");
     raw[5] = RF_MSG_MEDIA_CONTROL;
     CHECK(rf_is_valid_frame(raw, sizeof(raw)) == 1, "rf_is_valid_frame accepts 0x48");
-    raw[5] = 0x52;
-    CHECK(rf_is_valid_frame(raw, sizeof(raw)) == 0, "rf_is_valid_frame rejects 0x52");
+    raw[5] = 0x54;
+    CHECK(rf_is_valid_frame(raw, sizeof(raw)) == 0, "rf_is_valid_frame rejects 0x54");
 
     /* 2. UTF-8 boundary cutting. */
     const char *utf8 = "aaaaaaaaaaaaaaaaaaaaa\xc5\x82"; /* 21 'a' + 2-byte 'ł' (23 bytes) */
@@ -229,6 +308,243 @@ int main(void) {
         CHECK(rf_np_cover_should_try(&cr, h2, 21001) == 1, "new cover hash resets backoff immediately");
         rf_np_cover_note_result(&cr, h2, 1, 22000);
         CHECK(cr.fail_count == 0 && cr.gave_up == 0, "success clears retry state");
+    }
+
+    /* 11. Re-review #2: Track A (title+artist) with 3 lost META ACKs, then Track B (title only).
+     * Track B MUST advance gen so the remote never keeps A's title or mixes A's artist with B. */
+    {
+        rf_now_playing_reset_for_tests();
+        memset(g_paired_remotes, 0, sizeof(g_paired_remotes));
+        memset(g_remote_versions, 0, sizeof(g_remote_versions));
+        g_paired_remotes[0].active = true;
+        g_remote_versions[0].caps = RF_CAP_NOW_PLAYING;
+        __atomic_store_n(&g_icon_push_active, 0, __ATOMIC_RELEASE);
+        test_tx_reset();
+        pthread_mutex_lock(&g_tx_mu);
+        snprintf(g_act_id, sizeof(g_act_id), "10");
+        g_fail_meta_acks = 3;
+        pthread_mutex_unlock(&g_tx_mu);
+        __atomic_store_n(&g_test_now_ms, 10000ULL, __ATOMIC_RELEASE);
+
+        /* First satisfy the initial force_clear META 0. */
+        cJSON *init_a = cJSON_Parse("{\"ok\":true,\"activity\":\"10\",\"device\":\"dev1\",\"position\":0,"
+                                    "\"state\":{\"playing\":\"playing\",\"title\":\"Track A\",\"artist\":\"A artist\"}}");
+        CHECK(rf_now_playing_set_json(init_a) == 0, "set Track A snapshot");
+        cJSON_Delete(init_a);
+        /* Let initial META 0 succeed without burning g_fail_meta_acks. */
+        pthread_mutex_lock(&g_tx_mu);
+        g_fail_meta_acks = 0;
+        pthread_mutex_unlock(&g_tx_mu);
+        rf_now_playing_poll();
+        for (int w = 0; w < 50; w++) {
+            pthread_mutex_lock(&g_tx_mu);
+            int seen = g_np_frames_sent;
+            pthread_mutex_unlock(&g_tx_mu);
+            if (seen >= 1) break;
+            usleep(5000);
+        }
+        usleep(30000);
+
+        /* Track A: fail all 3 META ACKs. */
+        test_tx_reset();
+        pthread_mutex_lock(&g_tx_mu);
+        g_fail_meta_acks = 3;
+        pthread_mutex_unlock(&g_tx_mu);
+        __atomic_store_n(&g_test_now_ms, 12000ULL, __ATOMIC_RELEASE);
+        rf_now_playing_poll();
+        for (int w = 0; w < 100; w++) {
+            pthread_mutex_lock(&g_tx_mu);
+            int fm = g_fail_meta_acks;
+            pthread_mutex_unlock(&g_tx_mu);
+            if (fm == 0) break;
+            usleep(5000);
+        }
+        usleep(30000);
+        pthread_mutex_lock(&g_tx_mu);
+        int a_len = g_np_log_len;
+        uint8_t a_gen = 0;
+        int a_has_meta = 0;
+        for (int i = 0; i < a_len; i++) {
+            if (g_np_log_part[i] == RF_NP_PART_META) { a_gen = g_np_log_gen[i]; a_has_meta = 1; }
+        }
+        pthread_mutex_unlock(&g_tx_mu);
+        CHECK(a_has_meta == 1, "Track A sent META (ACKs lost)");
+
+        /* Wake slot from silent with a sync request, then switch to Track B (no artist). */
+        rf_now_playing_on_sync_request(1);
+        test_tx_reset();
+        cJSON *tb = cJSON_Parse("{\"ok\":true,\"activity\":\"10\",\"device\":\"dev1\",\"position\":0,"
+                                "\"state\":{\"playing\":\"playing\",\"title\":\"Track B\"}}");
+        CHECK(rf_now_playing_set_json(tb) == 0, "set Track B snapshot");
+        cJSON_Delete(tb);
+        __atomic_store_n(&g_test_now_ms, 14000ULL, __ATOMIC_RELEASE);
+        rf_now_playing_poll();
+        for (int w = 0; w < 100; w++) {
+            pthread_mutex_lock(&g_tx_mu);
+            int seen = g_last_np_state;
+            pthread_mutex_unlock(&g_tx_mu);
+            if (seen == RF_NP_PLAYING) break;
+            usleep(5000);
+        }
+        usleep(30000);
+        pthread_mutex_lock(&g_tx_mu);
+        int b_len = g_np_log_len;
+        uint8_t b_gen = 0;
+        int b_has_artist = 0, b_has_title = 0, b_has_meta = 0;
+        for (int i = 0; i < b_len; i++) {
+            if (g_np_log_part[i] == RF_NP_PART_TITLE) b_has_title = 1;
+            if (g_np_log_part[i] == RF_NP_PART_ARTIST || g_np_log_part[i] == RF_NP_PART_ARTIST2) b_has_artist = 1;
+            if (g_np_log_part[i] == RF_NP_PART_META) { b_gen = g_np_log_gen[i]; b_has_meta = 1; }
+        }
+        pthread_mutex_unlock(&g_tx_mu);
+        CHECK(b_has_title && b_has_meta && !b_has_artist, "Track B sends title+META with no artist");
+        CHECK(b_gen == (uint8_t)(a_gen + 1), "Track B increments gen after Track A's lost META");
+    }
+
+    /* 12. Re-review #3, #4, #5:
+     * - same-cover volume/pause/seek updates do NOT abort an in-flight cover
+     * - rf_icon_push_active() prevents starting a new cover
+     * - aborting a cover while radio_taken() is true does NOT call rf_set_power_mode(RF_PM_ACTIVE) */
+    {
+        mkdir(RF_MEDIA_COVER_CACHE_DIR, 0755);
+        const char *ch1 = "aabbccddeeff0011";
+        char cpath[128];
+        snprintf(cpath, sizeof(cpath), "%s/%s.png", RF_MEDIA_COVER_CACHE_DIR, ch1);
+        FILE *cf = fopen(cpath, "wb");
+        if (cf) {
+            uint8_t dummy[66];
+            memset(dummy, 0x42, sizeof(dummy));
+            fwrite(dummy, 1, sizeof(dummy), cf);
+            fclose(cf);
+        }
+
+        rf_now_playing_reset_for_tests();
+        memset(g_paired_remotes, 0, sizeof(g_paired_remotes));
+        memset(g_remote_versions, 0, sizeof(g_remote_versions));
+        g_paired_remotes[0].active = true;
+        g_remote_versions[0].caps = RF_CAP_NOW_PLAYING;
+        test_tx_reset();
+        pthread_mutex_lock(&g_tx_mu);
+        snprintf(g_act_id, sizeof(g_act_id), "10");
+        pthread_mutex_unlock(&g_tx_mu);
+
+        /* Enable watch (2 sync requests within 2 s) and block covers via rf_icon_push_active. */
+        __atomic_store_n(&g_icon_push_active, 1, __ATOMIC_RELEASE);
+        __atomic_store_n(&g_test_now_ms, 20000ULL, __ATOMIC_RELEASE);
+        rf_now_playing_on_sync_request(1);
+        __atomic_store_n(&g_test_now_ms, 20500ULL, __ATOMIC_RELEASE);
+        rf_now_playing_on_sync_request(1);
+        cJSON *cv = cJSON_Parse("{\"ok\":true,\"activity\":\"10\",\"device\":\"dev1\",\"position\":10,"
+                                "\"state\":{\"playing\":\"playing\",\"title\":\"CoverSong\",\"volume\":0.5,"
+                                "\"coverHash\":\"aabbccddeeff0011\"}}");
+        CHECK(rf_now_playing_set_json(cv) == 0, "set cover snapshot");
+        cJSON_Delete(cv);
+        rf_now_playing_poll();
+        usleep(30000);
+        pthread_mutex_lock(&g_tx_mu);
+        int cs_blocked = g_cover_start_seen;
+        pthread_mutex_unlock(&g_tx_mu);
+        CHECK(cs_blocked == 0, "no cover starts while rf_icon_push_active() is true");
+
+        /* Release icon push, let initial META 0 + full META settle. */
+        __atomic_store_n(&g_icon_push_active, 0, __ATOMIC_RELEASE);
+        __atomic_store_n(&g_test_now_ms, 21000ULL, __ATOMIC_RELEASE);
+        rf_now_playing_poll(); /* force_clear */
+        for (int w = 0; w < 50; w++) {
+            pthread_mutex_lock(&g_tx_mu);
+            int np = g_np_frames_sent;
+            pthread_mutex_unlock(&g_tx_mu);
+            if (np >= 1) break;
+            usleep(5000);
+        }
+        usleep(20000);
+        __atomic_store_n(&g_test_now_ms, 22500ULL, __ATOMIC_RELEASE);
+        rf_now_playing_poll(); /* Track META */
+        for (int w = 0; w < 50; w++) {
+            pthread_mutex_lock(&g_tx_mu);
+            int st_seen = g_last_np_state;
+            pthread_mutex_unlock(&g_tx_mu);
+            if (st_seen == RF_NP_PLAYING) break;
+            usleep(5000);
+        }
+        usleep(20000);
+        /* Keep watch alive and trigger cover transfer. */
+        rf_now_playing_on_sync_request(1);
+        __atomic_store_n(&g_test_now_ms, 24000ULL, __ATOMIC_RELEASE);
+        rf_now_playing_poll();
+        for (int w = 0; w < 50; w++) {
+            pthread_mutex_lock(&g_tx_mu);
+            int cs = g_cover_chunk_seen;
+            pthread_mutex_unlock(&g_tx_mu);
+            if (cs >= 3) break;
+            usleep(5000);
+        }
+        /* Post a volume update with the SAME coverHash; cover must NOT abort. */
+        cJSON *vol = cJSON_Parse("{\"ok\":true,\"activity\":\"10\",\"device\":\"dev1\",\"position\":11,"
+                                 "\"state\":{\"playing\":\"paused\",\"title\":\"CoverSong\",\"volume\":0.6,"
+                                 "\"coverHash\":\"aabbccddeeff0011\"}}");
+        CHECK(rf_now_playing_set_json(vol) == 0, "post same-cover volume/pause update");
+        cJSON_Delete(vol);
+        /* Deliver stream ACK for all 3 chunks (66 bytes / 22 = 3). */
+        uint8_t sack[25] = {0};
+        sack[2] = 3;
+        sack[4] = RF_PUSH_STREAMED;
+        rf_now_playing_note_stream_ack(1, sack);
+        for (int w = 0; w < 50; w++) {
+            pthread_mutex_lock(&g_tx_mu);
+            int ce = g_cover_end_seen;
+            pthread_mutex_unlock(&g_tx_mu);
+            if (ce >= 1) break;
+            usleep(10000);
+        }
+        pthread_mutex_lock(&g_tx_mu);
+        int cs1 = g_cover_start_seen, ce1 = g_cover_end_seen;
+        pthread_mutex_unlock(&g_tx_mu);
+        if (!(cs1 == 1 && ce1 == 1)) fprintf(stderr, "DEBUG cs1=%d ce1=%d\n", cs1, ce1);
+        CHECK(cs1 == 1 && ce1 == 1, "same-cover state update does not abort/restart cover stream");
+
+        /* Now start a second cover and preempt it with rf_icon_push_active() + abort_cover_wait():
+         * rf_set_power_mode(RF_PM_ACTIVE) MUST NOT be called. */
+        const char *ch2 = "2233445566778899";
+        char cpath2[128];
+        snprintf(cpath2, sizeof(cpath2), "%s/%s.png", RF_MEDIA_COVER_CACHE_DIR, ch2);
+        cf = fopen(cpath2, "wb");
+        if (cf) {
+            uint8_t dummy[66];
+            memset(dummy, 0x55, sizeof(dummy));
+            fwrite(dummy, 1, sizeof(dummy), cf);
+            fclose(cf);
+        }
+        test_tx_reset();
+        cJSON *cv2 = cJSON_Parse("{\"ok\":true,\"activity\":\"10\",\"device\":\"dev1\",\"position\":12,"
+                                 "\"state\":{\"playing\":\"playing\",\"title\":\"CoverSong2\","
+                                 "\"coverHash\":\"2233445566778899\"}}");
+        CHECK(rf_now_playing_set_json(cv2) == 0, "set second cover snapshot");
+        cJSON_Delete(cv2);
+        rf_now_playing_on_sync_request(1);
+        __atomic_store_n(&g_test_now_ms, 26000ULL, __ATOMIC_RELEASE);
+        rf_now_playing_poll(); /* META for CoverSong2 */
+        usleep(40000);
+        rf_now_playing_on_sync_request(1);
+        __atomic_store_n(&g_test_now_ms, 27500ULL, __ATOMIC_RELEASE);
+        rf_now_playing_poll(); /* starts cover 2 */
+        for (int w = 0; w < 50; w++) {
+            pthread_mutex_lock(&g_tx_mu);
+            int ch = g_cover_chunk_seen;
+            pthread_mutex_unlock(&g_tx_mu);
+            if (ch >= 1) break;
+            usleep(5000);
+        }
+        __atomic_store_n(&g_icon_push_active, 1, __ATOMIC_RELEASE);
+        rf_now_playing_abort_cover_wait(1000);
+        pthread_mutex_lock(&g_tx_mu);
+        int pm_act = g_pm_active_calls, ce2 = g_cover_end_seen;
+        pthread_mutex_unlock(&g_tx_mu);
+        CHECK(pm_act == 0 && ce2 == 0, "preempted cover does not send ICON_END or drop RF_PM_ACTIVE");
+        __atomic_store_n(&g_icon_push_active, 0, __ATOMIC_RELEASE);
+
+        unlink(cpath);
+        unlink(cpath2);
     }
 
     printf("[+] test_rf_now_playing: %d passed, %d failed\n", g_pass, g_fail);
