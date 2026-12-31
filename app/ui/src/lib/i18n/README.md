@@ -86,6 +86,10 @@ and warns in development. A category the language does not define falls back to 
 A translation must keep every `{placeholder}` of the English text, with the same spelling and
 the same number of occurrences, and add none. The checker enforces this.
 
+French is written with normal spaces inside « » and before `:`, `;`, `?` and `!`. The build makes them
+no-break spaces (U+00A0), so no line starts with one of these marks. A test on French compares with
+U+00A0 when it reads a text through `t()`; Testing Library and Playwright read it as a space.
+
 `terms.*` is the glossary: `nav.*`, `counts.*` and every other key that names the same thing must
 reuse its word, with the language's normal plural or inflection, so each term is translated once
 and the wording stays the same across the app.

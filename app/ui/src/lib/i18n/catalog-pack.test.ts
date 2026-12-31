@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import ts from 'typescript';
 import { describe, expect, it, vi } from 'vitest';
 import { packCatalogs } from '../../../scripts/pack-catalogs';
-import { keysOf, packMessages, unpackMessages } from './catalog-pack';
+import { keysOf, packMessages, unpackMessages, withFrenchSpaces } from './catalog-pack';
 import catalogKeys from './catalog-keys';
 import en, { type Catalog } from './locales/en';
 
@@ -136,6 +136,50 @@ describe('catalog packing', () => {
   });
 });
 
+describe('withFrenchSpaces()', () => {
+  // Written out: a no-break space cannot be told from a normal one in the source.
+  const nbsp = '\u00a0';
+
+  it.each([
+    ['Touche « OK » : rien', `Touche «${nbsp}OK${nbsp}»${nbsp}: rien`],
+    ['Supprimer {name} ?', `Supprimer {name}${nbsp}?`],
+    ['Trop long ; raccourcissez !', `Trop long${nbsp}; raccourcissez${nbsp}!`],
+    [
+      'Dites « Quoi ? », (ou « Non ! »).',
+      `Dites «${nbsp}Quoi${nbsp}?${nbsp}», (ou «${nbsp}Non${nbsp}!${nbsp}»).`,
+    ],
+  ])('keeps the punctuation of "%s" with its word', (written, shown) => {
+    expect(withFrenchSpaces(written)).toBe(shown);
+  });
+
+  it('does every plural form', () => {
+    expect(withFrenchSpaces({ one: '{count} pas : {a}', other: '{count} pas : {b}' })).toEqual({
+      one: `{count} pas${nbsp}: {a}`,
+      other: `{count} pas${nbsp}: {b}`,
+    });
+  });
+
+  it.each([
+    'https://example.com:8443/?a=1;b=2',
+    'De 10:30 à 11:45',
+    'BT:SCRIPT: et un script, ou G:<protocole>:…',
+    'Un mot :valeur',
+    `Déjà fait${nbsp}: rien`,
+  ])('leaves "%s" as it is', (text) => {
+    expect(withFrenchSpaces(text)).toBe(text);
+  });
+
+  it('leaves no space a line can break at in French, and touches no other language', async () => {
+    const textsOf = async (code: string) => JSON.stringify(await built[`./locales/${code}.ts`]());
+    const french = await textsOf('fr');
+
+    expect(french.match(/[^"]{0,30}(?:« | »| [:;?!](?=[ »)…"]))/g)).toBeNull();
+    expect(french).toContain(`${nbsp}:`);
+    for (const code of ['de', 'en', 'es', 'it', 'nb', 'nl', 'nn'])
+      expect(await textsOf(code)).not.toContain(nbsp);
+  });
+});
+
 describe('packCatalogs()', () => {
   it('packs a catalogue without importing English, and watches it', async () => {
     const { result, context } = await transform(evaluate(sources['./locales/fr.ts']));
@@ -180,6 +224,9 @@ describe('packCatalogs()', () => {
   });
 
   it.each(Object.keys(built))('loads %s with every message as written', async (path) => {
-    expect(await built[path]()).toEqual(evaluate(sources[path]));
+    const written = evaluate(sources[path]);
+    const { messages } = packMessages(en, written);
+    const shown = path === './locales/fr.ts' ? messages.map(withFrenchSpaces) : messages;
+    expect(await built[path]()).toEqual(unpackMessages(catalogKeys, shown));
   });
 });
