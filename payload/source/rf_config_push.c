@@ -598,6 +598,28 @@ static bool touch_key_in_layer(const cJSON *layers, const char *act_id, const ch
     return false;
 }
 
+/* The map must list each configurable page exactly once. */
+static uint8_t act_swipe_order(const cJSON *aobj) {
+    static const char *const names[] = {
+        [RF_ACT_PAGE_COMMANDS] = "commands",
+        [RF_ACT_PAGE_NUMPAD] = "numpad",
+        [RF_ACT_PAGE_FAVORITES] = "favorites",
+    };
+    const cJSON *order = cJSON_GetObjectItemCaseSensitive(aobj, "swipeOrder");
+    if (!cJSON_IsArray(order) || cJSON_GetArraySize(order) != RF_ACT_PAGE_COUNT) return 0;
+
+    uint8_t packed = 0;
+    for (int i = 0; i < RF_ACT_PAGE_COUNT; i++) {
+        const cJSON *item = cJSON_GetArrayItem(order, i);
+        if (!cJSON_IsString(item)) return 0;
+        int page = 0;
+        while (page < RF_ACT_PAGE_COUNT && strcmp(item->valuestring, names[page]) != 0) page++;
+        if (page == RF_ACT_PAGE_COUNT) return 0;
+        packed |= (uint8_t)(page << (2 * i));
+    }
+    return packed != RF_ACT_SWIPE_ORDER_DEFAULT && rf_act_swipe_order_valid(packed) ? packed : 0;
+}
+
 static void *config_push_once(void *arg) {
     (void)arg;
     static pthread_mutex_t push_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -1136,6 +1158,8 @@ static void *config_push_once(void *arg) {
             int n = 0;
             uint32_t scaps = (target_slot >= 1 && target_slot <= MAX_PAIRED_REMOTES)
                              ? g_remote_versions[target_slot - 1].caps : 0;
+            bool can_swipe_order = target_slot >= 1 && target_slot <= MAX_PAIRED_REMOTES &&
+                (g_remote_versions[target_slot - 1].caps13 & RF_CAP13_ACT_SWIPE_ORDER);
             int act_ui_opts = (scaps & RF_CAP_ACT_UI_OPTS) != 0;
             int btn_layout = (scaps & RF_CAP_BUTTON_LAYOUT) != 0;
             if (entries) {
@@ -1206,6 +1230,15 @@ static void *config_push_once(void *arg) {
                         cJSON *aobj = cJSON_GetObjectItemCaseSensitive(map_acts, ctxs[ci]);
                         /* the no-activity context: "-1", else the "default" entry the key lookup also takes */
                         if (ci == 0 && !aobj) aobj = cJSON_GetObjectItemCaseSensitive(map_acts, "default");
+                        if (ci > 0 && can_swipe_order) {
+                            uint8_t order = act_swipe_order(aobj);
+                            if (order) {
+                                uint8_t ap[] = { (uint8_t)(ci - 1), order };
+                                rf_build_frame(&f, target_slot, RF_MSG_ACT_SWIPE_ORDER, ++g_tx_seq,
+                                               RF_FLAG_ACK_REQ, ap, sizeof(ap));
+                                push_queue_add(&queue[t], &f);
+                            }
+                        }
                         uint8_t aflags = ci > 0 && acts[ci - 1].music ? RF_ACT_FLAG_MUSIC : 0;
                         cJSON *jnd = cJSON_GetObjectItemCaseSensitive(aobj, "numpadDisabled");
                         cJSON *jfe = cJSON_GetObjectItemCaseSensitive(aobj, "favoritesEnabled");

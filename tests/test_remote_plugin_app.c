@@ -514,6 +514,17 @@ static void test_page(void) {
     CHECK(ui_top_nav_pages(pages, 8, &cur) == 4 && cur == 0 && pages[1] == VIEW_APP && pages[2] == VIEW_DEVICE_BROWSER, "the page is right after the activities");
     snprintf(g_active_activity_id, sizeof(g_active_activity_id), "5");
     CHECK(ui_top_nav_pages(pages, 8, NULL) >= 5 && pages[1] == VIEW_APP && pages[2] == VIEW_DEVICES, "and before the running activity's commands");
+    bool numpad_enabled = g_numpad_enabled;
+    g_numpad_enabled = true;
+    g_rf_activity_count = 1;
+    snprintf(g_rf_activities[0].id, sizeof(g_rf_activities[0].id), "5");
+    g_rf_activities[0].swipe_order = 0x21; /* number pad, commands, favourites */
+    CHECK(ui_go_forward() && g_current_view == VIEW_APP, "the app page comes before a custom order");
+    CHECK(ui_go_forward() && g_current_view == VIEW_NUMPAD, "the app page advances to the first custom page");
+    CHECK(ui_go_back() && g_current_view == VIEW_APP, "the first custom page goes back to the app page");
+    g_rf_activity_count = 0;
+    g_numpad_enabled = numpad_enabled;
+    g_current_view = VIEW_ACTIVITIES;
     g_active_activity_id[0] = '\0';
 
     /* a swipe opens it, and only then its app starts */

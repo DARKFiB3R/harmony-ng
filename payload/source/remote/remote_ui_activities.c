@@ -27,8 +27,7 @@ static char s_first_page_act[sizeof(g_active_activity_id)];
 
 /* The first page of the running activity act_id: the page the remote map asks for (startPage,
  * RF_ACT_START_* of RF_MSG_ACT_FLAGS), its number pad or its favourites, when that page is shown
- * (the pad on, favourites on and not empty), else its commands. The swipes between the pages stay
- * as they are: a left-to-right swipe from the pad or the favourites goes back towards the commands.
+ * (the pad on, favourites on and not empty), else its commands. The swipe order is independent.
  * Only for the activity the remote holds as running: the page's keys act in that one (a switch the
  * progress bar ended before the Hub reported it lands on the commands). */
 static void open_activity_first_page(const char *act_id) {

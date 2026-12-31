@@ -11,7 +11,7 @@
     RemoteSlotConfig,
     RemoteSlotMap,
   } from '../../../lib/services/types';
-  import { OFF_ID, type StartPage } from './binding-source';
+  import { OFF_ID, SWIPE_ORDERS, type StartPage } from './binding-source';
   import type { MapContext } from './button-map';
   import RemotePicture, { type KeyState } from './RemotePicture.svelte';
   import PadSection from './PadSection.svelte';
@@ -59,6 +59,8 @@
     onstartapp: (id: string) => void;
     /** The apps on the slot's remote, null while the Hub has not said. */
     apps: readonly RemoteApp[] | null;
+    swipeOrder: string;
+    onswipeorder: (order: string) => void;
     http: Pick<HubHttpClient, 'get' | 'baseUrl'>;
     activities: readonly Activity[];
     devices: readonly Device[];
@@ -86,6 +88,8 @@
     startApp,
     onstartapp,
     apps,
+    swipeOrder,
+    onswipeorder,
     http,
     activities,
     devices,
@@ -194,6 +198,16 @@
             onchange={onstartapp}
           />
         {/if}
+        <SelectField
+          label={t('remote_map.swipe_order')}
+          hint={t('remote_map.swipe_order_hint')}
+          value={swipeOrder}
+          options={SWIPE_ORDERS.map((pages) => ({
+            value: pages.join(','),
+            label: pages.map((page) => t(`remote_map.start_page_${page}`)).join(' → '),
+          }))}
+          onchange={onswipeorder}
+        />
         <SelectField
           label={t('remote_map.numpad_device')}
           hint={t('remote_map.numpad_device_hint')}

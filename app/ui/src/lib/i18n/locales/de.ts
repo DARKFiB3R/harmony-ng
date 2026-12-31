@@ -1161,12 +1161,15 @@ const de: Catalog = {
     view_buttons: 'Tasten',
     view_devices: 'Geräte',
     numpad: 'Ziffernblock',
-    numpad_hint: 'Eine Seite des Aktivitätsbildschirms: auf der Fernbedienung nach links wischen.',
+    numpad_hint:
+      'Wischen Sie auf der Fernbedienung nach links oder rechts, um den Ziffernblock zu erreichen.',
     numpad_on: 'Ziffernblock in dieser Aktivität',
     numpad_off_remote: 'In den Einstellungen der Fernbedienung für alle Aktivitäten aus.',
     start_page: 'Öffnet mit',
+    swipe_order: 'Wischreihenfolge',
+    swipe_order_hint: 'Nicht verfügbare Seiten werden übersprungen.',
     start_page_hint:
-      'Die Seite, mit der die Aktivität beginnt. Die Wischgesten behalten ihre Reihenfolge (Befehle, Ziffernblock, Favoriten); eine ausgeschaltete oder leere Seite öffnet die Befehle.',
+      'Die Seite, mit der die Aktivität beginnt. Eine ausgeschaltete oder leere Seite öffnet die Befehle.',
     start_page_commands: 'Befehle',
     start_page_numpad: 'Ziffernblock',
     start_page_favorites: 'Favoriten',

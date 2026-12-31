@@ -278,16 +278,14 @@ int main(void) {
         CHECK(rf_is_valid_frame(hub, sizeof(hub)));
         CHECK(rf_is_valid_frame(rem, sizeof(rem)));
     }
-    /* 0x46 (icons of device entries), 0x47 (the pulse of a long press), 0x49 (the receiver on the volume keys),
-       0x4A-0x50 (the step of a switch, Help's fixes, a page, an activity's app, open_page, touch-key binds) are taken,
-       the numbers between and after them (including RF_MSG_FETCH 0x51) are not */
-    for (int t = RF_MSG_DEVICE_CMD_ICONS; t <= RF_MSG_TOUCH_KEY_BIND + 1; t++) {
+    /* 0x46-0x47, 0x49-0x50 and 0x52 pass. Fetch (0x51) is intentionally dropped. */
+    for (int t = RF_MSG_DEVICE_CMD_ICONS; t <= RF_MSG_ACT_SWIPE_ORDER + 1; t++) {
         uint8_t hub[30] = { 0x12, 1, 0x40, (uint8_t)t };
         uint8_t rem[32] = { RF_REPORT_ID, 1, 0x12, 1, 0x40, (uint8_t)t };
         int taken = t == RF_MSG_DEVICE_CMD_ICONS || t == RF_MSG_KEY_FEEDBACK || t == RF_MSG_RECEIVER_INFO ||
                      t == RF_MSG_STEP_STATE || t == RF_MSG_FIX_REQUEST || t == RF_MSG_FIX_STATUS ||
                      t == RF_MSG_ACT_PAGE || t == RF_MSG_ACT_APP ||
-                     t == RF_MSG_OPEN_PAGE || t == RF_MSG_TOUCH_KEY_BIND;
+                     t == RF_MSG_OPEN_PAGE || t == RF_MSG_TOUCH_KEY_BIND || t == RF_MSG_ACT_SWIPE_ORDER;
         CHECK(!rf_is_valid_frame(hub, sizeof(hub)) == !taken);
         CHECK(!rf_is_valid_frame(rem, sizeof(rem)) == !taken);
     }

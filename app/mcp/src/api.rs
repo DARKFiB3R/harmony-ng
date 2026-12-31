@@ -1024,6 +1024,15 @@ fn sanitize_binding_map(v: &Value) -> Value {
                     Value::Array(arr.iter().take(64).map(sanitize_binding).collect()),
                 );
             }
+            Value::Array(pages)
+                if ck == "swipeOrder"
+                    && pages.len() == 3
+                    && ["commands", "numpad", "favorites"]
+                        .iter()
+                        .all(|page| pages.iter().any(|value| value.as_str() == Some(*page))) =>
+            {
+                out.insert(ck, val.clone());
+            }
             Value::Array(_) if ck == "deviceOrder" => {
                 out.insert(ck, json!(sanitize_device_ids(val)));
             }

@@ -291,6 +291,7 @@ All application messages are encapsulated in the payload section of Report `0x12
 | `0x4F` | `RF_MSG_OPEN_PAGE` | Hub -> Remote | Open a page of the remote's own screen (no ACK); only to remotes that report `RF_CAP13_OPEN_PAGE` in `VERSION_REPORT` `payload[13]` |
 | `0x50` | `RF_MSG_TOUCH_KEY_BIND` | Hub -> Remote | The bindings of the touch keys Star and Home (ACK'd); only to remotes that report `RF_CAP13_TOUCH_KEYS` in `VERSION_REPORT` `payload[13]` |
 | `0x51` | `RF_MSG_FETCH` | Remote -> Hub | Empty, never answered: fetches a frame the Hub has queued (see `RF_MSG_BUTTON_PRESS`) |
+| `0x52` | `RF_MSG_ACT_SWIPE_ORDER` | Hub -> Remote | Custom activity swipe order (ACK'd); only to remotes reporting `RF_CAP13_ACT_SWIPE_ORDER` |
 
 The remote sets no ACK request flag on `RF_MSG_BATTERY_STATUS`, `RF_MSG_REMOTE_CONFIG_BACKUP`, `RF_MSG_VERSION_REPORT`, `RF_MSG_UNIT_ID` and `RF_MSG_OTA_REQUEST`; the Hub answers each of them with `RF_MSG_ACK` all the same (not the first two while an RF OTA runs).
 
@@ -406,6 +407,7 @@ The remote sets no ACK request flag on `RF_MSG_BATTERY_STATUS`, `RF_MSG_REMOTE_C
 - `payload[13]`: Capabilities, a third bit mask (`RF_CAP13_*`), `0` from older remotes:
   `0x01` (`RF_CAP13_OPEN_PAGE`) takes `RF_MSG_OPEN_PAGE`; `0x02` (`RF_CAP13_TOUCH_KEYS`) takes
   `RF_MSG_TOUCH_KEY_BIND` and sends the keys `0x0FFB` and `0x0FFC`.
+- Bit `0x04` (`RF_CAP13_ACT_SWIPE_ORDER`) takes `RF_MSG_ACT_SWIPE_ORDER` and makes the Hub push again.
 
 The remote sends this report when its link first comes up, every 24 hours, and before each full config request, so a Hub that restarted learns the capabilities before it builds the push. The Hub keeps them in `/data/harmony/remote_slot<N>_version.json` (`caps`, and `caps9`, `plugin_api`, `theme_api` and `max_activities` when they are not 0). A remote drops frame types it doesn't know without an ACK, so the Hub must not send newer frame types to a remote that doesn't report them. The config push depends on the capabilities (Warmup steps, Help keys, device-page icons, Home Assistant pages): when a known remote reports other capabilities (`caps`, or `RF_CAP9_DEVICE_ICONS`, `RF_CAP9_HA_LIGHT_COLOR`, `RF_CAP9_HA_OWN_ORDER` or `RF_CAP9_HA_CLIMATE` of `caps9`, or another number of activities, `0` as 24) with the current config version (an update, or `init.sh` falling back to `remote_ui.bak`), the Hub raises its config version, so the remote asks for a new push. An update of the Hub that pushes something new about the same settings raises it too: `hub_rf` keeps the number `RF_PUSH_REVISION` (`rf_config_push.h`) behind the config version in `/data/harmony/config_version` and raises the version once at its start when that number is another one or missing.
 
@@ -532,6 +534,15 @@ bindings until the commit, which replaces them all; begin and commit alone clear
 - `payload[2]`: `1` a page, `2` an app, `3` the Hub; `payload[3]`: the page (`RF_PAGE_*`)
 - `payload[4..5]`: time for a double press in ms, little-endian, `0` for the default
 - `payload[6..21]`: the app's id, NUL-padded
+
+#### `RF_MSG_ACT_SWIPE_ORDER` (`0x52`)
+Hub -> remote, ACK'd, after the activity list, for activities with a valid custom `swipeOrder`.
+Only sent to remotes reporting `RF_CAP13_ACT_SWIPE_ORDER` (bit `0x04` in VERSION_REPORT
+`payload[13]`).
+- `payload[0]`: The index from the activity's `RF_MSG_ACTIVITY_LIST_CHUNK`.
+- `payload[1]`: Three page IDs in bits 0..1, 2..3 and 4..5 in swipe order. The IDs are
+  `0` for commands, `1` for number pad and `2` for favourites. Each must occur exactly once.
+  A new activity list clears any previous order, and missing, invalid or explicitly default orders use the theme’s default navigation.
 
 #### `RF_MSG_CONFIRM_KEY` (`0x36`)
 Hub -> remote, in the config push after `RF_MSG_ACT_FLAGS`; only to remotes that report

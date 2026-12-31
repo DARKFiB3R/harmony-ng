@@ -1140,12 +1140,15 @@ const es: Catalog = {
     view_buttons: 'Botones',
     view_devices: 'Dispositivos',
     numpad: 'Teclado numérico',
-    numpad_hint: 'Una página de la pantalla de la actividad: en el mando, desliza a la izquierda.',
+    numpad_hint:
+      'Deslice hacia la izquierda o la derecha en el mando para acceder al teclado numérico.',
     numpad_on: 'Teclado numérico en esta actividad',
     numpad_off_remote: 'Desactivado en los ajustes del mando, para todas las actividades.',
     start_page: 'Se abre en',
+    swipe_order: 'Orden de las páginas',
+    swipe_order_hint: 'Se omiten las páginas no disponibles.',
     start_page_hint:
-      'La página en la que empieza la actividad. Los deslizamientos mantienen su orden (comandos, teclado numérico, favoritos); una página desactivada o vacía abre los comandos.',
+      'La página en la que empieza la actividad. Una página desactivada o vacía abre los comandos.',
     start_page_commands: 'Comandos',
     start_page_numpad: 'Teclado numérico',
     start_page_favorites: 'Favoritos',

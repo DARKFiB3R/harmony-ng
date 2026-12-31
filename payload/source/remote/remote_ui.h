@@ -385,6 +385,7 @@ void device_browser_back(void);
 void device_browser_settle(void);
 /* One screen back, for the Back key and a left-to-right swipe; false when there is nowhere to go */
 bool ui_go_back(void);
+bool ui_go_forward(void);
 void device_browser_move(int delta);
 void device_browser_activate(int n);
 bool device_browser_ok_confirm(void);

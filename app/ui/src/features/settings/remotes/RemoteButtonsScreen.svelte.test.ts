@@ -45,6 +45,7 @@ const ampMute = { type: 'command', action: 'device_cmd', deviceId: '2', command:
 function setup({
   slot = '1',
   activity = undefined as string | undefined,
+  activityList = activities,
   map = { activities: { '-1': { VolumeMute: ampMute } } } as Partial<RemoteSlotMap> | Error,
   config = {} as Record<string, unknown>,
   rfStatus = rfStatusFixture as RfStatusEvent | null,
@@ -65,7 +66,7 @@ function setup({
         if (hubMap.current instanceof Error) throw hubMap.current;
         return structuredClone(hubMap.current);
       }
-      if (path === '/api/activities') return { activities };
+      if (path === '/api/activities') return { activities: activityList };
       if (path === '/api/devices') return { devices };
       if (path.startsWith('/api/rf/remote-config')) return config;
       if (path === '/api/rf/status') return rfStatus;
@@ -1877,6 +1878,37 @@ describe('RemoteButtonsScreen', () => {
     expect(posts[0]).toMatchObject({
       body: {
         activities: { '-1': { Red: { type: 'open_app', action: 'open_app', app: 'weather' } } },
+      },
+    });
+  });
+
+  it('saves different swipe orders per activity and keeps Opens on independent', async () => {
+    const { posts } = setup({
+      activityList: [...activities, { ...activities[0]!, id: '101', name: 'Play Games' }],
+      map: { activities: { '-1': {}, '100': { startPage: 'favorites' }, '101': {} } },
+    });
+    await ready();
+    expect(screen.queryByRole('combobox', { name: 'Swipe order' })).toBeNull();
+    await pickActivity('Watch TV');
+    const order = screen.getByRole('combobox', { name: 'Swipe order' });
+    expect(order).toHaveValue('commands,numpad,favorites');
+    await userEvent.selectOptions(order, 'favorites,commands,numpad');
+    expect(screen.getByRole('combobox', { name: 'Opens on' })).toHaveValue('favorites');
+    await pickActivity('Play Games');
+    const other = screen.getByRole('combobox', { name: 'Swipe order' });
+    expect(other).toHaveValue('commands,numpad,favorites');
+    await userEvent.selectOptions(other, 'numpad,commands,favorites');
+    await pickActivity('Watch TV');
+    expect(screen.getByRole('combobox', { name: 'Swipe order' })).toHaveValue(
+      'favorites,commands,numpad',
+    );
+    await userEvent.click(save());
+    expect(posts[0]).toMatchObject({
+      body: {
+        activities: {
+          '100': { startPage: 'favorites', swipeOrder: ['favorites', 'commands', 'numpad'] },
+          '101': { swipeOrder: ['numpad', 'commands', 'favorites'] },
+        },
       },
     });
   });

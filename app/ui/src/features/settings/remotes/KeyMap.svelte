@@ -26,9 +26,11 @@
     resolveBinding,
     startAppOf,
     startPageOf,
+    swipeOrderOf,
     withActivityKey,
     withBinding,
     withStartPage,
+    withSwipeOrder,
   } from './binding-source';
   import ButtonMapContext from './ButtonMapContext.svelte';
   import {
@@ -363,12 +365,14 @@
       numpadEnabled={!(config['numpadEnabled'] === false || config['numpad_enabled'] === 0)}
       numpadDisabled={Boolean(activityOption('numpadDisabled'))}
       startPage={startPageOf(map, activityId)}
+      swipeOrder={swipeOrderOf(map, activityId)}
       numpadDevice={String(activityOption('numpadDevice') ?? '')}
       onnumpad={(name, value) => (map = withActivityKey(map, activityId, name, value || null))}
       onstartpage={(page) => (map = withStartPage(map, activityId, page))}
       startApp={startAppOf(map, activityId)}
       onstartapp={(id) => (map = withActivityKey(map, activityId, 'startApp', id || null))}
       {apps}
+      onswipeorder={(order) => (map = withSwipeOrder(map, activityId, order))}
       {http}
       {activities}
       {devices}

@@ -233,7 +233,7 @@ static bool neighbour(int delta, bool vertical, ui_view_t *target) {
     ui_view_t pages[TOP_NAV_MAX];
     int cur = 0, n = ui_top_nav_pages(pages, TOP_NAV_MAX, &cur);
     int next = cur + (delta < 0 ? 1 : -1);
-    if (next < 0 || next >= n || pages[cur] != ui_current_page() || pages[next] == VIEW_NOT_PAIRED)
+    if (cur < 0 || next < 0 || next >= n || pages[cur] != ui_current_page() || pages[next] == VIEW_NOT_PAIRED)
         return false;
     *target = pages[next];
     return true;

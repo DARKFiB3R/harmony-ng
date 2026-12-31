@@ -226,6 +226,13 @@ static void nine_pages(const act_t *all, int n, const page_t *four) {
     transition_reset();
 
     home(3);
+    g_rf_activities[3].swipe_order = 0x21; /* number pad, commands, favourites */
+    CHECK(ui_go_forward() && ui_current_page() == VIEW_NUMPAD, "the last list page advances to the first custom page");
+    CHECK(ui_go_back() && ui_current_page() == VIEW_PAGE_4, "the first custom page returns to the last list page");
+    home(0);
+    CHECK(ui_go_forward() && ui_current_page() == VIEW_PAGE_2, "a custom order keeps the intermediate list pages");
+    g_rf_activities[3].swipe_order = 0;
+    home(3);
     screen_place_t last = screen_place();
     g_current_view = VIEW_APP;
     screen_place_t app = screen_place();

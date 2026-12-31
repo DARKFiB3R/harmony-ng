@@ -479,7 +479,9 @@ void handle_screen_touch_tap(int x, int y) {
      * (activities, or their Watch and Music pages -> commands -> number pad -> favorites -> device browser -> settings) */
     if (!is_tap && abs(dx) >= h_thresh && abs(dx) >= (abs(dy) * 3 / 2) && y < FB_HEIGHT) {
         if (dx > 0 && ui_go_back()) render_screen();
-        else if (dx < 0) {
+        else if (dx < 0 && activity_swipe_order()) {
+            if (ui_go_forward()) render_screen();
+        } else if (dx < 0) {
             bool changed = false;
             if (g_theme.footer_navigation && g_current_view != VIEW_NOT_PAIRED) {
                 /* Original uses the footer and menu for pages beyond the keypad. */
