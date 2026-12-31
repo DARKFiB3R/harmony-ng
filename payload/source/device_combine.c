@@ -9,6 +9,7 @@
 #include "cmd_class.h"       /* cmd_class_name_is_fire_once_default */
 #include "config_sanitize.h" /* DEVICE_INPUTS_MAX, DEVICE_INPUT_NAME_MAX, POWER_ON_DELAY_MAX_MS */
 #include "net_device.h"
+#include "remote_lists.h"
 #include "utf8_cut.h"
 
 /* Combining devices (docs/API.md 3.11). See device_combine.h. */
@@ -1267,6 +1268,56 @@ static void rewrite_page(cJSON *j, const cJSON *entries) {
     }
 }
 
+/* Takes id out of a list of ids; how many went */
+static int drop_id(cJSON *list, const char *id) {
+    int removed = 0;
+    for (cJSON *e = list->child, *next; e; e = next) {
+        next = e->next;
+        char own[32];
+        if (!remote_list_id(e, own, sizeof(own)) || strcmp(own, id) != 0) continue;
+        cJSON_Delete(cJSON_DetachItemViaPointer(list, e));
+        removed++;
+    }
+    return removed;
+}
+
+/* What a remote's lists show (remote_lists.h): the new device takes the place of the first source in the
+ * groups, and is hidden only where every source was: one that was shown would else be gone. new_id may be
+ * there already, left by a deleted device: that one goes. */
+static int rewrite_lists(cJSON *map, const cJSON *remap, const char *new_id) {
+    int changed = 0, have_new = 0;
+    cJSON *g;
+    cJSON_ArrayForEach(g, cJSON_GetObjectItemCaseSensitive(map, REMOTE_LIST_GROUPS)) {
+        cJSON *list = cJSON_GetObjectItemCaseSensitive(g, "devices");
+        if (!cJSON_IsArray(list)) continue;
+        changed += drop_id(list, new_id);
+        for (cJSON *e = list->child, *next; e; e = next) {
+            next = e->next;
+            if (!source_of(remap, e)) continue;
+            if (have_new) cJSON_Delete(cJSON_DetachItemViaPointer(list, e));
+            else cJSON_ReplaceItemViaPointer(list, e, cJSON_CreateString(new_id));
+            have_new = 1;
+            changed++;
+        }
+    }
+    cJSON *hidden = cJSON_GetObjectItemCaseSensitive(map, REMOTE_LIST_HIDDEN_DEVS);
+    if (cJSON_IsArray(hidden)) {
+        const cJSON *src;
+        int all = 1, had = 0;
+        changed += drop_id(hidden, new_id);
+        cJSON_ArrayForEach(src, remap) if (!remote_list_names(hidden, src->string)) all = 0;
+        for (cJSON *e = hidden->child, *next; e; e = next) {
+            next = e->next;
+            if (!source_of(remap, e)) continue;
+            cJSON_Delete(cJSON_DetachItemViaPointer(hidden, e));
+            had = 1;
+            changed++;
+        }
+        if (had && all) cJSON_AddItemToArray(hidden, cJSON_CreateString(new_id));
+    }
+    return changed;
+}
+
 int device_combine_rewrite_map(cJSON *map, const cJSON *remap, const char *new_id) {
     if (!cJSON_IsObject(map)) return 0;
     int changed = 0;
@@ -1306,6 +1357,7 @@ int device_combine_rewrite_map(cJSON *map, const cJSON *remap, const char *new_i
             changed++;
         }
     }
+    changed += rewrite_lists(map, remap, new_id);
     changed += rewrite_node(map, remap, new_id);
     return changed;
 }

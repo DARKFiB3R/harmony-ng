@@ -106,7 +106,7 @@ const catalogues: {
     name: 'the icon catalogue',
     screen: '/settings/icons',
     ask: 'Refresh catalogue',
-    from: github('Harmony-NG/icon-catalog', 'v2'),
+    from: github('Harmony-NG/icon-catalog', 'url-patterns'),
     failure: /^Could not load icon catalogue/,
   },
   {
@@ -115,7 +115,7 @@ const catalogues: {
     path: (page) => page.getByRole('button', { name: 'Add custom icon' }).click(),
     ask: 'Online',
     role: 'tab',
-    from: github('Harmony-NG/icon-catalog', 'v2'),
+    from: github('Harmony-NG/icon-catalog', 'url-patterns'),
     failure: /^Could not load icon catalogue/,
   },
 ];

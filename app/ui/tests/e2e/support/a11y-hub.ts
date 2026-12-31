@@ -56,6 +56,7 @@ const answers: Record<string, unknown> = {
         VolumeMute: { type: 'command', action: 'device_cmd', deviceId: '2001', command: 'Mute' },
       },
     },
+    deviceGroups: [{ name: 'Cinema', devices: ['2001'] }],
   },
   '/api/bt-status': snapshotFixture.bt_status,
   '/api/icons': iconNamesFixture,
@@ -166,7 +167,7 @@ const isHubRoute = (url: URL) => url.pathname === '/health' || url.pathname.star
 /**
  * Answers `answers` and opens the socket with the snapshot fixture, Watch TV running unless
  * `activityState` says otherwise, on a Hub with the sleep timer (the banner's widest state), Fix it,
- * the rules of a step, linked devices and the pages of the remote;
+ * the rules of a step, linked devices, device groups and the pages of the remote;
  * anything else gets a 404, as from a Hub that does not know the route. Writes are not part of the
  * audit.
  */
@@ -187,6 +188,7 @@ export async function a11yHub(
     'linked_devices',
     'activity_pages',
     'open_app_key',
+    'device_groups',
   );
   await page.routeWebSocket('**/ws', (ws) =>
     ws.send(JSON.stringify({ ...snapshot, activity_state: activityState })),

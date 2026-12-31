@@ -345,6 +345,12 @@ ui_view_t ui_current_page(void);
  * sideways swipe */
 bool home_has_pages(void);
 int home_page_count(void);
+/* Every activity of the push is one the list leaves out: the device browser is home then */
+bool home_lists_nothing(void);
+void home_settle(void);
+/* Before a key or a touch acts: the page as render_screen() would show it, also with the screen off. A push
+ * since the last frame may have given the open device's place to another one. */
+void ui_settle(void);
 /* Opens a page of the activity list; without pages, the list */
 void home_open_page(ui_view_t page);
 /* The page of the activity list next to the running activity's commands and the device list */

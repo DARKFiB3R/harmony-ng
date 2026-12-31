@@ -13,12 +13,22 @@
 /* true while the progress bar shows a switch the Hub started, not this remote */
 static volatile bool s_switch_from_hub = false;
 
+/* Every activity is one the list leaves out (RF_ACT_FLAG_HIDDEN): the device browser is home then */
+bool home_lists_nothing(void) {
+    if (!g_has_hub_config || g_rf_activity_count <= 0) return false;
+    /* from the Hub's table: at the end of a push the RF thread still builds the list from it */
+    for (int i = 0; i < g_rf_activity_count; i++)
+        if (!(g_rf_activities[i].ui_flags & RF_ACT_FLAG_HIDDEN)) return false;
+    return true;
+}
+
 bool remote_view_follows_hub(void) {
     /* "Not paired" is left too, as before: an activity from the Hub means the remote is paired
        and that page is out of date (shown when the chip's pairing reply was missed at start) */
     return g_current_view == VIEW_ACTIVITIES || g_current_view == VIEW_DEVICES ||
            g_current_view == VIEW_NUMPAD || g_current_view == VIEW_FAVORITES ||
-           g_current_view == VIEW_GESTURES || g_current_view == VIEW_NOT_PAIRED;
+           g_current_view == VIEW_GESTURES || g_current_view == VIEW_NOT_PAIRED ||
+           (g_current_view == VIEW_DEVICE_BROWSER && !device_browser_in_sub() && home_lists_nothing());
 }
 
 /* The activity whose first page the remote opened last: a later report of it (the first sync
@@ -54,7 +64,8 @@ static void show_activity_screen(const char *act_id, bool switched) {
         open_activity_first_page(act_id);
     } else {
         s_first_page_act[0] = '\0';
-        g_current_view = VIEW_ACTIVITIES;
+        if (!home_lists_nothing()) g_current_view = VIEW_ACTIVITIES;
+        else if (switched || g_current_view != VIEW_DEVICE_BROWSER) open_device_browser();
     }
 }
 
@@ -361,6 +372,12 @@ static void home_select(int idx) {
 /* The Activities key: the running activity's page, the first when nothing runs */
 void home_select_running(void) {
     home_select(home_page_selection(home_page_of(running_activity_index())));
+}
+
+/* Whatever led to the activity list: the device browser when that list leaves every activity out. From
+ * render_screen(), before the page is drawn. Not during a push, whose tables are empty for a while. */
+void home_settle(void) {
+    if (g_current_view == VIEW_ACTIVITIES && !g_is_syncing_config && home_lists_nothing()) open_device_browser();
 }
 
 void home_open_page(ui_view_t page) {

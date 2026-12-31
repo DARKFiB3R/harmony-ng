@@ -479,13 +479,18 @@ static void scenario_start(void) {
     check(orch_switch_activity("A", 0, NULL, 0) == 0, "the start is accepted");
     check(file_has("/tmp/activity_target", "A"), "/tmp/activity_target names the target from the first step");
     check(strcmp(orch_get_current_activity(), "-1") == 0 && orch_is_busy(), "busy, still in PowerOff");
-    /* the current activity stays until the Switched marker */
+    /* the current activity stays until the Switched marker (checked under queue_lock so step_marker cannot run in between) */
     s_flag_current_before_switched = 1;
-    while (!has("progress A running 6/6 'Activity switched' error=0 failed=-1") && get_now_ms() < s_t0 + 3000) {
-        if (!has("send tv/Missing")) {
+    s_flag_target_seen_at_switched = file_has("/tmp/activity_target", "A");
+    for (;;) {
+        queue_lock();
+        int switched = has("progress A running 6/6 'Activity switched' error=0 failed=-1");
+        if (!switched) {
             if (strcmp(orch_get_current_activity(), "-1") != 0) s_flag_current_before_switched = 0;
-            s_flag_target_seen_at_switched = file_has("/tmp/activity_target", "A");
+            if (!file_has("/tmp/activity_target", "A")) s_flag_target_seen_at_switched = 0;
         }
+        queue_unlock();
+        if (switched || get_now_ms() >= s_t0 + 3000) break;
         pump_once();
     }
     check(s_flag_current_before_switched, "the current activity is PowerOff until the Switched marker");

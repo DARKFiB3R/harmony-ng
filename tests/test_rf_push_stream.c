@@ -138,7 +138,7 @@ static void run_chunk_total(void) {
         RF_MSG_ACTIVITY_LIST_CHUNK, RF_MSG_ACT_PAGE, RF_MSG_ACT_APP, RF_MSG_DEVICE_LIST_CHUNK,
         RF_MSG_ACT_DEVICES_CHUNK, RF_MSG_BUTTON_ICON, RF_MSG_NAME_TAIL_CHUNK, RF_MSG_DEVICE_CMD_CHUNK,
         RF_MSG_DEVICE_CMD_ICONS, RF_MSG_BUTTON_LIST_CHUNK, RF_MSG_ACT_FLAGS, RF_MSG_TOUCH_KEY_BIND,
-        RF_MSG_CONFIRM_KEY, RF_MSG_STEP_LIST_CHUNK, RF_MSG_HA_DEVICE, RF_MSG_HA_TEXT,
+        RF_MSG_CONFIRM_KEY, RF_MSG_STEP_LIST_CHUNK, RF_MSG_HA_DEVICE, RF_MSG_HA_TEXT, RF_MSG_DEV_GROUP,
     };
     const int n_chunks = (int)(sizeof(chunk_types) / sizeof(chunk_types[0]));
     s_large = false;
@@ -161,7 +161,7 @@ static void run_chunk_total(void) {
     rf_build_frame(&f, 1, RF_MSG_CONFIG_END, 0, RF_FLAG_ACK_REQ, ep, sizeof(ep));
     push_queue_add(&q, &f);
     CHECK(push_queue_send(1, 7, &q) == 1, "push succeeds");
-    CHECK(s_last_clear_total == n_chunks, "clear total counts all 16 chunk types and excludes settings/end");
+    CHECK(s_last_clear_total == n_chunks, "clear total counts all 17 chunk types and excludes settings/end");
     free(q.frames);
 }
 

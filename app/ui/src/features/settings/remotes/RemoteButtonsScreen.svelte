@@ -73,6 +73,7 @@
   } from './remote-config';
   import { remoteModel } from './remote-drawings';
   import { readRemoteApps, type RemoteApp } from './remote-apps';
+  import { comparableMap, hasRemoteLists, listsOf } from './remote-lists';
   import { rememberSlot } from './remote-page';
   import RemoteSettings from './RemoteSettings.svelte';
   import RemoteTabs from './RemoteTabs.svelte';
@@ -113,6 +114,8 @@
   const status = $derived(hub.rfStatus ?? readStatus);
   const slots = $derived(rfSlots(status));
   const remote = $derived(slots[slot - 1]);
+  /** This Hub takes a remote's device groups, and what it does not list, from the map. */
+  const hasLists = $derived(hub.snapshot?.hub.capabilities.includes('device_groups') === true);
   /** Only a touch remote takes the Hub's configuration over RF. */
   const pushable = $derived(remoteModel(remote) === 'touch');
   /** The Hub serves a settings file to other slots too, a USB dongle's included (rf_api.c). */
@@ -148,7 +151,13 @@
   /** Each read of the slot: an answer for an older one is dropped. */
   let reads = 0;
 
-  const mapDirty = $derived(draft !== null && stored !== null && JSON.stringify(draft) !== stored);
+  const storedMap = $derived(stored && comparableMap(JSON.parse(stored) as RemoteSlotMap));
+  const mapDirty = $derived(
+    draft !== null &&
+      stored !== null &&
+      JSON.stringify(draft) !== stored &&
+      comparableMap(draft) !== storedMap,
+  );
   const settingsDirty = $derived(
     config !== null &&
       settings !== null &&
@@ -474,7 +483,16 @@
       if (what.copyMappings) {
         const source = await getButtonMap(client, from);
         if (!current() || !copying || what.targetHasScreen !== pushable) return;
-        if (emptyButtonMap(source, !what.targetHasScreen)) {
+        // The copy replaces the whole map: one with only groups or hidden items would take this
+        // slot's keys away, so it goes only to a slot without any, here and on the Hub.
+        const noKeys = emptyButtonMap(source, !what.targetHasScreen);
+        let lists = noKeys && what.targetHasScreen && hasRemoteLists(source);
+        if (lists) {
+          const there = await getButtonMap(client, target);
+          if (!current() || !copying) return;
+          lists = emptyButtonMap(there) && draft !== null && emptyButtonMap(draft);
+        }
+        if (noKeys && !lists) {
           copyError = t('remote_map.copy_empty');
           return;
         }
@@ -652,13 +670,16 @@
     open={clearing}
     destructive
     title={t('remote_map.clear_map_title', { slot })}
-    message={t('remote_map.clear_map_message')}
+    message={[
+      t('remote_map.clear_map_message'),
+      ...(draft && hasRemoteLists(draft) ? [t('remote_map.clear_keeps_lists')] : []),
+    ].join(' ')}
     confirmLabel={t('remote_map.clear_map')}
     cancelLabel={t('actions.cancel')}
     onconfirm={() => {
       clearing = false;
       // getButtonMap() gives every map its layers: an empty map read back is this one.
-      draft = { activities: {}, devices: {}, layers: {} };
+      draft = { activities: {}, devices: {}, layers: {}, ...(draft && listsOf(draft)) };
     }}
     oncancel={() => (clearing = false)}
   />
@@ -667,6 +688,7 @@
       {slot}
       {slots}
       targetHasScreen={pushable}
+      withLists={hasLists}
       {dirty}
       busy={busy === 'copy'}
       error={copyError}
@@ -692,6 +714,8 @@
         remote={remote!}
         bind:edited={settings}
         disabled={saving}
+        bind:map={() => (hasLists ? draft : null), (map) => (draft = map)}
+        {activities}
         devices={inventory.devices ?? []}
         {http}
         {snackbar}

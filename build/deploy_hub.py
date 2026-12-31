@@ -1893,13 +1893,15 @@ class HubDeployer:
 
             # The static BusyBox (LINK=static build/build_busybox.sh) is the fallback boot's rescue
             # copy (build/kernel6/init.c, rc.sh); /cache/bin/busybox links to the root file
-            # system's own
+            # system's own. A Hub with U-Boot-NG has USB recovery instead (rc.sh removes the copy).
             local_bb = self.rescue_busybox()
             if local_bb:
-                print("[*] Syncing the rescue BusyBox to /cache/kernel6/...")
-                if not self.dry_run:
-                    self.run_ssh("mkdir -p /cache/kernel6 2>/dev/null")
-                self.deploy_file_if_changed(local_bb, "/cache/kernel6/busybox", "755")
+                if self.run_ssh("{ grep -q '\"u-boot-ng\"' /proc/mtd || grep -q 'harmony.usb=' /proc/cmdline; } "
+                                "2>/dev/null && echo yes; true").stdout.strip() != "yes":
+                    print("[*] Syncing the rescue BusyBox to /cache/kernel6/...")
+                    if not self.dry_run:
+                        self.run_ssh("mkdir -p /cache/kernel6 2>/dev/null")
+                    self.deploy_file_if_changed(local_bb, "/cache/kernel6/busybox", "755")
                 bb_setup = (
                     "ln -sf /cache/bin/busybox /data/harmony/bin/busybox 2>/dev/null; "
                     # readlink by path: the stock BusyBox has none, and /usr/bin/readlink is one of

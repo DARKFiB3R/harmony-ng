@@ -1074,6 +1074,8 @@ const fr: Catalog = {
     clear_map_title: 'Effacer les affectations de l’emplacement {slot} ?',
     clear_map_message:
       'Toutes les touches et couches, tous les boutons à l’écran et favoris de cet emplacement sont retirés dans l’éditeur. Le Hub garde les siens jusqu’à l’enregistrement ; « Annuler les changements » les rétablit.',
+    clear_keeps_lists:
+      'Les groupes d’appareils et les appareils et activités masqués sont conservés.',
     no_remote_paired:
       'Aucune télécommande n’est appairée au Hub. Vous pouvez quand même régler les touches de chaque emplacement : une télécommande appairée ensuite les utilisera.',
     no_buttons: 'Aucune touche affectée.',
@@ -1101,6 +1103,8 @@ const fr: Catalog = {
     copy_settings: 'Réglages de la télécommande',
     copy_settings_detail:
       'Luminosité, mise en veille, thème et les autres réglages de cette télécommande.',
+    copy_lists:
+      'Avec les groupes d’appareils et ce que cette autre télécommande masque, à la place de ceux d’ici.',
     copy_screenless:
       'Cette télécommande n’a pas d’écran : la copie laisse de côté les boutons à l’écran, les favoris, les gestes et les pages d’appareils.',
     copy_nothing: 'Choisissez ce qu’il faut copier.',
@@ -4303,6 +4307,35 @@ const fr: Catalog = {
     reset_done: 'Icône standard rétablie. Une télécommande en veille la reçoit à son réveil.',
     save_failed: 'Impossible de changer l’icône : {error}',
     load_failed: 'Le Hub n’a pas envoyé les icônes : {error}',
+  },
+  device_groups: {
+    title: 'Groupes d’appareils',
+    hint: 'Un groupe est une ligne de la liste des appareils de cette télécommande et affiche ses appareils quand vous l’ouvrez. Il peut aussi contenir des appareils Home Assistant.',
+    unsupported:
+      'Le logiciel de cette télécommande est trop ancien pour afficher les groupes. Mettez d’abord la télécommande à jour.',
+    add: 'Ajouter un groupe',
+    empty: 'Aucun appareil',
+    full: 'Une télécommande peut avoir {max} groupes.',
+    name: 'Nom',
+    name_missing: 'Saisissez un nom.',
+    name_long: 'Ce nom est trop long pour la télécommande. Raccourcissez-le.',
+    name_invalid: 'Le nom ne peut pas contenir < ni >.',
+    name_taken: 'Un autre groupe porte ce nom.',
+    icon: 'Icône',
+    icon_first: 'Icône du premier appareil',
+    use: 'Utiliser cette icône',
+    devices: 'Appareils',
+    in_other: 'Actuellement dans {name}',
+    delete_title: 'Supprimer {name} ?',
+    delete_message: 'Ses appareils restent sur le Hub et reviennent dans la liste des appareils.',
+  },
+  remote_hidden: {
+    title: 'Masqués sur cette télécommande',
+    hint: 'Cette télécommande ne les affiche pas dans ses listes. Les autres les affichent toujours, et les touches de celle-ci continuent de fonctionner.',
+    devices: 'Appareils masqués',
+    activities: 'Activités masquées',
+    none: 'Aucun élément',
+    message: 'Cochez ce que cette télécommande ne doit pas afficher.',
   },
   errors: {
     generic: 'Une erreur est survenue : {error}',

@@ -914,7 +914,8 @@ fn sanitize_sequence(seq: &Value) -> Vec<Value> {
 
 fn sanitize_device_ids(v: &Value) -> Vec<String> {
     match v {
-        Value::Array(arr) => arr.iter().take(64).filter_map(id).collect(),
+        // the Hub's device limit (MAX_IR_DEVICES), with room
+        Value::Array(arr) => arr.iter().take(128).filter_map(id).collect(),
         Value::String(s) => s
             .split(',')
             .map(str::trim)
@@ -924,6 +925,23 @@ fn sanitize_device_ids(v: &Value) -> Vec<String> {
             .collect(),
         _ => Vec::new(),
     }
+}
+
+/// The device groups of a slot map; a group without an icon has no `icon` key.
+fn sanitize_device_groups(v: &Value) -> Option<Vec<Value>> {
+    let groups = v.as_array()?.iter().take(64).filter(|g| g.is_object());
+    Some(
+        groups
+            .map(|g| {
+                let mut out =
+                    json!({"name": text(&g["name"]), "devices": sanitize_device_ids(&g["devices"])});
+                if let Some(icon) = text(&g["icon"]) {
+                    out["icon"] = json!(icon);
+                }
+                out
+            })
+            .collect(),
+    )
 }
 
 fn sanitize_sleep_timer(v: &Value) -> Value {
@@ -1555,6 +1573,13 @@ pub(crate) fn execute(hub: &Hub, api: &impl Api, op: Operation) -> Reply {
                 "deviceOrder": map["deviceOrder"]
                     .is_array()
                     .then(|| sanitize_device_ids(&map["deviceOrder"])),
+                "deviceGroups": sanitize_device_groups(&map["deviceGroups"]),
+                "hiddenDevices": map["hiddenDevices"]
+                    .is_array()
+                    .then(|| sanitize_device_ids(&map["hiddenDevices"])),
+                "hiddenActivities": map["hiddenActivities"]
+                    .is_array()
+                    .then(|| sanitize_device_ids(&map["hiddenActivities"])),
             }))
         }
         Operation::SleepTimer => {

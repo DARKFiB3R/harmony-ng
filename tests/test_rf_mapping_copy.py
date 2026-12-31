@@ -10,6 +10,7 @@ both, to another slot.
   target takes no settings: settings alone to it are refused (400), nothing written, no pending push
 - a source without stored settings (an empty slot, a Companion) copies none: copiedSettings false
   and the target's own settings kept; settings alone from it are a 400
+- a remote's groups and what it hides go with its map, but not to a remote without a screen
 - nothing selected is a 400
 The daemon runs with --dry-run on a private mock root (port 9248); a fake hub_rf status on 9249.
 """
@@ -50,7 +51,9 @@ def check(cond, name, detail=""):
         failures.append(name)
 
 
+LISTS = {"deviceGroups": [{"name": "Lights", "icon": "bulb_on.png", "devices": ["6"]}], "hiddenDevices": ["3"], "hiddenActivities": ["1"]}
 MAP = {
+    **LISTS,
     "activities": {
         "10": {
             "VolumeUp": {"type": "command", "action": "device_cmd", "deviceId": "1", "command": "VolumeUp"},
@@ -136,6 +139,7 @@ def main():
         check(a.get("Blue") == help_key, "a long press that opened an app goes, its key stays", str(a.get("Blue")))
         check((m2 or {}).get("layers") == {"10": {"Info": {"action": "help"}}}, "the same in a key layer",
               str((m2 or {}).get("layers")))
+        check(m2 and not any(k in m2 for k in LISTS), "nor its groups and what it hides", str(m2))
         check(c2 is None, "no settings written for a screenless remote")
 
         reset(hub)

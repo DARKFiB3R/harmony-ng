@@ -63,8 +63,7 @@ static const uint8_t CLOSE_LOCK[7] = {0x10, 0xFF, 0x80, 0xB2, 0x02, 0x00, 0x00};
 typedef struct { int open, close, all; } sent_t;
 
 /* What hub_rf wrote to the radio since the last call */
-static sent_t radio_got(void) {
-    sent_t s = {0};
+static sent_t radio_add(sent_t s) {
     uint8_t b[64];
     ssize_t n;
     while ((n = recv(s_radio, b, sizeof(b), MSG_DONTWAIT)) > 0) {
@@ -72,6 +71,18 @@ static sent_t radio_got(void) {
         if (n == 7 && memcmp(b, OPEN_LOCK, 7) == 0) s.open++;
         if (n == 7 && memcmp(b, CLOSE_LOCK, 7) == 0) s.close++;
     }
+    return s;
+}
+
+static sent_t radio_got(void) {
+    sent_t s = {0};
+    return radio_add(s);
+}
+
+/* Wait until hub_rf has written at least open/close frames (stop_pairing clears g_pairing_mode before sending CLOSE_LOCK) */
+static sent_t wait_radio(int open, int close, int ms) {
+    sent_t s = {0};
+    WAIT_UNTIL((s = radio_add(s), s.open >= open && s.close >= close), ms);
     return s;
 }
 
@@ -162,6 +173,7 @@ int main(void) {
     seconds_pass(5);
     WAIT_UNTIL(!g_pairing_mode, 5000);
     CHECK(!g_pairing_mode, "window B is still open after its 30 s");
+    wait_radio(0, 1, 5000);
     seconds_pass(5);
     radio_got();
 
@@ -190,7 +202,7 @@ int main(void) {
     CHECK(g_pairing_mode && radio_got().open == 1, "the button did not open the window");
     press_button(fd);
     WAIT_UNTIL(!g_pairing_mode, 5000);
-    CHECK(!g_pairing_mode && radio_got().close == 1, "the button did not close the window");
+    CHECK(!g_pairing_mode && wait_radio(0, 1, 5000).close == 1, "the button did not close the window");
     press_button(fd);
     WAIT_UNTIL(g_pairing_mode, 5000);
     radio_says(lock_closed, sizeof(lock_closed));

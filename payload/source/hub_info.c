@@ -77,6 +77,8 @@ static const char *const k_capabilities[] = {
                             * state's mode, fan_mode and temperature (API.md 12.2, 13.4) */
     "ha_value_by",         /* a slider's "by" in the catalog, "by" in ha_command (API.md 12.2, 12.4) */
     "activity_pages",      /* page of an activity: the pages of a touchscreen remote's activity list (API.md 4.6) */
+    "device_groups",       /* deviceGroups, hiddenDevices and hiddenActivities of a remote map: what a touchscreen
+                            * remote's lists show (API.md 7.6) */
     "global_sequences",    /* /api/sequences and the sequenceId of a binding (API.md 5.6) */
     "open_app_key",        /* a key bound to {"action": "open_app"} opens an app on its remote (API.md 7.6) */
     "open_page_key",       /* a key bound to {"action": "open_page"} opens a page on its remote (API.md 7.6) */

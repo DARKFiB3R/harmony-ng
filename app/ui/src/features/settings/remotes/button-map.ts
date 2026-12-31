@@ -20,6 +20,7 @@ import {
 } from '../../devices/ha-value';
 import type { RemoteApp } from './remote-apps';
 import { DOUBLE_PRESS_MS, LONG_PRESS_MS } from './remote-config';
+import { REMOTE_LIST_KEYS } from './remote-lists';
 
 /**
  * What the button map page edits (docs/API.md 7.6, docs/INPUT_MODEL.md): the binding of each key
@@ -77,11 +78,12 @@ const screenOnly = new Set([
 ]);
 
 /** Sync only confirms delivery. A slot can have no keys even after a successful sync.
- * Keep unfamiliar fields out of the empty-map prompt. A device order or navigation keys bind no
- * key: a map with only those still asks to be set up. */
+ * Keep unfamiliar fields out of the empty-map prompt. A device order, device groups, what the remote
+ * hides or navigation keys bind no key: a map with only those still asks to be set up. */
 export function emptyButtonMap(map: RemoteSlotMap, screenless = false): boolean {
   return Object.entries(map).every(([key, section]) => {
-    if (key === 'remote' || key === 'deviceOrder' || (screenless && key === 'devices')) return true;
+    if (key === 'remote' || key === 'deviceOrder' || REMOTE_LIST_KEYS.includes(key)) return true;
+    if (screenless && key === 'devices') return true;
     if (
       !['activities', 'devices', 'layers'].includes(key) ||
       !section ||

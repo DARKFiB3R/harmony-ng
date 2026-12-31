@@ -2523,6 +2523,9 @@ do_apply() {
   # The Linux 6.18 system image first: its download, check and room before anything is installed
   # files no page loads take room the checks below would miss (kernel6_fetch, install_room_check)
   prune_www
+  # nor does a Hub with U-Boot-NG need the files of the fallback boot (build/kernel6/rc.sh)
+  has_uboot_ng && rm -f /cache/kernel6/busybox /cache/kernel6/rc.sh /cache/kernel6/udhcpc.sh \
+    /cache/kernel6/modprobe.sh /cache/kernel6/usb_gadget.sh 2>/dev/null
   if ! kernel6_fetch; then
     rm -rf "$TMPDIR" 2>/dev/null
     return 1

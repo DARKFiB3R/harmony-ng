@@ -1352,6 +1352,8 @@ int hw_send_result_http(int rc, const char **text) {
     /* an infrared command without a code (an activity step, a Help answer): nothing went out,
      * as POST /api/ir-send and send_command answer it */
     case HW_ERR_NO_CODE: code = 409; t = HW_ERR_NO_CODE_TEXT; break;
+    /* an HTTP/TCP command whose device has no host or port */
+    case HW_ERR_NET_CONFIG: code = 409; t = HW_ERR_NET_CONFIG_TEXT; break;
     case HW_ERR_BT_SCRIPT_BUSY: code = 503; t = "another Bluetooth script is still running"; break;
     case HW_ERR_BT_SCRIPT_BAD: code = 409; t = "the Bluetooth script has a line that is no TEXT, KEY or WAIT step"; break;
     /* a command bound to "RF remote" only, and no remote sent it */
@@ -2251,6 +2253,7 @@ static int send_match_in(const cJSON *root, const char *target, int match_mode,
         ret = net_action_send_action(target_dev, target_cmd, actual_dev_id, dev_name, command,
                                      action, g_live_remote_key, &g_key_trace);
         if (ret == -3) ret = HW_ERR_QUEUE_FULL; /* -3 is also an infrared sender's code */
+        else if (ret == -2) ret = HW_ERR_NET_CONFIG;
     } else if (is_ble_adv) {
         /* One broadcast per press: the receiver acts on the packet, not on how long it is held */
         if (action == HW_BTN_ACTION_RELEASE || action == HW_BTN_ACTION_REPEAT) {

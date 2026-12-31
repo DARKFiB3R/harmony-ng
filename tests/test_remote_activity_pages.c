@@ -39,7 +39,7 @@ bool __wrap_remote_plugin_app_foreground(void) { return s_app; }
 static int s_failures, s_checks;
 #define CHECK(cond, ...) do { s_checks++; if (!(cond)) { printf("  [FAIL] line %d: ", __LINE__); printf(__VA_ARGS__); printf("\n"); s_failures++; } } while (0)
 
-enum { TAB_UP = 78, TAB_DOWN = 74, TAB_PREV = 149, TAB_NEXT = 203, TAB_BACK = 158, TAB_ACTIVITIES = 364 };
+enum { TAB_UP = 78, TAB_DOWN = 74, TAB_PREV = 149, TAB_NEXT = 203, TAB_OK = 148, TAB_BACK = 158, TAB_ACTIVITIES = 364 };
 enum { PAGE_ACTIVITY = 6 }; /* the row of Settings > Preferences */
 
 static uint8_t s_seq;
@@ -406,6 +406,48 @@ static void named_pages(const act_t *all, int n) {
     g_language = 1;
     CHECK(strcmp(title(), "Ansehen") == 0, "in the language chosen since (%s)", title());
     g_language = 0;
+}
+
+/* The list, the grid and the carousel of a remote with navigation keys, where 1, 3 and 6 are hidden: the
+ * keys go round the other three, OK starts the one shown as selected, also while a hidden one runs */
+static void keys_skip_hidden(void) {
+    static const act_t some[] = {
+        { "1", "Watch TV", RF_ACT_FLAG_HIDDEN }, { "2", "Vinyl", 0 }, { "3", "Films", RF_ACT_FLAG_HIDDEN },
+        { "4", "Cast", 0 }, { "5", "Streamer", 0 }, { "6", "Games", RF_ACT_FLAG_HIDDEN },
+    };
+    const bool physical = g_physical_nav_enabled, per_activity = g_nav_keys_per_activity;
+    const int layout = g_home_layout;
+    g_physical_nav_enabled = true;
+    g_nav_keys_per_activity = false;
+    for (g_home_layout = HOME_LAYOUT_LIST; g_home_layout <= HOME_LAYOUT_CAROUSEL; g_home_layout++) {
+        for (int runs = 0; runs < 2; runs++) {
+            const char *name = home_layout_name();
+            running("-1");
+            push(some, 6);
+            running(runs ? "3" : "-1");
+            home(0);
+            home_select_running();
+            CHECK(strcmp(selected(), "2") == 0, "%s, runs %d: opens on %s", name, runs, selected());
+            char seen[32] = "";
+            for (int i = 0; i < 4; i++) {
+                key(TAB_DOWN);
+                snprintf(seen + strlen(seen), sizeof(seen) - strlen(seen), "%s ", selected());
+            }
+            key(TAB_UP);
+            key(TAB_UP);
+            CHECK(strcmp(seen, "4 5 2 4 ") == 0 && strcmp(selected(), "5") == 0,
+                  "%s, runs %d: the keys select %sthen %s", name, runs, seen, selected());
+            render_frame();
+            for (int i = 0; i < 2 && !g_is_switching_activity; i++) key(TAB_OK); /* the second confirms */
+            CHECK(g_is_switching_activity && strcmp(g_switching_target_id, "5") == 0,
+                  "%s, runs %d: OK starts %s", name, runs, g_switching_target_id);
+            g_is_switching_activity = false;
+        }
+    }
+    running("-1");
+    g_home_layout = layout;
+    g_physical_nav_enabled = physical;
+    g_nav_keys_per_activity = per_activity;
 }
 
 int main(void) {
@@ -844,6 +886,32 @@ int main(void) {
     g_settings_subview = SETTINGS_VIEW_ACTIVITIES;
     execute_settings_action(PAGE_ACTIVITY);
     CHECK(!home_has_pages() && strcmp(order(), "1 2 3 4 5 6 7 8 9") == 0, "off again: the Hub's order (%s)", order());
+
+    /* Original's swipe onward ends at the commands, but where every activity is hidden the device list is
+     * home, and the preview shows it. Back there does what it does at home. */
+    const bool touch_on = g_touch_enabled, numpad_on = g_numpad_enabled;
+    g_numpad_enabled = false;
+    g_theme.footer_navigation = true;
+    s_page_count = 0;
+    for (int hidden = 0; hidden < 2; hidden++) {
+        const act_t one = { "1", "Watch TV", hidden ? RF_ACT_FLAG_HIDDEN : 0 };
+        push(&one, 1);
+        running("1");
+        g_current_view = VIEW_DEVICES;
+        g_touch_enabled = true;
+        swipe_left();
+        CHECK(g_current_view == (hidden ? VIEW_DEVICE_BROWSER : VIEW_DEVICES), "swiped on from the commands, hidden %d: view %d", hidden, g_current_view);
+        running("-1");
+        open_device_browser();
+        g_touch_enabled = false;
+        key(158);
+        CHECK(g_current_view == (hidden ? VIEW_SETTINGS : VIEW_ACTIVITIES), "Back on the device list, hidden %d: view %d", hidden, g_current_view);
+    }
+    g_theme.footer_navigation = false;
+    g_touch_enabled = touch_on;
+    g_numpad_enabled = numpad_on;
+
+    keys_skip_hidden();
 
     /* A remote that is unpaired forgets the pages of its Hub */
     static const page_t two[] = { { "A", BIT(1) }, { "B", 0x1FE } };

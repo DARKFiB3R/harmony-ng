@@ -11,6 +11,7 @@
  * - RF_MSG_HA_STATE: each command shows the field its page names; a value sent is shown for up to
  *   6 s whatever the Hub tells meanwhile;
  * - a value with no ACK goes again, never an older one, and is shown as not sent at the end;
+ * - RF_MSG_DEV_GROUP: the user's groups in the device list;
  * - RF_MSG_HA_BRIDGE 0 greys the device and its commands, and a value is not sent; an ACK with
  *   status 3 says why. */
 #include <assert.h>
@@ -1028,6 +1029,20 @@ static void test_climate(void) {
 
 static const char *s_louvre_range = "0 90 15 °"; /* of the plugin device's slider without a state */
 
+typedef struct { uint8_t at; uint32_t devices; const char *name; } user_group_t;
+static const user_group_t *s_groups; /* of the next push */
+static int s_group_count;
+
+static void hub_group(uint8_t at, uint32_t devices, uint16_t icon, const char *name) {
+    uint8_t p[25] = { at };
+    for (int b = 0; b < 4; b++) p[1 + b] = (uint8_t)(devices >> (8 * b));
+    p[5] = (uint8_t)icon;
+    p[6] = (uint8_t)(icon >> 8);
+    memcpy(&p[7], name, strnlen(name, 18));
+    hub_frame(RF_MSG_DEV_GROUP, p);
+    assert(count_of(RF_MSG_ACK) == 1);
+}
+
 /* A TV, a plugin device with its commands in the Hub's order, and a lamp of Home Assistant */
 static void push_plugin(void) {
     uint8_t p[25] = {0, 9, 40};
@@ -1039,6 +1054,7 @@ static void push_plugin(void) {
         memcpy(&p[7], devs[i], strlen(devs[i]));
         hub_frame(RF_MSG_DEVICE_LIST_CHUNK, p);
     }
+    for (int i = 0; i < s_group_count; i++) hub_group(s_groups[i].at, s_groups[i].devices, 0, s_groups[i].name);
     static const char *const names[] = { "PowerOn", "TargetTemp", "Mode", "FanSpeed", "Louvre" };
     for (int i = 0; i < 5; i++) cmd_chunk(1, (uint8_t)i, 5, names[i]);
     cmd_chunk(2, 0, 1, "Toggle");
@@ -1319,6 +1335,309 @@ static void test_plugin_page(void) {
 
     puts("PASS: a slider's value in its unit is on a step of the range");
     hub_frame(RF_MSG_HA_BRIDGE, (uint8_t[25]){1});
+}
+
+/* A group that comes without a push around it */
+static void late_group(uint8_t at, uint32_t devices, uint16_t icon, const char *name) {
+    hub_group(at, devices, icon, name);
+    g_is_syncing_config = false;
+}
+
+/* One row of the device list per group of the user's (RF_MSG_DEV_GROUP), its devices one level below; the
+ * devices are the TV, a plugin's Air con and Home Assistant's Lamp */
+static void test_device_groups(void) {
+    push_plugin();
+    hub_frame(RF_MSG_HA_BRIDGE, (uint8_t[25]){1});
+    g_ha_group_by_area = false;
+    render_list();
+    assert(browser_item_count() == 3 && g_rf_dev_group_count == 0);
+    late_group(0, 1u << 1 | 1u << 2, 0, "Eighteen letters..");
+    for (int restart = 0; restart < 2; restart++) {
+        render_list();
+        assert(browser_item_count() == 2);
+        must_draw("TV");
+        must_draw("Eighteen letters..");
+        assert(drawn("Air con") < 0 && drawn("Lamp") < 0 && drawn(tr(STR_HOME_ASSISTANT)) < 0);
+        if (restart) break;
+        save_rf_config();
+        g_rf_dev_group_count = 0;
+        g_rf_device_count = 0;
+        load_rf_config();
+    }
+    puts("PASS: a group is one row, its devices are in no other list, kept by save and reload");
+
+    device_browser_activate(1);
+    assert(g_browse_ha == 3 && g_browse_dev < 0 && g_browse_sel == 0 && device_browser_in_sub() && browser_item_count() == 2);
+    s_drawn_count = 0;
+    render_device_browser_view();
+    must_draw("Eighteen letters..");
+    must_draw("Air con");
+    must_draw("Lamp");
+    assert(drawn("TV") < 0);
+    device_browser_activate(1);
+    assert(g_browse_dev == 2 && g_browse_ha == 3);
+    s_drawn_count = 0;
+    render_adjacent_page(VIEW_DEVICE_BROWSER); /* what a swipe back shows: the group */
+    assert(drawn("Air con") >= 0 && drawn("TV") < 0 && g_browse_dev == 2);
+    device_browser_back();
+    assert(g_browse_dev < 0 && g_browse_ha == 3 && g_browse_sel == 1);
+    s_drawn_count = 0;
+    render_adjacent_page(VIEW_DEVICE_BROWSER); /* and from the group: the list, not Home Assistant's groups */
+    assert(drawn("TV") >= 0 && drawn("Air con") < 0 && drawn("Light") < 0 && g_browse_ha == 3);
+    device_browser_back();
+    assert(g_browse_ha == 0 && g_browse_sel == 1 && !device_browser_in_sub());
+    puts("PASS: a group opens its devices, and Back goes from the device to it and to its row");
+
+    /* the bridge away greys only a group without another device */
+    hub_frame(RF_MSG_HA_BRIDGE, (uint8_t[25]){0});
+    render_list();
+    uint16_t reached = s_drawn_col[drawn("Eighteen letters..")];
+    late_group(0, 1u << 2, 0, "Lamps");
+    render_list();
+    assert(browser_item_count() == 3 && drawn("Air con") >= 0 && s_drawn_col[drawn("Lamps")] != reached);
+    hub_frame(RF_MSG_HA_BRIDGE, (uint8_t[25]){1});
+    render_list();
+    assert(s_drawn_col[drawn("Lamps")] == reached);
+    puts("PASS: a group is greyed when none of its devices can be reached");
+
+    /* the row is where the first of its devices was; Home Assistant's own row stays for the others */
+    late_group(0, 1u << 0, 0, "Sofa");
+    late_group(1, 1u << 1, 0, "Air");
+    render_list();
+    assert(browser_item_count() == 3 && drawn("Sofa") >= 0 && drawn("Sofa") < drawn("Air") &&
+           drawn("Air") < drawn(tr(STR_HOME_ASSISTANT)));
+
+    /* a push while a group is open: by its name; gone, or empty, the device list */
+    device_browser_activate(1);
+    assert(g_browse_ha == 3 && g_browse_ha_group == 1);
+    render_device_browser_view();
+    static const user_group_t moved[] = { { 0, 1u << 1, "Air" }, { 2, 1u << 0, "Sofa" } };
+    s_groups = moved;
+    s_group_count = 2;
+    push_plugin();
+    s_group_count = 0;
+    s_drawn_count = 0;
+    render_device_browser_view();
+    assert(g_browse_ha == 3 && g_browse_ha_group == 0 && drawn("Air") >= 0 && drawn("Air con") >= 0);
+    assert(g_rf_dev_group_count == 3 && !g_rf_dev_groups[1].devices); /* the one between has no device here */
+    push_plugin();
+    assert(g_rf_dev_group_count == 0);
+    s_drawn_count = 0;
+    render_device_browser_view();
+    assert(g_browse_ha == 0 && drawn("TV") >= 0 && drawn("Air con") >= 0);
+    late_group(1, 1u << 1, 0, "Air");
+    device_browser_activate(1);
+    device_browser_activate(0);
+    assert(g_browse_dev == 1 && g_browse_ha == 3);
+    push_plugin();
+    render_device_browser_view();
+    assert(g_browse_dev == 1);
+    device_browser_back(); /* its group went meanwhile: to its own row */
+    assert(g_browse_dev < 0 && g_browse_ha == 0 && g_browse_sel == 1);
+    device_browser_activate(1);
+    assert(g_browse_dev == 1 && g_browse_ha == 0);
+    late_group(0, 1u << 1, 0, "Air"); /* the open device joined one: Back goes to the group's row */
+    assert(device_list_parent_row() == 1);
+    device_browser_back();
+    assert(g_browse_dev < 0 && g_browse_ha == 0 && g_browse_sel == 1);
+    /* two of one name: each opens its own devices */
+    push_plugin();
+    late_group(0, 1u << 0, 0, "Lamps");
+    late_group(1, 1u << 2, 0, "Lamps");
+    device_browser_activate(2);
+    render_device_browser_view();
+    assert(g_browse_ha == 3 && g_browse_ha_group == 1 && browser_item_count() == 1);
+    device_browser_activate(0);
+    assert(g_browse_dev == 2);
+    device_browser_back();
+    device_browser_back();
+
+    /* a device page stays that device's: another place, then gone */
+    g_browse_dev = 2;
+    render_device_browser_view();
+    rf_device_t lamp = g_rf_devices[2];
+    g_rf_devices[2] = g_rf_devices[0];
+    g_rf_devices[0] = lamp;
+    render_device_browser_view();
+    assert(g_browse_dev == 0);
+    g_rf_devices[0] = g_rf_devices[1];
+    render_device_browser_view();
+    assert(g_browse_dev < 0);
+    puts("PASS: a push never turns an open device page into another device's");
+
+    /* also with the screen off, where no frame is drawn: a key names the device whose page it is */
+    push_plugin();
+    late_group(0, 1u << 1 | 1u << 2, 0, "Lamps");
+    list_scroll_to(0);
+    device_browser_activate(1);
+    device_browser_activate(1);
+    assert(g_browse_dev == 2);
+    ui_settle();
+    lamp = g_rf_devices[2];
+    g_rf_devices[2] = g_rf_devices[1];
+    g_rf_devices[1] = lamp;
+    ui_settle();
+    assert(g_browse_dev == 1 && g_browse_ha == 3);
+    int fds[2];
+    uint8_t out[32]; /* the frame's payload is from byte 7 */
+    assert(pipe(fds) == 0);
+    g_rf_fd = fds[1];
+    rf_send_button_event(115, 1);
+    g_rf_fd = -1;
+    assert(read(fds[0], out, sizeof(out)) == 32 && out[5] == RF_MSG_BUTTON_PRESS);
+    assert(strncmp((const char *)&out[7 + 20], lamp.id, 4) == 0);
+    close(fds[0]);
+    close(fds[1]);
+
+    /* one opened from an activity's card is gone: Back from another page does not go to that card */
+    push_plugin();
+    open_device_browser();
+    g_current_view = VIEW_DEVICES;
+    open_device_from_card(2);
+    ui_settle();
+    g_rf_device_count = 2;
+    ui_settle();
+    assert(g_current_view == VIEW_DEVICE_BROWSER && g_browse_dev < 0);
+    device_browser_activate(0);
+    assert(g_browse_dev == 0);
+    device_browser_back();
+    assert(g_current_view == VIEW_DEVICE_BROWSER && g_browse_dev < 0);
+    puts("PASS: a key with the screen off goes to the device whose page is open");
+
+    push_plugin();
+    g_browse_sel = 0;
+    late_group(RF_DEV_GROUPS_MAX, 1u, 0, "Past the last");
+    assert(g_rf_dev_group_count == 0);
+    puts("PASS: a push moves the open group or closes it, and starts without groups");
+
+    /* the icon chosen for it, else its first device's */
+    char root[] = "/tmp/hng_groups.XXXXXX", dir[128], file[160];
+    assert(mkdtemp(root));
+    static const char *const parts[] = { "data", "data/assets", "data/assets/custom" };
+    for (int i = 0; i < 3; i++) {
+        snprintf(dir, sizeof(dir), "%s/%s", root, parts[i]);
+        assert(mkdir(dir, 0755) == 0);
+    }
+    snprintf(file, sizeof(file), "%s/32771.png", dir);
+    FILE *fp = fopen(file, "w");
+    assert(fp);
+    fclose(fp);
+    const char *old_root = g_fs_root;
+    g_fs_root = root;
+    late_group(0, 1u << 0 | 1u << 1 | 1u << 2, 0x8003, "All");
+    render_list();
+    assert(browser_item_count() == 1 && strcmp(s_blit, "/data/assets/custom/32771.png") == 0);
+    unlink(file); /* its image never came: the TV's */
+    char own[128];
+    assert(resolve_device_icon_ha(g_rf_devices[0].icon_id, g_rf_devices[0].icon, "TV", g_rf_devices[0].id, NULL, own, sizeof(own)));
+    render_list();
+    assert(strcmp(s_blit, own) == 0);
+    g_fs_root = old_root;
+    for (int i = 2; i >= 0; i--) {
+        snprintf(dir, sizeof(dir), "%s/%s", root, parts[i]);
+        rmdir(dir);
+    }
+    rmdir(root);
+    puts("PASS: a group has the icon chosen on the Hub, else its first device's");
+    push_plugin();
+}
+
+/* A push of two activities, "Watch" (71) and "Kids" (72), with their flags and a button of "Kids" */
+static void push_activities(uint8_t watch, uint8_t kids) {
+    uint8_t p[25] = {0, 11, 4};
+    hub_frame(RF_MSG_CONFIG_END, p);
+    static const char *const ids[] = { "71", "72" }, *const names[] = { "Watch", "Kids" };
+    for (int i = 0; i < 2; i++) {
+        memset(p, 0, sizeof(p));
+        p[0] = (uint8_t)i; p[1] = 2; p[2] = 1;
+        memcpy(&p[3], ids[i], 2);
+        memcpy(&p[6], names[i], strlen(names[i]));
+        hub_frame(RF_MSG_ACTIVITY_LIST_CHUNK, p);
+    }
+    for (int i = 0; i < 2; i++) {
+        memset(p, 0, sizeof(p));
+        memcpy(p, ids[i], 2);
+        p[12] = i ? kids : watch;
+        hub_frame(RF_MSG_ACT_FLAGS, p);
+    }
+    /* a button of "Kids": without one an activity has no page of its own */
+    memset(&g_rf_buttons[0], 0, sizeof(g_rf_buttons[0]));
+    g_rf_button_count = 1;
+    snprintf(g_rf_buttons[0].context_id, sizeof(g_rf_buttons[0].context_id), "72");
+    snprintf(g_rf_buttons[0].label, sizeof(g_rf_buttons[0].label), "Play");
+    g_rf_buttons[0].context_type = RF_CTYPE_SCREEN_BTN;
+    g_rf_buttons[0].action_type = 0x01;
+    memset(p, 0, sizeof(p));
+    p[0] = 1; p[1] = 11;
+    hub_frame(RF_MSG_CONFIG_END, p);
+}
+
+static void hub_runs(const char *id) {
+    snprintf(g_active_activity_id, sizeof(g_active_activity_id), "%s", id);
+    remote_follow_hub_activity(id);
+}
+
+/* An activity its list leaves out (RF_ACT_FLAG_HIDDEN), also after a restart: shown while it runs */
+static void test_hidden_activities(void) {
+    push_activities(0, RF_ACT_FLAG_HIDDEN);
+    for (int restart = 0; restart < 2; restart++) {
+        assert(g_rf_activity_count == 2 && g_activity_count == 1 && !strcmp(g_activities[0].id, "71"));
+        save_rf_config();
+        g_rf_activity_count = g_activity_count = 0;
+        load_rf_config();
+    }
+    g_current_view = VIEW_ACTIVITIES;
+    hub_runs("72");
+    assert(g_current_view == VIEW_DEVICES && !strcmp(ui_page_title(), "Kids"));
+    assert(ui_go_back() && g_current_view == VIEW_ACTIVITIES);
+    home_settle();
+    assert(g_current_view == VIEW_ACTIVITIES); /* "Watch" is in it */
+    push_activities(RF_ACT_FLAG_HIDDEN, 0);
+    const int listed = g_activity_count;
+    g_activity_count = 0; /* the list is being built, at the end of a push */
+    g_current_view = VIEW_ACTIVITIES;
+    home_settle();
+    assert(listed == 1 && g_current_view == VIEW_ACTIVITIES);
+    g_activity_count = listed;
+    puts("PASS: a hidden activity is not in the list, and is shown while it runs");
+
+    /* all of them left out: the devices are home, whatever leads there */
+    push_activities(RF_ACT_FLAG_HIDDEN, RF_ACT_FLAG_HIDDEN);
+    assert(g_activity_count == 0 && g_has_hub_config && g_current_view == VIEW_DEVICE_BROWSER);
+    hub_runs("72");
+    assert(g_current_view == VIEW_DEVICES && !strcmp(ui_page_title(), "Kids"));
+    assert(ui_go_back());
+    home_settle();
+    assert(g_current_view == VIEW_DEVICE_BROWSER && !device_browser_in_sub());
+    hub_runs("-1");
+    assert(g_current_view == VIEW_DEVICE_BROWSER);
+    hub_runs("72");
+    assert(g_current_view == VIEW_DEVICES);
+    hub_runs("-1");
+    assert(g_current_view == VIEW_DEVICE_BROWSER);
+    stock_go_home();
+    g_is_syncing_config = true;
+    home_settle();
+    assert(g_current_view == VIEW_ACTIVITIES); /* the tables are empty during a push */
+    g_is_syncing_config = false;
+    home_settle();
+    assert(g_current_view == VIEW_DEVICE_BROWSER);
+    g_rf_device_count = 1; /* on a page of the browser the user stays there */
+    g_browse_dev = 0;
+    hub_runs("72");
+    assert(g_current_view == VIEW_DEVICE_BROWSER && g_browse_dev == 0);
+    snprintf(g_switching_target_id, sizeof(g_switching_target_id), "-1");
+    remote_show_switch_target(); /* but a switch off made on this remote ends at home */
+    assert(g_current_view == VIEW_DEVICE_BROWSER && !device_browser_in_sub());
+    /* with a footer too, it is the page Back leads to from the settings */
+    bool footer = g_theme.footer_navigation;
+    g_theme.footer_navigation = true;
+    hub_runs("-1");
+    g_current_view = VIEW_SETTINGS;
+    g_settings_subview = SETTINGS_VIEW_CATEGORIES;
+    assert(ui_go_back() && g_current_view == VIEW_DEVICE_BROWSER);
+    g_theme.footer_navigation = footer;
+    puts("PASS: with every activity hidden the device list is home");
 }
 
 int main(void) {
@@ -1818,7 +2137,7 @@ int main(void) {
     }
     puts("PASS: a select's options open with the one shown in view");
 
-    /* a push while the list is open: the same page keeps it, another device or a page without the
+    /* a push while the list is open: the same page keeps it, one without the device or without the
      * select closes it, and it does not come back */
     device_browser_activate_at(5, 100);
     push();
@@ -1836,10 +2155,11 @@ int main(void) {
     g_is_syncing_config = false;
     device_browser_settle(); /* before the frame is drawn: no page slides over itself */
     assert(browser_options_cmd() == -1);
-    s_drawn_count = 0;
-    render_device_browser_view();
-    assert(g_browse_dev == 1 && g_browse_sel == 0 && drawn("Lamp") >= 0);
+    assert(g_browse_dev == -1 && g_browse_sel == 0); /* not the page of the device now at its place */
     g_rf_devices[1] = was;
+    device_browser_settle();
+    assert(g_browse_dev == -1 && browser_options_cmd() == -1);
+    g_browse_dev = 1;
     render_device_browser_view();
     assert(browser_options_cmd() == -1);
     device_browser_activate_at(5, 100);
@@ -2412,6 +2732,9 @@ int main(void) {
     test_plugin_page();
     test_plugin_light();
     test_plugin_slider_values();
+    test_device_groups();
+
+    test_hidden_activities();
 
     free(g_fb_mem);
     puts("PASS: test_remote_ha");

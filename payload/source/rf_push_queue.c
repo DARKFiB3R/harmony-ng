@@ -141,7 +141,8 @@ static bool is_config_chunk(uint8_t msg_type) {
            msg_type == RF_MSG_DEVICE_CMD_ICONS || msg_type == RF_MSG_BUTTON_LIST_CHUNK ||
            msg_type == RF_MSG_ACT_FLAGS || msg_type == RF_MSG_TOUCH_KEY_BIND ||
            msg_type == RF_MSG_CONFIRM_KEY || msg_type == RF_MSG_STEP_LIST_CHUNK ||
-           msg_type == RF_MSG_HA_DEVICE || msg_type == RF_MSG_HA_TEXT;
+           msg_type == RF_MSG_HA_DEVICE || msg_type == RF_MSG_HA_TEXT ||
+           msg_type == RF_MSG_DEV_GROUP;
 }
 
 /* Send a remote its queued config, opened by CONFIG_END clear carrying the chunk total.

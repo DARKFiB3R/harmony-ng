@@ -8,6 +8,7 @@ import {
   applyOrder,
   devicesInSlotOrder,
   movedId,
+  pushedToRemotes,
   remoteDevices,
   slotDeviceOrder,
   withActivityDeviceOrder,
@@ -117,6 +118,40 @@ describe('movedId', () => {
   });
 });
 
+describe('a hidden device', () => {
+  const before = {
+    activities: { '7': { deviceOrder: ['8', '3', '1'] } },
+    hiddenDevices: ['8'],
+    deviceOrder: ['3', '8', '1'],
+  } as unknown as RemoteSlotMap;
+
+  it('keeps its place when the others move, and one that is gone does not', () => {
+    expect(withSlotDeviceOrder(before, ['1', '3'])['deviceOrder']).toEqual(['1', '8', '3']);
+    expect(
+      withSlotDeviceOrder({ ...before, hiddenDevices: [] }, ['1', '3'])['deviceOrder'],
+    ).toEqual(['1', '3']);
+    expect(
+      withSlotDeviceOrder({ ...before, deviceOrder: ['9', '3', '8', '1'] }, ['1', '3'])[
+        'deviceOrder'
+      ],
+    ).toEqual(['1', '8', '3']);
+    const card = withActivityDeviceOrder(before, '7', ['1', '3']);
+    expect(card.activities['7']!['deviceOrder']).toEqual(['8', '1', '3']);
+  });
+});
+
+describe('pushedToRemotes', () => {
+  it('leaves out what no remote gets', () => {
+    const device = (extra: object) =>
+      ({ id: '1', name: 'A', commands: [], ...extra }) as unknown as Device;
+    expect(pushedToRemotes(device({ type: 'IR' }))).toBe(true);
+    expect(pushedToRemotes(device({ type: 'IR', hideOnRemote: true }))).toBe(false);
+    expect(pushedToRemotes(device({ type: 'HomeAssistant', ha: { exported: true } }))).toBe(true);
+    expect(pushedToRemotes(device({ type: 'HomeAssistant', ha: {} }))).toBe(true);
+    expect(pushedToRemotes(device({ type: 'HomeAssistant', ha: { exported: false } }))).toBe(false);
+  });
+});
+
 describe('remoteDevices', () => {
   it('leaves out the devices the Hub does not push to a remote', () => {
     const list = [
@@ -126,5 +161,6 @@ describe('remoteDevices', () => {
       device('4', { type: 'HomeAssistant' }),
     ];
     expect(remoteDevices(list).map((d) => d.id)).toEqual(['1', '4']);
+    expect(remoteDevices(list, ['4', '9']).map((d) => d.id)).toEqual(['1']);
   });
 });

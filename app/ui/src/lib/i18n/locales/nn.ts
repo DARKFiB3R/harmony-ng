@@ -40,7 +40,7 @@ const nn: Catalog = {
     device_new: 'Ny eining',
     settings_section: 'Innstillingar',
     remote_settings: 'Fjernkontrollinnstillingar',
-    remote_buttons: 'Knappeoppsett',
+    remote_buttons: 'Tastetilordning',
     bt_remote: 'Bluetooth-fjernkontroll',
     gallery: 'Komponentgalleri',
     placeholder: 'Denne skjermen er ikkje tilgjengeleg enno.',
@@ -80,7 +80,7 @@ const nn: Catalog = {
     description:
       'Simuler byte frå éin aktivitet til ein annan for å sjå kvar kommando som blir send, og når.',
     left_out:
-      'Visest ikkje: korleis Huben slår Home Assistant-einingar av og på (etter kommandoklasse), steget som lukkar sambandet til ei Bluetooth-eining som blir slått av, og kva ein av/på-kommando send like før endrar.',
+      'Visest ikkje: korleis huben slår Home Assistant-einingar av og på (etter kommandoklasse), steget som lukkar sambandet til ei Bluetooth-eining som blir slått av, og kva ein av/på-kommando send like før endrar.',
     from: 'Frå',
     to: 'Til',
     simulate: 'Simuler',
@@ -117,7 +117,7 @@ const nn: Catalog = {
     source_stop: 'Resten av stoppen av {name}',
     source_start: 'Resten av starten av {name}',
     command: 'Kommando',
-    delay: 'Forseinking',
+    delay: 'Pause',
     deferred_badge: 'Utsett',
     condition: 'Vilkår',
     condition_row: 'Huben sjekkar ei eining og køyrer éi av to lister med steg',
@@ -158,7 +158,7 @@ const nn: Catalog = {
     ha_needs_value:
       'Tek ein verdi: blir send frå ein fjernkontrolltast eller eit aktivitetssteg som set ein.',
     ha_unknown_kind: 'Ein kontroll denne appen ikkje kan sende enno.',
-    state: 'Einingsstatus',
+    state: 'Einingstilstand',
     state_on: 'På',
     state_off: 'Av',
     state_unknown: 'Ukjend tilstand',
@@ -172,7 +172,7 @@ const nn: Catalog = {
     sent: 'Sende {command} til {device}',
     send_failed: 'Kunne ikkje sende {command}: {error}',
     send_unreachable: 'Kunne ikkje sende {command}: huben svarte ikkje.',
-    power: 'Power',
+    power: 'Av/på',
     turn_on: 'Slå på',
     toggle_power: 'Slå på eller av',
     edit_command: 'Rediger {command}',
@@ -180,7 +180,7 @@ const nn: Catalog = {
       one: '{shown} av {count} kommando',
       other: '{shown} av {count} kommandoar',
     },
-    hidden_on_remote: 'Gøymd på fjernkontrollen',
+    hidden_on_remote: 'Skjult på fjernkontrollen',
     more: 'Meir for {name}',
     move_up: 'Flytt opp',
     move_down: 'Flytt ned',
@@ -193,13 +193,13 @@ const nn: Catalog = {
     degrees_hint: 'Frå {low} til {high}, i steg på {step}.',
     option: 'Verdi',
     none: 'Ingen verdi',
-    missing: 'Ingen verdi enno: Huben sender ingenting før ein er sett.',
+    missing: 'Ingen verdi enno: huben sender ingenting før ein er sett.',
     range:
-      'Ein prosent frå 0 til 100. Til då blir han lagra utan verdi, og Huben sender ingenting.',
+      'Ein prosent frå 0 til 100. Til då blir han lagra utan verdi, og huben sender ingenting.',
     degrees_range:
-      'Eit tal frå {low} til {high}. Til då blir han lagra utan verdi, og Huben sender ingenting.',
+      'Eit tal frå {low} til {high}. Til då blir han lagra utan verdi, og huben sender ingenting.',
     not_an_option:
-      '{value} er ikkje tilboden no. Verdien blir lagra, og Huben sender ingenting før eininga tilbyr han igjen.',
+      '{value} er ikkje tilboden no. Verdien blir lagra, og huben sender ingenting før eininga tilbyr han igjen.',
     way: 'Kva eit trykk gjer',
     set: 'Set til',
     increase: 'Auk med',
@@ -207,7 +207,7 @@ const nn: Catalog = {
     amount: 'Mengd ({unit})',
     amount_hint: 'I steg på {step}, opptil {max} {unit}, frå verdien eininga har då.',
     by_range:
-      'Eit tal opptil {max} {unit}, større enn 0. Til då blir han lagra utan verdi, og Huben sender ingenting.',
+      'Eit tal opptil {max} {unit}, større enn 0. Til då blir han lagra utan verdi, og huben sender ingenting.',
     no_by:
       'Home Assistant tilbyr ikkje steg for denne kommandoen no. Huben sender ingenting før det skjer.',
   },
@@ -417,19 +417,19 @@ const nn: Catalog = {
     or: 'eller',
     sso_default: 'Enkel pålogging',
     sso: {
-      state: 'Innlogginga tok for lang tid eller vart starta på ei anna side. Prøv igjen.',
-      denied: 'Innlogginga vart avbroten hos identitetsleverandøren.',
+      state: 'Pålogginga tok for lang tid eller vart starta på ei anna side. Prøv igjen.',
+      denied: 'Pålogginga vart avbroten hos identitetsleverandøren.',
       provider:
-        'Identitetsleverandøren kunne ikkje nåast eller avviste innlogginga. Loggen til huben har detaljane.',
+        'Identitetsleverandøren kunne ikkje nåast eller avviste pålogginga. Loggen til huben har detaljane.',
       id_token:
         'Svaret frå identitetsleverandøren stod ikkje kontrollane. Loggen til huben har detaljane.',
       clock: 'Klokka i huben er ikkje stilt enno. Prøv igjen om eit minutt.',
       no_role: 'Kontoen din har inga rolle på denne huben.',
-      disabled: 'Enkel pålogging er slått av eller vart endra under innlogginga.',
-      auth_off: 'Enkel pålogging krev at autentisering er på.',
-      locked: 'For mange mislukka innloggingar. Prøv igjen om litt.',
-      handoff: 'Innlogginga kunne ikkje fullførast. Logg inn på nytt.',
-      internal: 'Innlogginga mislukkast på huben. Prøv igjen.',
+      disabled: 'Enkel pålogging er slått av eller vart endra under pålogginga.',
+      auth_off: 'Enkel pålogging verkar berre medan «Krev pålogging» er på.',
+      locked: 'For mange mislukka påloggingar. Prøv igjen om litt.',
+      handoff: 'Pålogginga kunne ikkje fullførast. Logg på igjen.',
+      internal: 'Pålogginga mislukkast på huben. Prøv igjen.',
     },
   },
   settings: {
@@ -494,21 +494,21 @@ const nn: Catalog = {
     delete_title: 'Slette {name}?',
     delete_message: 'Tilgangstokena blir sletta saman med kontoen, og øktene blir avslutta.',
     name_required: 'Skriv inn eit namn.',
-    name_too_long: 'Namnet er for langt: maks 31 byte.',
-    name_invalid: 'Eit namn kan ikkje innehalde kolon eller linjeskift.',
+    name_too_long: 'Namnet er for langt: maks 63 byte.',
+    name_invalid: 'Eit namn kan berre innehalde bokstavar, siffer og . _ @ + -',
     name_taken: 'Ein konto har allereie dette namnet.',
     password_required: 'Skriv inn eit passord.',
     password_too_long: 'Passordet er for langt: maks 128 byte.',
     sso: 'Enkel pålogging (OpenID Connect)',
     sso_help:
-      'La folk logge inn med ein konto hos identitetsleverandøren din (Keycloak, Authentik, ...). Innlogging med passord er framleis mogleg.',
+      'La folk logge på med ein konto hos identitetsleverandøren din (Keycloak, Authentik, ...). Pålogging med passord er framleis mogleg.',
     sso_needs_sign_in:
-      'Slå på autentisering først: enkel pålogging blir berre tilbydd medan ho er på.',
+      'Slå på «Krev pålogging» først: enkel pålogging blir berre tilbydd medan ho er på.',
     sso_provider: 'Identitetsleverandør',
     sso_offered: 'Blir tilboden som «{label}»',
     sso_not_offered: 'Ikkje tilboden',
     sso_load_failed: 'Innstillingane for enkel pålogging kunne ikkje lastast.',
-    sso_enabled: 'Tilby innlogging med OpenID Connect',
+    sso_enabled: 'Tilby pålogging med OpenID Connect',
     sso_issuer: 'Issuer-URL',
     sso_client_id: 'Klient-ID',
     sso_client_secret: 'Klientløyndom (berre konfidensielle klientar)',
@@ -517,8 +517,8 @@ const nn: Catalog = {
     sso_redirect_hint: 'For denne adressa: {uri}',
     sso_label: 'Knappetekst',
     sso_role_claim: 'Rolle-claim',
-    sso_admin_values: 'Verdiar for admin (kommaseparert)',
-    sso_user_values: 'Verdiar for brukar (kommaseparert)',
+    sso_admin_values: 'Verdiar for administratorar (kommaseparert)',
+    sso_user_values: 'Verdiar for brukarar (kommaseparert)',
     sso_username_claim: 'Brukarnamn-claim',
     sso_scopes: 'Ekstra scopes',
     sso_saved: 'Innstillingar for enkel pålogging lagra',
@@ -556,10 +556,10 @@ const nn: Catalog = {
     intro:
       'Offentlege nøklar som kan logge inn på huben over SSH som root. SSH-tenaren til huben tek berre Ed25519-nøklar.',
     need_sign_in:
-      'Slå på innlogging for å leggje til eller fjerne SSH-nøklar: ein nøkkel gjev eit root-skal på huben.',
+      'Slå på pålogging for å leggje til eller fjerne SSH-nøklar: ein nøkkel gir eit root-skal på huben.',
     load_failed: 'SSH-nøklane kunne ikkje lesast.',
     none: 'Ingen SSH-nøklar',
-    not_for_server: 'vert ikkje teken imot av SSH-tenaren til huben',
+    not_for_server: 'blir ikkje teken imot av SSH-tenaren til huben',
     has_options: 'med nøkkelval',
     add: 'Legg til ein SSH-nøkkel',
     add_detail: 'Lim inn ein offentleg nøkkel, til dømes linja i ~/.ssh/id_ed25519.pub',
@@ -579,9 +579,9 @@ const nn: Catalog = {
     remove_message:
       'Datamaskiner som loggar inn med denne nøkkelen, kan ikkje lenger bruke SSH på huben.',
     removed: 'SSH-nøkkelen {name} er fjerna',
-    keep_last: 'Den siste SSH-nøkkelen vert verande: legg til ein annan først.',
+    keep_last: 'Den siste SSH-nøkkelen blir verande: legg til ein annan først.',
     keep_last_ed25519:
-      'Den siste Ed25519-nøkkelen vert verande: SSH-tenaren til huben tek berre slike. Legg til ein annan først.',
+      'Den siste Ed25519-nøkkelen blir verande: SSH-tenaren til huben tek berre slike. Legg til ein annan først.',
     ed25519_first:
       'Legg til ein Ed25519-nøkkel først: SSH-tenaren til huben tek berre slike, og innlogging med passord sluttar så snart fila har ein nøkkel.',
   },
@@ -636,7 +636,7 @@ const nn: Catalog = {
     token_kept:
       'Huben kunne ikkje slette det førre tilgangstokenet til denne appen: ein administrator kan trekkje det tilbake under Brukarar og tilgang.',
     web_only:
-      'Denne sida kommuniserer berre med huben som leverer ho. For å bruke ein annan hub, opne si eiga adresse eller Harmony-NG-appen.',
+      'Denne sida kommuniserer berre med huben som leverer ho. For å bruke ein annan hub, opne adressa til den huben eller Harmony-NG-appen.',
   },
   scan: {
     title: 'På dette nettverket',
@@ -668,12 +668,13 @@ const nn: Catalog = {
     bt_modifiers_none:
       'Denne koden tek ingen modifikatortastar: medietastar, PS3-tastar og tastaturkodar utan tastenamn blir sende som dei er.',
     bt_modifiers_ps3: 'Verten er ein PlayStation 3: han får ikkje Ctrl, Shift, Alt eller Win.',
-    bt_modifiers_media: 'Verten har inga tastaturside: han får ikkje Ctrl, Shift, Alt eller Win.',
+    bt_modifiers_media:
+      'Verten får ikkje noko tastatur frå huben: ingen Ctrl, Shift, Alt eller Win.',
     new_macro: 'Ny sekvens',
     edit_macro: 'Rediger sekvens',
     remove: 'Slett',
     remove_step: 'Fjern steg',
-    macro_badge: 'Makro',
+    macro_badge: 'Sekvens',
     macro_steps_count: {
       one: '{count} steg',
       other: '{count} steg',
@@ -696,7 +697,7 @@ const nn: Catalog = {
     saved: 'Kommandoen er lagra.',
     deleted: 'Kommandoen er sletta.',
     need_name_and_step: 'Skriv inn eit kommandonamn og legg til minst eitt steg.',
-    no_base_commands: 'Legg til ein einingskommando før du lagar ein makro.',
+    no_base_commands: 'Legg til ein einingskommando før du lagar ein sekvens.',
     protocol_label: 'Protokoll',
     protocol_raw: 'Råkode',
     protocol_keycode: 'Tastekode',
@@ -716,7 +717,7 @@ const nn: Catalog = {
       'Denne koden har ingen gjentakingsdel: eit trykk sender han éin gong, uansett gjentakingar.',
     let_repeat_hint: 'Nokre einingar ignorerer ein kode som berre blir send éin gong.',
     let_repeat: 'La han gjentakast',
-    port_label: 'Sendarport',
+    port_label: 'IR-sendarar',
     test: 'Test',
     code_sent: 'Koden er send.',
     test_saved_hint: 'Test sender kommandoen slik han er lagra.',
@@ -736,7 +737,7 @@ const nn: Catalog = {
     delete_message: 'Han blir fjerna frå denne eininga for godt.',
     locked_badge: 'Låst',
     locked_hint:
-      'Kople til og Kople frå styrer Bluetooth-tilkoplinga: dei kan ikkje få nytt namn eller slettast.',
+      'Connect og Disconnect styrer Bluetooth-tilkoplinga: dei kan ikkje få nytt namn eller slettast.',
     port_0: 'Standard (einingsinnstilling)',
     transport_filter: 'Transport',
     plugin_transport: 'Utviding {plugin}',
@@ -791,17 +792,17 @@ const nn: Catalog = {
     mqtt_payload_hint:
       'La stå tom for ei tom MQTT-nyttelast. Støttar {base_topic}, {device}, {command}.',
     mqtt_off_payload_label: 'Av-nyttelast (valfritt)',
-    mqtt_off_payload_hint: 'Vert send etter pulsvarigheita. La stå tom for å sende 0.',
+    mqtt_off_payload_hint: 'Blir send etter pulsvarigheita. La stå tom for å sende 0.',
     mqtt_pulse_ms: 'Pulsvarigheit (ms, valfritt)',
     mqtt_pulse_ms_hint: 'La stå tom for å bruke einingsinnstillinga ({ms} ms).',
     mqtt_qos: 'QoS',
-    mqtt_retain: 'Hald på melding',
+    mqtt_retain: 'Behald melding',
     mqtt_preview_publish: 'Publiserer «{payload}» éin gong (QoS {qos}{retain})',
     mqtt_preview_pulse:
       'Publiserer «{payload}», deretter «{off}» etter {ms} ms (QoS {qos}{retain})',
-    mqtt_preview_retain: ', halden på',
+    mqtt_preview_retain: ', behalden',
     mqtt_topic_too_long: 'Emnet må vere 255 byte eller mindre.',
-    mqtt_topic_wildcard: 'Publiseringsemne kan ikkje innehalde + eller # jokerteikn.',
+    mqtt_topic_wildcard: 'Emnet kan ikkje innehalde jokerteikna + eller #.',
     mqtt_payload_too_long: 'Nyttelasta må vere 2048 byte eller mindre.',
     mqtt_bad_chars: 'Inneheld kontrollteikn som ikkje er støtta.',
     mqtt_pulse_range: 'Pulsvarigheit må vere eit heiltal mellom 1 og 60000 ms.',
@@ -938,12 +939,12 @@ const nn: Catalog = {
     archive_manufacturer: 'Produsent',
     archive_model: 'Modell',
     archive_specs: 'Spesifikasjonar',
-    archive_power_discrete: 'Power: separate På og Av',
-    archive_power_toggle: 'Power: éin av/på-vekslar',
+    archive_power_discrete: 'Straum: separate På og Av',
+    archive_power_toggle: 'Straum: éin av/på-vekslar',
     archive_inputs: 'Inngangar: {inputs}',
     archive_warm_up: 'Oppvarming: {seconds} s',
     archive_commands: 'Kommandoar for {model}',
-    archive_power: 'Power',
+    archive_power: 'Straum',
     import_test: 'Send {command}',
     import_selected: 'Importer valde ({count})',
     import_replaces: 'Erstattar',
@@ -953,9 +954,9 @@ const nn: Catalog = {
     },
     import_skipped: 'Hoppa over',
     import_readable: '{count} av desse {total} kommandoane kan importerast.',
-    import_why_protocol: 'Ukjend protokoll: appen kan ikkje gjere han om til ein kode for Huben.',
+    import_why_protocol: 'Ukjend protokoll: appen kan ikkje gjere han om til ein kode for huben.',
     import_why_malformed: 'Feil i koden: han er avkutta eller ugyldig.',
-    import_why_long: 'For lang: Huben sender høgst 2048 tidsverdiar og 9,5 sekund.',
+    import_why_long: 'For lang: huben sender høgst 2048 tidsverdiar og 9,5 sekund.',
     import_why_same: 'Same kode som {command}, allereie i denne lista.',
     import_why_name_taken:
       'Eininga har ein annan kode med dette namnet: kryss av for å erstatte han.',
@@ -1010,13 +1011,13 @@ const nn: Catalog = {
     layer_rename_hint:
       'Tastane som slår laget av og på, følgjer det nye namnet. Eit skript som slår det på med namn (/api/rf/layer), må bruke det nye.',
     layer_exists: 'Det finst alt eit lag med det namnet.',
-    input_settings: 'Inndata og RF-pålitelegheit',
-    key_ack_label: 'Kvittering og nytt forsøk for tastetrykk',
+    input_settings: 'Tastar og radiosamband',
+    key_ack_label: 'Send tapte tastetrykk på nytt',
     key_ack_desc:
-      'Kvitter for rammer for tastetrykk og -slepp, og prøv éin gong til om dei går tapt.',
+      'Huben stadfestar kvart trykk og slepp. Utan svar sender fjernkontrollen det éin gong til.',
     long_press_ms: 'Terskel for langt trykk (ms)',
     double_press_ms: 'Tidsvindauge for dobbelttrykk (ms)',
-    scope_label: 'Omfang for tilordning',
+    scope_label: 'Set opp tastane for',
     scope_activity: 'Aktivitet',
     scope_device: 'Eining',
     scope_layer: 'Tastelag',
@@ -1049,14 +1050,14 @@ const nn: Catalog = {
     target_activity: 'Målaktivitet',
     target_layer: 'Mållag',
     default_layer_opt: 'Laget til aktiv aktivitet (standard)',
-    layer_on_cmd: 'Tilbakemeldingskommando når det blir slått på (valfritt)',
-    layer_off_cmd: 'Tilbakemeldingskommando når det blir slått av (valfritt)',
+    layer_on_cmd: 'Kommando som blir send når det blir slått på (valfritt)',
+    layer_off_cmd: 'Kommando som blir send når det blir slått av (valfritt)',
     sleep_minutes: 'Minutt (0 avbryt, tomt opnar menyen)',
     confirm_press: 'Krev eit nytt trykk for å stadfeste',
     multi_badge: 'Langt / dobbelt',
     push_config: 'Send til fjernkontrollen',
     map_saved: 'Tastetilordninga er lagra på huben.',
-    config_pushed: 'Sending til fjernkontrollen er førespurd.',
+    config_pushed: 'Huben sender konfigurasjonen til fjernkontrollen.',
     edit_key: 'Rediger tast',
     unmapped: 'Ikkje tilordna',
   },
@@ -1065,6 +1066,7 @@ const nn: Catalog = {
     clear_map_title: 'Tømme tilordninga for plass {slot}?',
     clear_map_message:
       'Alle tastar, skjermknappar, favorittar og lag på denne plassen blir fjerna i redigeringa. Huben beheld tilordninga si til du lagrar; Tilbakestill hentar henne tilbake.',
+    clear_keeps_lists: 'Einingsgruppene og dei skjulte einingane og aktivitetane blir verande.',
     no_remote_paired:
       'Ingen fjernkontroll er para med huben. Du kan likevel setje opp tastane på kva plass som helst: ein fjernkontroll som blir para der seinare, brukar dei.',
     no_buttons: 'Ingen tastar er tilordna.',
@@ -1087,19 +1089,21 @@ const nn: Catalog = {
     copy_drops_changes:
       'Huben erstattar den lagra tastetilordninga for denne plassen med den frå den andre plassen. Endringane på denne sida som ikkje er lagra, går tapt.',
     copy_from: 'Kopier frå',
-    copy_mappings: 'Tastetilordningar',
+    copy_mappings: 'Tastetilordning',
     copy_settings: 'Innstillingar for fjernkontrollen',
     copy_settings_detail:
       'Lysstyrke, tidsavbrot, tema og dei andre innstillingane for den fjernkontrollen.',
+    copy_lists:
+      'Med einingsgruppene og det den andre fjernkontrollen skjuler, i staden for det som er her.',
     copy_screenless:
       'Denne fjernkontrollen har ingen skjerm: kopien utelèt skjermknappar, favorittar, rørsler og einingssider.',
     copy_nothing: 'Vel kva som skal kopierast.',
     copy_submit: 'Kopier',
     copied: 'Plass {from} er kopiert til plass {to}.',
     copied_without_settings:
-      'Tastetilordningane for plass {from} er kopierte til plass {to}; plass {from} har ingen lagra innstillingar.',
+      'Tastetilordninga for plass {from} er kopiert til plass {to}; plass {from} har ingen lagra innstillingar.',
     copy_empty:
-      'Ingenting vart kopiert. Kjelda har ingen knappetildelingar som denne fjernkontrollen kan bruke.',
+      'Ingenting vart kopiert. Kjelda har ingen tilordna tast som denne fjernkontrollen kan bruke.',
     copy_failed: 'Huben kopierte ikkje plassen: {error}',
     copy_web: 'Nettfjernkontroll · {activity}',
     copy_web_title: 'Kopier til nettfjernkontrollen',
@@ -1125,14 +1129,14 @@ const nn: Catalog = {
     picture_label: 'Tastar på fjernkontrollen',
     live_hint: 'Trykk på ein tast på fjernkontrollen for å finne han her.',
     live_last: 'Sist trykt på fjernkontrollen: {key}',
-    headless: 'Hovudlaus: ingen skjerm',
+    headless: 'Utan skjerm',
     preview_show: 'Vis skjermen',
     preview_label:
       'Skjermen på fjernkontrollen, slik fjernkontrollen teiknar han med denne tastetilordninga',
     preview_unavailable: 'Førehandsvisinga av skjermen kunne ikkje lastast frå huben.',
     device_order: 'Einingsliste på denne fjernkontrollen',
     device_order_help:
-      'Rekkjefølgja på einingane på denne fjernkontrollen. Flyttar du ei, får denne fjernkontrollen si eiga rekkjefølgje; webappen og dei andre fjernkontrollane held på rekkjefølgja frå fana Einingar.',
+      'Rekkjefølgja på einingane på denne fjernkontrollen. Flyttar du ei, får denne fjernkontrollen si eiga rekkjefølgje; nettappen og dei andre fjernkontrollane held på rekkjefølgja frå fana Einingar.',
     device_order_reset: 'Bruk rekkjefølgja frå fana Einingar',
     device_order_none: 'Inga eining blir send til denne fjernkontrollen.',
     activity_devices: 'Einingar på aktivitetskortet',
@@ -1190,9 +1194,9 @@ const nn: Catalog = {
     source_reserved: 'Reservert for navigasjon',
     nav_keys: 'Navigasjonstastar',
     nav_keys_hint:
-      'Tastane som flyttar gjennom skjermen medan denne aktiviteten køyrer. Ein tast som er sett her, styrer skjermen og vert ikkje send til huben.',
+      'Tastane som flyttar gjennom skjermen medan denne aktiviteten køyrer. Ein tast som er sett her, styrer skjermen og blir ikkje send til huben.',
     nav_keys_hint_off:
-      'Tastane som flyttar gjennom skjermen medan ingen aktivitet køyrer. Ein tast som er sett her, styrer skjermen og vert ikkje send til huben.',
+      'Tastane som flyttar gjennom skjermen medan ingen aktivitet køyrer. Ein tast som er sett her, styrer skjermen og blir ikkje send til huben.',
     nav_role_up: 'Opp',
     nav_role_down: 'Ned',
     nav_role_left: 'Venstre (førre side)',
@@ -1215,7 +1219,7 @@ const nn: Catalog = {
     hint_device:
       'Ingenting er tilordna på sida til denne eininga: tasten gjer det han gjer utanfor sida, vist her for {activity}. Set ei tilordning for å overstyre det på denne sida.',
     hint_reserved:
-      'Ein navigasjonstast for denne aktiviteten: han styrer skjermen og vert ikkje send til huben.',
+      'Ein navigasjonstast for denne aktiviteten: han styrer skjermen og blir ikkje send til huben.',
     turns_off: 'Avsluttar aktiviteten',
     hint_fixed_presses:
       'Eit trykk avsluttar alltid aktiviteten; eit langt trykk eller dobbelttrykk gjer det denne tilordninga set.',
@@ -1424,7 +1428,7 @@ const nn: Catalog = {
   access: {
     admin: 'Administrator',
     admin_only_page:
-      'Denne sida er for administratorar: logg inn med ein administratorkonto for å opne henne.',
+      'Denne sida er for administratorar: logg på med ein administratorkonto for å opne henne.',
   },
   remote_edit: {
     title: 'Rediger nettfjernkontrollen',
@@ -1434,7 +1438,7 @@ const nn: Catalog = {
     saved: 'Nettfjernkontrollen er lagra',
     save_failed: 'Kunne ikkje lagre nettfjernkontrollen: {error}',
     too_large:
-      'Ikkje lagra: fjernkontrollane for alle aktivitetane får ikkje lenger plass i dei 256 KB til Huben. Fjern nokre knappar.',
+      'Ikkje lagra: fjernkontrollane for alle aktivitetane får ikkje lenger plass i dei 256 KB til huben. Fjern nokre knappar.',
     changed_elsewhere:
       'Desse knappane vart endra ein annan stad. Last inn på nytt for å sjå endringa; endringane du ikkje har lagra, går då tapt.',
     reload: 'Last inn på nytt',
@@ -1464,7 +1468,7 @@ const nn: Catalog = {
     key_buttons_step: 'Knappar-steget',
     key_found: 'funnen etter namn',
     key_none: 'Ingen kommando',
-    key_gone: 'Sender ingenting: eininga eller kommandoen finst ikkje lenger på Huben.',
+    key_gone: 'Sender ingenting: eininga eller kommandoen finst ikkje lenger på huben.',
     key_label_hint:
       'Står feltet tomt, viser tasten namnet og ikonet sitt så lenge han sender ein av sine eigne kommandoar, elles namnet på kommandoen.',
     variant: 'Stil',
@@ -1499,7 +1503,7 @@ const nn: Catalog = {
     marketplace: 'Marknadsplass',
     repositories: 'Kodelager',
     sign_in_needed:
-      'Slå på innlogging for å installere utvidingar eller endre kodelager: ei utviding køyrer som root på huben.',
+      'Slå på pålogging for å installere utvidingar eller endre kodelager: ei utviding køyrer som root på huben.',
     storage: 'Lagringsplass på huben',
     storage_use: '{used} brukt av {total}',
     storage_free: '{free} ledig til utvidingar og innstillingar',
@@ -1524,7 +1528,7 @@ const nn: Catalog = {
     start: 'Start',
     stop: 'Stopp',
     restart: 'Start på nytt',
-    pull: 'Hent filer',
+    pull: 'Installer filene på nytt',
     pull_hint: 'Installer filene på nytt frå kodelageret ho kom frå',
     pair: 'Par',
     setup: 'Oppsett',
@@ -1532,7 +1536,7 @@ const nn: Catalog = {
     setup_not_found: 'Denne utvidinga er ikkje installert.',
     setup_not_supported: 'Denne utvidinga tilbyr inga oppsettside.',
     setup_not_running: 'Start denne utvidinga for å køyre oppsetthandlingar.',
-    setup_action_failed: 'Oppsetthandlinga mislykkast.',
+    setup_action_failed: 'Oppsetthandlinga mislukkast.',
     setup_device_ready: 'Konfigurasjonen er klar til bruk når du legg til ei eining.',
     add_device: 'Legg til eining',
     uninstall: 'Avinstaller',
@@ -1550,7 +1554,7 @@ const nn: Catalog = {
     stop_failed: 'Kunne ikkje stoppe utvidinga: {error}',
     restart_failed: 'Kunne ikkje starte utvidinga på nytt: {error}',
     action_failed: 'Huben avviste endringa: {error}',
-    pull_failed: 'Kunne ikkje hente filene: {error}',
+    pull_failed: 'Kunne ikkje installere filene på nytt: {error}',
     uninstall_failed: 'Kunne ikkje avinstallere utvidinga: {error}',
     pair_title: 'Par {name}',
     pair_instructions: 'Slå på eininga og sjå til at ho er på same nettverk som huben.',
@@ -1625,7 +1629,7 @@ const nn: Catalog = {
     secrets_hint:
       'Av: ei gjenoppretting på denne huben beheld sine eigne, på ein annan hub skriv du dei inn på nytt.',
     secrets_warning:
-      'Filene inneheld då Wi-Fi-passordet, passordhashane til kontoane, MQTT-passordet, passord og token for einingar og plugins, og Bluetooth-nøklane. Alle som har ei fil, kan bruke dei: del ho aldri.',
+      'Filene inneheld då Wi-Fi-passordet, passordhashane til kontoane, MQTT-passordet, passord og token for einingar og utvidingar, og Bluetooth-nøklane. Alle som har ei fil, kan bruke dei: del ho aldri.',
     secrets_old_firmware:
       'Fastvara på denne huben kan ikkje utelate passord og nøklar: nedlastingane inneheld dei. Del dei aldri.',
     secrets_typed:
@@ -1648,7 +1652,7 @@ const nn: Catalog = {
     network_hint: 'Av: huben held på nettverket han er på no.',
     network_warning:
       'Huben kan forlate nettverket denne appen når han på, eller få ei anna adresse.',
-    sessions_end: 'Gjenoppretting av kontoane avsluttar alle økter: du loggar inn på nytt.',
+    sessions_end: 'Gjenoppretting av kontoane avsluttar alle økter: du loggar på igjen.',
     check_ok: 'Klar til å gjenopprette: {sections}.',
     section_count: '{name} ({count})',
     problem_empty: 'Fila er tom.',
@@ -1663,7 +1667,7 @@ const nn: Catalog = {
     confirm_message: 'Erstattar på huben: {sections}.',
     step_restoring: 'Gjenopprettar',
     step_checking: 'Samanliknar det huben lagra, med fila',
-    sign_in_to_check: 'Gjenoppretta. Logg inn på nytt for å samanlikne det huben lagra, med fila.',
+    sign_in_to_check: 'Gjenoppretta. Logg på igjen for å samanlikne det huben lagra, med fila.',
     refused: 'Huben avviste gjenopprettinga: ingenting vart endra.',
     failed:
       'Gjenopprettinga mislukkast og kan ha endra delar av konfigurasjonen. Nedanfor ser du kva huben har no.',
@@ -1676,20 +1680,20 @@ const nn: Catalog = {
     report_differing: 'Ikkje som i fila: {parts}',
     report_kept: 'Uendra: {parts}',
     report_unchecked: 'Ikkje samanlikna, huben lagrar dei på sin eigen måte: {parts}',
-    sign_in_on: 'Dei gjenoppretta kontoane slo på innlogging.',
+    sign_in_on: 'Dei gjenoppretta kontoane slo på pålogging.',
     check_again: 'Sjekk igjen',
     details: 'Detaljar',
   },
   stock_import: {
-    title: 'Importer original Logitech-tryggleikskopi',
+    title: 'Importer original Logitech-tryggingskopi',
     hint: 'Last opp DeviceList.json saman med valfrie ActivityList.json, MapList.json og Context.json. Huben konverterer dei på eininga.',
     mode_label: 'Importmodus',
     mode_replace: 'Erstatt',
     mode_merge: 'Slå saman',
     mode_replace_hint:
-      'Erstattar einingane, aktivitetane og fjernkontrolloppsetta på huben med den originale tryggleikskopien. Home Assistant-einingar blir verande.',
+      'Erstattar einingane, aktivitetane og tastetilordningane på huben med den originale tryggingskopien. Home Assistant-einingar blir verande.',
     mode_merge_hint:
-      'Behald eksisterande einingar og aktivitetar og legg berre til nye frå den originale tryggleikskopien.',
+      'Beheld eksisterande einingar og aktivitetar og legg berre til nye frå den originale tryggingskopien.',
     choose_files: 'Vel originale JSON-filer',
     selected_files: 'Valde originale JSON-filer',
     duplicate_files: 'Berre éi fil av kvar type blir brukt. Ikkje brukt: {files}',
@@ -1697,17 +1701,17 @@ const nn: Catalog = {
     need_devices: 'DeviceList.json er påkravd for import.',
     kind_devices: 'Einingar',
     kind_activities: 'Aktivitetar',
-    kind_maps: 'Fjernkontrolloppsett',
+    kind_maps: 'Tastetilordningar',
     kind_context: 'Kontekst',
     no_timezone: 'Inga tidssone',
-    import_button: 'Importer original tryggleikskopi',
-    confirm_title: 'Importere original tryggleikskopi?',
+    import_button: 'Importer original tryggingskopi',
+    confirm_title: 'Importere original tryggingskopi?',
     confirm_replace:
-      'Dette erstattar einingane, aktivitetane og fjernkontrolloppsetta på huben, også for Bluetooth-fjernkontrollar og nettfjernkontrollen, og slettar dei globale sekvensane. Home Assistant-einingar blir verande. Det kan ikkje angrast: last ned ein tryggleikskopi av huben først.',
+      'Dette erstattar einingane, aktivitetane og tastetilordningane på huben, også for Bluetooth-fjernkontrollar og nettfjernkontrollen, og slettar dei globale sekvensane. Home Assistant-einingar blir verande. Det kan ikkje angrast: last ned ein tryggingskopi av huben først.',
     confirm_merge:
-      'Dette held fram med eksisterande oppføringar og legg til nye einingar og aktivitetar frå dei originale filene.',
-    done: 'Importerte {added_devices} einingar, {added_activities} aktivitetar og {remote_maps} fjernkontrolloppsett.',
-    skipped: 'Behaldt eksisterande oppføringar: {devices} einingar, {activities} aktivitetar.',
+      'Dette beheld eksisterande oppføringar og legg til nye einingar og aktivitetar frå dei originale filene.',
+    done: 'Importerte {added_devices} einingar, {added_activities} aktivitetar og {remote_maps} tastetilordning(ar).',
+    skipped: 'Beheldt eksisterande oppføringar: {devices} einingar, {activities} aktivitetar.',
     timezone_applied: 'Tidssone sett til {timezone}.',
     warnings_title: '{count} åtvaring(ar)',
   },
@@ -1716,16 +1720,16 @@ const nn: Catalog = {
     devices: 'Einingar',
     activities: 'Aktivitetar',
     sequences: 'Globale sekvensar',
-    settings: 'Hub-innstillingar',
+    settings: 'Hubinnstillingar',
     mqtt: 'MQTT',
     network: 'Ethernet',
     wifi: 'Wi-Fi',
     bluetooth: 'Bluetooth-einingar',
-    bt_remote_map: 'Knappekart for Bluetooth-fjernkontroll',
-    remote_slot_map: 'Knappekart for fjernkontroll {slot}',
+    bt_remote_map: 'Tastetilordning for Bluetooth-fjernkontroll',
+    remote_slot_map: 'Tastetilordning for fjernkontroll {slot}',
     rf_slot_map: 'Radioplassar for fjernkontrollane',
     ui_remote_layout: 'Oppsett for nettfjernkontrollen',
-    auth: 'Kontoar for webgrensesnittet',
+    auth: 'Kontoar for nettgrensesnittet',
     users: 'Brukarar',
     hub_id: 'Hub-ID',
     bt_host_profiles: 'Bluetooth-vertsprofilar',
@@ -1743,8 +1747,8 @@ const nn: Catalog = {
     token_saved: 'Eit token er lagra (konto {account}). Skriv inn eit nytt for å byte det ut.',
     passphrase: 'Passordfrase',
     passphrase_hint:
-      'Minst 8 teikn. Utan ho kan ikkje tryggingskopiane opnast, heller ikkje av Huben: ta vare på ho ein trygg stad.',
-    passphrase_saved: 'Ei passordfrase er lagra. Skriv inn ei ny for å endre ho.',
+      'Minst 8 teikn. Utan han kan ikkje tryggingskopiane opnast, heller ikkje av huben: ta vare på han ein trygg stad.',
+    passphrase_saved: 'Ein passordfrase er lagra. Skriv inn ein ny for å endre han.',
     passphrase_short: 'Passordfrasen må ha minst {min} teikn.',
     passphrase_repeat: 'Passordfrase igjen',
     passphrase_mismatch: 'Dei to passordfrasane er ulike.',
@@ -1779,9 +1783,9 @@ const nn: Catalog = {
     forget_title: 'Gløyme token og passordfrase?',
     forget_message:
       'Huben stoppar dei automatiske tryggingskopiane og gløymer lista. Gisten og tryggingskopiane blir liggjande på GitHub.',
-    other_passphrase_title: 'Ei anna passordfrase',
+    other_passphrase_title: 'Ein annan passordfrase',
     other_passphrase_message:
-      'Denne tryggingskopien vart laga med ei anna passordfrase. Skriv inn den for å opne han.',
+      'Denne tryggingskopien vart laga med ein annan passordfrase. Skriv inn den for å opne han.',
     wrong_passphrase: 'Feil passordfrase, eller fila er endra.',
     encrypted_file:
       'Dette er ein kryptert tryggingskopi. Huben opnar han med passordfrasen; deretter blir han kontrollert som kva som helst anna fil.',
@@ -1789,10 +1793,11 @@ const nn: Catalog = {
   },
   rf: {
     service_off:
-      'RF-tenesta er av: fjernkontrollar blir ikkje para, og tastane deira gjer ingenting.',
-    service_stopped: 'RF-tenesta køyrer ikkje: fjernkontrollane kjem tilbake når ho har starta.',
+      'RF-mottakaren er av: fjernkontrollar blir ikkje para, og tastane deira gjer ingenting.',
+    service_stopped:
+      'RF-mottakaren køyrer ikkje: fjernkontrollane kjem tilbake når han har starta.',
     turn_on: 'Slå på',
-    turned_on: 'RF-tenesta er på: ho startar om nokre sekund.',
+    turned_on: 'RF-mottakaren er på: han startar om nokre sekund.',
     receiver: 'Mottakar',
     radio_firmware: 'Radiofastvare',
     hub_address: 'RF-adressa til huben',
@@ -1866,7 +1871,7 @@ const nn: Catalog = {
     newer_than_hub_hint:
       'Nokre funksjonar på denne fjernkontrollen verkar kanskje ikkje: oppdater huben til {version} eller nyare.',
     update_same_build:
-      'Fjernkontrollen rapporterer {version}. RF har tre versjonsfelt, så eit utviklingsbygg installert over USB blir òg vist som {version}: denne oppdateringa kan installere det same bygget på nytt.',
+      'Fjernkontrollen rapporterer {version}. RF har tre versjonsfelt, så ein utviklingsversjon installert over USB blir òg vist som {version}: denne oppdateringa kan installere nøyaktig det same på nytt.',
     update_title: 'Oppdatere {name}?',
     update_message:
       'Hald fjernkontrollen nær huben med meir enn 40 % batteri. Han kan ikkje brukast før oppdateringa er installert, nokre minutt.',
@@ -1970,7 +1975,7 @@ const nn: Catalog = {
     sensitivity_low: 'Låg',
     sensitivity_normal: 'Normal',
     sensitivity_high: 'Høg',
-    power: 'Power',
+    power: 'Straum',
     gyro: 'Vekk ved rørsle',
     gyro_detail: 'Av sparar batteri',
     system: 'System',
@@ -1985,8 +1990,8 @@ const nn: Catalog = {
   },
   equipment: {
     controls: 'Kontrollar',
-    receiver: 'AV-mottakar',
-    projector: 'Projektor',
+    receiver: 'AV-receiver',
+    projector: 'Prosjektor',
     disc_player: 'Platespelar',
     console: 'Konsoll',
     display: 'Skjerm',
@@ -2035,7 +2040,7 @@ const nn: Catalog = {
     waiting: 'Ventar på huben …',
     step_sent: 'Sendt',
     steps: 'Steg',
-    key_power: 'Power',
+    key_power: 'Av/på',
     key_input: 'Inngang',
     key_home: 'Heim',
     key_guide: 'Guide',
@@ -2119,7 +2124,7 @@ const nn: Catalog = {
     release_failed:
       '{key} kan framleis vere halden nede på {device}: {error}. «Slepp alle» slepper han.',
     no_keyboard_page:
-      'Verten til {device} har inga tastaturside: han tek ikkje imot bokstavar eller tekst, berre tastane som har ein medietast.',
+      'Verten til {device} får ikkje noko tastatur frå huben: ingen bokstavar og ingen tekst, berre tastane som har ein medietast.',
     ps3_host:
       'Verten til {device} er ein PlayStation 3: han tek berre imot tastane på BD Remote (siffer, piler, Enter, Tilbake, Meny), og ingen bokstavar.',
     navigation: 'Navigasjon',
@@ -2138,7 +2143,7 @@ const nn: Catalog = {
     key_page_up: 'Page up',
     key_page_down: 'Page down',
     key_previous_track: 'Førre spor',
-    key_play_pause: 'Spel av / pause',
+    key_play_pause: 'Spel av/pause',
     key_next_track: 'Neste spor',
     key_ctrl: 'Ctrl',
     key_shift: 'Shift',
@@ -2151,7 +2156,7 @@ const nn: Catalog = {
     text_untypeable: 'Huben kan ikkje skrive desse teikna: {chars}',
     text_not_connected: 'Ikkje sendt: {device} er ikkje tilkopla. Teksten blir verande her.',
     text_no_keyboard:
-      'Ikkje sendt: verten til {device} har inga tastaturside. Teksten blir verande her.',
+      'Ikkje sendt: verten til {device} får ikkje noko tastatur frå huben. Teksten blir verande her.',
     text_ps3:
       'Ikkje sendt: verten til {device} er ein PlayStation 3, som berre tek imot siffera i ein tekst. Teksten blir verande her.',
     text_sent: 'Skriven på {device}',
@@ -2160,7 +2165,7 @@ const nn: Catalog = {
     send_text: 'Send',
     touchpad: 'Styreflate',
     touchpad_hint: 'Dra for å flytte, trykk for å klikke. Rull i høgre kant eller med to fingrar.',
-    no_mouse_page: 'Verten til {device} har inga museside: han ignorerer styreflata.',
+    no_mouse_page: 'Verten til {device} får inga mus frå huben: styreflata gjer ingenting.',
     scroll_zone: 'Rull',
     mouse_left: 'Venstreklikk',
     mouse_middle: 'Midtklikk',
@@ -2201,7 +2206,7 @@ const nn: Catalog = {
     run_not_connected:
       '{host} er ikkje tilkopla: huben ville ikkje ha skrive noko av denne makroen. Kople han til først.',
     run_no_keyboard:
-      '{host} har inga tastaturside: huben ville ikkje ha skrive noko av teksten i makroen.',
+      '{host} får ikkje noko tastatur frå huben: ingenting av teksten i makroen ville blitt skrive.',
     run_ps3:
       '{host} er ein PlayStation 3: huben ville berre ha skrive siffera i teksten i makroen.',
     save_title: 'Lagre som kommando',
@@ -2274,7 +2279,7 @@ const nn: Catalog = {
   fix_it: {
     title: 'Er det noko som ikkje stemmer?',
     resend: 'Send alt som trengst på nytt',
-    off: 'Han er av',
+    off: 'Ho er av',
     switch_input: 'Byt til {input}',
     already_on: 'Allereie på',
     now_on: 'No på {input}',
@@ -2380,7 +2385,7 @@ const nn: Catalog = {
     convert_message:
       'Kommandoane blir haldne på, på den noverande transporten. Ei kombinert eining kan ikkje gå tilbake til éin enkelt transport.',
     converted: '{name} er no ei kombinert eining.',
-    power: 'Power',
+    power: 'Straum',
     always_on: 'Hald alltid på',
     always_on_detail: 'Huben slår ho aldri på eller av når aktivitetar startar og sluttar.',
     power_on_delay: 'Oppvarmingstid (ms)',
@@ -2485,7 +2490,7 @@ const nn: Catalog = {
       'Huben koplar seg til verten når ein aktivitet med denne eininga startar, og når ein tast blir send til eininga.',
     bt_identity: 'Annonsert identitet',
     bt_identity_help:
-      'Det Huben viser verten når han koplar til som tastatur: Bluetooth-namnet og leverandør- og produkt-ID-en i SDP Device ID-oppføringa. La eit felt stå tomt for standardverdien til Huben. Endre dei før du parar eller koplar ein vert til eininga.',
+      'Det huben viser verten når han koplar til som tastatur: Bluetooth-namnet og leverandør- og produkt-ID-en i SDP Device ID-oppføringa. La eit felt stå tomt for standardverdien til huben. Endre dei før du parar eller koplar ein vert til eininga.',
     bt_name: 'Bluetooth-namn',
     bt_name_hint: 'Standard: Harmony Keyboard',
     bt_vendor_id: 'Leverandør-ID',
@@ -2667,7 +2672,7 @@ const nn: Catalog = {
       'Desse stega blir køyrde kvar gong alt blir slått av, etter at huben har slått av einingane til aktiviteten som køyrde.',
     power_off_leave_steps: 'Når du går ut av «Slå av»',
     power_off_leave_help:
-      'Desse stega blir køyrde éin gong når du startar ein aktivitet frå «Slå av», før huben slår på einingane til aktiviteten og sender dei eigne stega hennar. Bruk dei til å slå på det alle aktivitetar treng, som ein smartplugg, TV-en eller receivaren.',
+      'Desse stega blir køyrde éin gong når du startar ein aktivitet frå «Slå av», før huben slår på einingane til aktiviteten og sender dei eigne stega hans. Bruk dei til å slå på det alle aktivitetar treng, som ein smartplugg, TV-en eller receivaren.',
     turn_on_help: 'Blir sende etter at huben har slått på einingane.',
     turn_off_help: 'Blir sende før huben slår av einingane.',
     replaced_on:
@@ -2684,7 +2689,7 @@ const nn: Catalog = {
       'Ikkje noko svar frå huben: han kan framleis halde på å sende stega. «Test direkte» kjem tilbake når dei skulle vere ferdige.',
     test_incomplete:
       'Vel ein kommando for kvart steg for å teste dei: huben hoppar over eit steg utan kommando.',
-    test_condition: 'Steg med eit vilkår kan ikkje testast: Huben avgjer det berre under eit byte.',
+    test_condition: 'Steg med eit vilkår kan ikkje testast: huben avgjer det berre under eit byte.',
     step_buttons: 'Knappar',
     buttons_question: 'Kva eining styrer kvar gruppe med tastar?',
     buttons_help:
@@ -2708,7 +2713,7 @@ const nn: Catalog = {
     control_unchanged: 'Tastane på fjernkontrollane blir verande som dei er',
     buttons_proposed:
       'Vi fylte inn desse ut frå einingane du valde. {set} av {total} tastar sette.',
-    buttons_where: 'Blir lagra med aktiviteten, i knappeoppsettet til {slots}.',
+    buttons_where: 'Blir lagra med aktiviteten, i tastetilordninga til {slots}.',
     map_unreadable: 'Tastane på {slot} kunne ikkje lesast: {reason}',
     no_remotes:
       'Ingen Harmony-fjernkontroll er para. Når ein er det, kan tastane setjast her eller i Innstillingar, Fjernkontrollar.',
@@ -2716,8 +2721,8 @@ const nn: Catalog = {
     media_device: 'Medieeining',
     media_auto: 'Automatisk',
     media_off: 'Av',
-    media_bound_hint: 'Reservebindingar blir haldne: {keys}',
-    media_bound_offer: 'Bundne tastar overstyrer mediekontroll: {keys}',
+    media_bound_hint: 'Reservetilordningar blir verande: {keys}',
+    media_bound_offer: 'Tilordna tastar overstyrer mediekontroll: {keys}',
     media_clear_keys: 'Fjern tastar',
     saved_without_buttons: '{name} er lagra, men ikkje alle tastane: {reasons}',
     slot_reason: '{slot}: {reason}',
@@ -2738,11 +2743,11 @@ const nn: Catalog = {
     press_hold: 'Hald',
     hold_seconds: 'Hald (sekund)',
     wait_after: 'Vent etterpå (ms)',
-    delay_ms: 'Vent (ms)',
+    delay_ms: 'Pause (ms)',
     switched_note: 'Aktiviteten blir rekna som starta her; stega etter dette køyrer i bakgrunnen.',
     step_if: 'Steg {position}: vilkår',
     if_note:
-      'Her sjekkar Huben ei eining og køyrer deretter éi av to lister med steg. Du kan flytte eller slette det; for å redigere det trengst ein Hub som køyrer vilkår.',
+      'Her sjekkar huben ei eining og køyrer deretter éi av to lister med steg. Du kan flytte eller slette det; for å redigere det trengst ein hub som køyrer vilkår.',
     if_help:
       'Huben sjekkar det når bytet kjem hit, og sender deretter stega i éi av dei to listene.',
     condition_mode: 'Det er oppfylt når',
@@ -2758,7 +2763,7 @@ const nn: Catalog = {
     condition_now: 'No, ved dette steget',
     condition_wait: 'Vent på ein kjend tilstand (sekund)',
     condition_wait_hint:
-      'Etter eit byte tek det litt tid før Huben kjenner tilstanden til ei eining.',
+      'Etter eit byte tek det litt tid før huben kjenner tilstanden til ei eining.',
     condition_add: 'Sjekk éin tilstand til',
     condition_delete: 'Slett vilkår {position}',
     condition_kept:
@@ -2777,9 +2782,9 @@ const nn: Catalog = {
     condition_never_known:
       'Huben kjenner ikkje denne tilstanden til eininga, så han blir rekna som ikkje kjend. Det kan du endre med «Kvar tilstanden kjem frå» i innstillingane til eininga.',
     condition_assumed:
-      'Når tilstanden ikkje er kjend, går Huben ut frå kommandoane han har sendt, og det kan vere feil.',
+      'Når tilstanden ikkje er kjend, går huben ut frå kommandoane han har sendt, og det kan vere feil.',
     condition_bt_link:
-      'Denne tilstanden kjem frå Bluetooth-koplinga: Når Huben sjølv har lukka ho, som når han slår av eininga, veit han ikkje om eininga er på.',
+      'Denne tilstanden kjem frå Bluetooth-koplinga: Når huben sjølv har lukka ho, som når han slår av eininga, veit han ikkje om eininga er på.',
     condition_power:
       'Huben slår sjølv einingane på og av, same kva liste som køyrer: vel ein annan kommando.',
     condition_text: '{device}: {state}',
@@ -2812,7 +2817,7 @@ const nn: Catalog = {
     state_seconds_hint:
       'Ein nettverkssjekk eller Home Assistant kan merke ei endring nokre sekund for seint.',
     suggest_wait:
-      'Etter denne kommandoen ventar Huben berre i {wait} s. Han kan òg vente til tilstanden til eininga viser «{state}», i høgst {limit} s. Den faste ventetida blir verande.',
+      'Etter denne kommandoen ventar huben berre i {wait} s. Han kan òg vente til tilstanden til eininga viser «{state}», i høgst {limit} s. Den faste ventetida blir verande.',
     suggest_wait_take: 'Vent òg på tilstanden',
     if_it_fails: 'Om det mislukkast',
     fail_go_on: 'Hald fram med neste steg',
@@ -2830,7 +2835,7 @@ const nn: Catalog = {
     fail_abort_hint:
       'Resten av stega blir ikkje sende, og huben blir verande i aktiviteten han var i.',
     fail_abort_background:
-      'Resten av stega i bakgrunnen blir ikkje sende, unntatt dei som slår ei eining på eller av.',
+      'Resten av stega i bakgrunnen blir ikkje sende, unnateke dei som slår ei eining på eller av.',
     fail_ask_hint:
       'Appen kan ikkje spørje enno: utan svar held sekvensen fram, etter høgst eitt minutt.',
     fail_late:
@@ -2900,7 +2905,7 @@ const nn: Catalog = {
     ntp: 'Tidstenar',
     ntp_hint: 'Tom: pool.ntp.org. Blir brukt frå neste omstart av huben.',
     ntp_invalid: 'Skriv inn eit vertsnamn eller ei IP-adresse.',
-    led: 'Lampe framme',
+    led: 'Frontlys',
     led_green: 'Grøn',
     led_amber: 'Rav',
     led_red: 'Raud',
@@ -2910,7 +2915,7 @@ const nn: Catalog = {
       'Blinkar frontlyset kort mørkt når ein kommando blir godteken (inaktiv når lyset er av).',
     led_night: 'Av om natta',
     led_night_hint:
-      'Frontlyset er av mellom tidene nedanfor, i tidssona til Huben. Paring og oppdateringar brukar det framleis.',
+      'Frontlyset er av mellom tidene nedanfor, i tidssona til huben. Paring og oppdateringar brukar det framleis.',
     led_night_now: 'Frontlyset er av no: det er natt.',
     led_night_start: 'Av frå',
     led_night_end: 'På att kl.',
@@ -2943,7 +2948,7 @@ const nn: Catalog = {
     available: 'Versjon {version} er tilgjengeleg.',
     bundle_only: 'Versjon {version} er ute: han blir berre installert med utgjevingspakken.',
     needs_uboot_ng:
-      'Versjon {version} har eit nytt Linux-system: han vert installert på nett berre på ein Hub med USB-gjenoppretting (U-Boot-NG). Køyr installasjonsappen éin gong.',
+      'Versjon {version} har eit nytt Linux-system: han blir installert på nett berre på ein hub med USB-gjenoppretting (U-Boot-NG). Køyr installasjonsappen éin gong.',
     next_major: 'Versjon {version} er ute: han blir berre installert med utgjevingspakken.',
     repair: 'Den siste oppdateringa skreiv ikkje systemet: installer ho på nytt.',
     repair_incomplete:
@@ -2965,7 +2970,7 @@ const nn: Catalog = {
     token: 'GitHub-token',
     token_hint:
       'Berre for ei privat oppdateringskjelde: blir send med Sjå etter og Installer, blir aldri lagra.',
-    token_invalid: 'Ein token har berre bokstavar, siffer, - og _.',
+    token_invalid: 'Eit token har berre bokstavar, siffer, - og _.',
     source_pending: 'Lagre den nye oppdateringskjelda før Sjå etter og Installer brukar ho.',
     channel: 'Kanal',
     channel_stable: 'Stabil',
@@ -2974,7 +2979,7 @@ const nn: Catalog = {
     channel_beta_hint: 'Også førehandsutgjevingar: nyare, mindre testa.',
     channel_nightly: 'Nattleg',
     channel_nightly_hint: 'Den nattlege versjonen av hovudgreina: ikkje testa.',
-    channel_dev: 'Utviklingsbygg',
+    channel_dev: 'Utviklingsversjon',
     channel_dev_hint: 'Versjonen frå éin pull request eller grein: ikkje testa.',
     channel_needs_sign_in: 'Slå på pålogging for å følgje utviklingsversjonar.',
     channel_changed: 'Oppdateringskanalen er endra',
@@ -3008,10 +3013,10 @@ const nn: Catalog = {
     repair_failed: 'Systemet er framleis ikkje skrive: installer oppdateringa på nytt.',
     failed: 'Oppdateringa mislukkast: {error}',
     rolled_back: 'Versjon {version} fungerte ikkje: tilbake til {to}.',
-    rolled_back_hub_daemon: 'Hub-programvara starta ikkje eller slutta å svare.',
+    rolled_back_hub_daemon: 'Hubprogramvara starta ikkje eller slutta å svare.',
     rolled_back_hub_rf: 'Delen som snakkar med Harmony-fjernkontrollane, fungerte ikkje.',
     rolled_back_hub_btstack: 'Bluetooth fungerte ikkje.',
-    rolled_back_restarts: 'Ein del av hub-programvara starta på nytt heile tida.',
+    rolled_back_restarts: 'Ein del av hubprogramvara starta på nytt heile tida.',
     rolled_back_starts:
       'Huben vart starta tre gonger før den nye versjonen hadde fungert lenge nok.',
     rolled_back_files: 'Ikkje alle filene i den nye versjonen kunne installerast.',
@@ -3026,7 +3031,7 @@ const nn: Catalog = {
   },
   updates: {
     done_at: 'Oppdatert til {version} · {time}',
-    from_updates: 'Vert installert frå Oppdateringar, etter huben.',
+    from_updates: 'Blir installert frå Oppdateringar, etter huben.',
     current: 'Oppdatert',
     installed: '{version} installert',
     save_source: 'Lagre kjelda',
@@ -3043,22 +3048,22 @@ const nn: Catalog = {
     skipped_battery: 'Batteri under 40 %: lad han først',
     skipped_usb: 'Treng først éi oppdatering over USB',
     skipped_kernel6: 'Treng først Linux 6.18 over USB',
-    skipped_bundle: 'Vert berre installert med utgjevingspakken',
+    skipped_bundle: 'Blir berre installert med utgjevingspakken',
     skipped_uboot_ng: 'Treng USB-gjenoppretting (U-Boot-NG): køyr installasjonsappen éin gong',
-    uboot_ng_title: 'Denne Huben har ikkje USB-gjenoppretting (U-Boot-NG)',
+    uboot_ng_title: 'Denne huben har ikkje USB-gjenoppretting (U-Boot-NG)',
     uboot_ng_hint:
-      'Utan ho kan ei mislukka systemoppdatering berre reparerast med ein seriekabel. Difor vert ikkje oppdateringar med eit nytt Linux-system installerte på nett. Køyr installasjonsappen éin gong på ei datamaskin: han legg til USB-gjenoppretting og tek vare på innstillingane dine.',
+      'Utan ho kan ei mislukka systemoppdatering berre reparerast med ein seriekabel. Difor blir ikkje oppdateringar med eit nytt Linux-system installerte på nett. Køyr installasjonsappen éin gong på ei datamaskin: han legg til USB-gjenoppretting og tek vare på innstillingane dine.',
     uboot_ng_dev_hint:
-      'Utan ho kan ei mislukka systemoppdatering berre reparerast med ein seriekabel. Denne Huben testar utviklingsversjonar, så dei vert installerte likevel. Køyr installasjonsappen éin gong på ei datamaskin før neste oppdatering: han legg til USB-gjenoppretting og tek vare på innstillingane dine.',
+      'Utan ho kan ei mislukka systemoppdatering berre reparerast med ein seriekabel. Denne huben testar utviklingsversjonar, så dei blir installerte likevel. Køyr installasjonsappen éin gong på ei datamaskin før neste oppdatering: han legg til USB-gjenoppretting og tek vare på innstillingane dine.',
     uboot_ng_installer: 'Hent installasjonsappen',
-    skipped_sign_in: 'Slå på innlogging for å installere programtillegg',
+    skipped_sign_in: 'Slå på pålogging for å installere utvidingar',
     skipped_rolled_back: 'Fungerte ikkje førre gongen',
     rebuild: 'Bygg på nytt for denne huben',
     available: 'Oppdatering tilgjengeleg',
     update: 'Oppdater',
     rebuild_action: 'Bygg på nytt',
     remote_asleep:
-      'Fjernkontrollen svarte ikkje: han søv eller er utanfor rekkjevidd. Trykk på ein knapp, hald han nær huben og prøv igjen.',
+      'Fjernkontrollen svarte ikkje: han søv eller er utanfor rekkjevidd. Trykk på ein tast, hald han nær huben og prøv igjen.',
     remote_battery:
       'Fjernkontrollen avviste oppdateringa: batteriet er under 40 %. Lad han og prøv igjen.',
     remote_stopped: 'Overføringa stoppa før slutten. Prøv igjen for å halde fram.',
@@ -3071,8 +3076,8 @@ const nn: Catalog = {
       other: '{count} fjernkontrollar',
     },
     part_plugins: {
-      one: '{count} programtillegg',
-      other: '{count} programtillegg',
+      one: '{count} utviding',
+      other: '{count} utvidingar',
     },
     found_summary: {
       one: 'Oppdatering tilgjengeleg: {list}.',
@@ -3091,17 +3096,17 @@ const nn: Catalog = {
     update_all: 'Oppdater alt',
     group_hub: '1 · Hub',
     group_remotes: '2 · Fjernkontrollar',
-    group_plugins: '3 · Programtillegg',
+    group_plugins: '3 · Utvidingar',
     remotes_wait:
-      'Fjernkontrollane vert oppdaterte når huben er oppdatert: dei får fastvara til huben sin eigen versjon.',
+      'Fjernkontrollane blir oppdaterte når huben er oppdatert: dei får fastvara til huben sin eigen versjon.',
     plugins_wait:
-      'Programtillegg vert oppdaterte når huben er oppdatert: dei er bygde for versjonen til huben.',
+      'Utvidingar blir oppdaterte når huben er oppdatert: dei er bygde for versjonen til huben.',
     remotes_current: 'Alle fjernkontrollane er oppdaterte.',
-    plugins_current: 'Alle programtillegg er oppdaterte.',
+    plugins_current: 'Alle utvidingar er oppdaterte.',
     more: 'Meir',
     confirm_all_title: 'Oppdatere alt?',
     confirm_all_hub:
-      'Huben startar først tenestene sine på nytt: fjernkontrollar og aktivitetar stoppar i nokre minutt, så vert appen lasta på nytt og held fram.',
+      'Huben startar først tenestene sine på nytt: fjernkontrollar og aktivitetar stoppar i nokre minutt, så blir appen lasta på nytt og held fram.',
     confirm_all_remotes: 'Hald fjernkontrollane nær huben med meir enn 40 % batteri.',
     see: 'Sjå oppdateringar',
   },
@@ -3130,7 +3135,7 @@ const nn: Catalog = {
     commands: 'Kommandoar',
     storage: 'Lagring',
     data: 'Data',
-    cache: 'Snøggbuffer',
+    cache: 'Snøgglager',
     used_of: '{used} brukt av {total}',
     free: '{size} ledig',
     megabytes: '{value} MB',
@@ -3148,8 +3153,8 @@ const nn: Catalog = {
     zram_use: '{used} av {total} brukt ({percent})',
     ir_outputs: 'IR-utgangar',
     ir_outputs_intro:
-      'Send ein puls på éin sendar for å følgje kabelen (synleg på mobilkamera) og sjå kva einingar som bruker han.',
-    ir_output_unused: 'Ingen einingar tildelte',
+      'Send ein puls på éin sendar for å følgje kabelen (synleg på mobilkamera) og sjå kva einingar som brukar han.',
+    ir_output_unused: 'Ingen einingar tilordna',
     ir_output_device_commands: '{name} ({commands})',
     ir_pulse: 'Puls',
     ir_pulse_sent: 'Testpuls sendt til {output}.',
@@ -3212,7 +3217,7 @@ const nn: Catalog = {
     start: 'Gå tilbake',
     warn_title: 'Gå tilbake til den originale fastvara?',
     warn_message:
-      'Einingar, aktivitetar, knappeoppsett, kontoar, MQTT-innstillingar, Bluetooth-paringar, Wi-Fi-oppsettet og SSH-tilgang blir sletta. Lagre ein tryggingskopi først, med passorda om du treng dei.',
+      'Einingar, aktivitetar, tastetilordningar, kontoar, MQTT-innstillingar, Bluetooth-paringar, Wi-Fi-oppsettet og SSH-tilgang blir sletta. Lagre ein tryggingskopi først, med passorda om du treng dei.',
     continue: 'Hald fram',
     confirm_title: 'Skriv {word} for å gå tilbake',
     confirm_message: 'Dette kan ikkje angrast frå appen. Skriv {word} for å stadfeste.',
@@ -3291,7 +3296,7 @@ const nn: Catalog = {
       'Ein USB-adapter med Wi-Fi 5, 6 eller 7 som er kopla til ved oppstart, blir Wi-Fi-en til huben, med 5 GHz-nettverk. Wi-Fi 6 og 7 verkar berre når systemet er på ein USB-pinne.',
     usb_adapter_in_use: 'Adapteren er Wi-Fi-en til huben no.',
     usb_adapter_not_found:
-      'På, men ingen adapter vart brukt ved førre oppstart. Wi-Fi 6- og 7-adapterar fungerer berre når systemet er på ein USB-minnepinne.',
+      'På, men ingen adapter vart brukt ved førre oppstart. Wi-Fi 6- og 7-adapterar fungerer berre når systemet er på ein USB-pinne.',
     save_apply: 'Lagre og bruk',
     save_reboot: 'Lagre og start på nytt',
     ethernet_saved: 'Lagra: blir brukt frå neste oppstart av huben.',
@@ -3322,7 +3327,7 @@ const nn: Catalog = {
     reverted_no_answer:
       'Huben gjekk tilbake til dei førre IP-innstillingane: ingenting nådde han på {ip}.',
     reverted_in_use:
-      'Huben gjekk tilbake til dei førre IP-innstillingane: ei anna eining bruker {ip}.',
+      'Huben gjekk tilbake til dei førre IP-innstillingane: ei anna eining brukar {ip}.',
     reverted_interrupted:
       'Huben gjekk tilbake til dei førre IP-innstillingane: han starta på nytt medan han prøvde {ip}.',
     notice_restarting:
@@ -3394,7 +3399,7 @@ const nn: Catalog = {
     host: 'Meklaradresse',
     port: 'Port',
     username: 'Brukarnamn',
-    username_hint: 'Tomt: inga innlogging, og det lagra passordet blir fjerna.',
+    username_hint: 'Tomt: inga pålogging, og det lagra passordet blir fjerna.',
     password: 'Passord',
     password_kept: 'La stå tomt for å behalde det lagra passordet.',
     password_none: 'Ikkje noko passord er lagra.',
@@ -3414,7 +3419,7 @@ const nn: Catalog = {
     save_failed: 'Ikkje lagra: {error}',
     load_failed: 'Huben sende ikkje MQTT-innstillingane sine: {error}',
     tls: 'Bruk TLS',
-    tls_hint: 'Krypterer tilkoplinga. Meklarar bruker port 8883 til dette.',
+    tls_hint: 'Krypterer tilkoplinga. Meklarar brukar port 8883 til dette.',
     tls_check: 'Sertifikatsjekk',
     check_verify: 'Klarert sertifiseringsinstans',
     check_ca: 'Mitt eige sertifikat',
@@ -3429,13 +3434,13 @@ const nn: Catalog = {
     error_ca: 'Lim inn eit heilt sertifikat, frå BEGIN CERTIFICATE til END CERTIFICATE.',
     error_ca_key: 'Denne teksten inneheld ein privat nøkkel: lim inn berre sertifikatet.',
     fail_unresolved: 'Huben finn ikkje namnet til meklaren på nettverket.',
-    fail_refused: 'Ingenting svarer på denne porten hos meklaren: sjekk porten.',
-    fail_timeout: 'Meklaren svarer ikkje: sjekk adressa.',
+    fail_refused: 'Ingenting svarar på denne porten hos meklaren: sjekk porten.',
+    fail_timeout: 'Meklaren svarar ikkje: sjekk adressa.',
     fail_no_mqtt:
-      'Meklaren svarer ikkje med MQTT på denne porten. Ein port for TLS treng «Bruk TLS».',
+      'Meklaren svarar ikkje med MQTT på denne porten. Ein port for TLS treng «Bruk TLS».',
     fail_login: 'Meklaren avviste brukarnamnet eller passordet.',
-    fail_not_tls: 'Meklaren bruker ikkje TLS på denne porten: sjekk porten, som oftast 8883.',
-    fail_tls_version: 'Meklaren godtek ikkje TLS 1.2, som huben bruker.',
+    fail_not_tls: 'Meklaren brukar ikkje TLS på denne porten: sjekk porten, som oftast 8883.',
+    fail_tls_version: 'Meklaren godtek ikkje TLS 1.2, som huben brukar.',
     fail_cert_untrusted:
       'Sertifikatet til meklaren er ikkje klarert. Vel «Mitt eige sertifikat» for din eigen meklar.',
     fail_cert_expired: 'Sertifikatet til meklaren er utgått eller ikkje gyldig enno.',
@@ -3447,7 +3452,7 @@ const nn: Catalog = {
     title: 'Home Assistant',
     topics: 'MQTT-emne',
     topics_hint: 'Under basisemnet, for automasjonar som brukar MQTT.',
-    retained: 'lagra',
+    retained: 'behalden',
     topic_status: 'online eller offline',
     topic_hub: 'Tilstanden til huben',
     topic_activity_state: 'Aktiviteten som køyrer',
@@ -3526,7 +3531,7 @@ const nn: Catalog = {
     instance: 'Instans',
     none_linked: 'Ingen kopla til',
     link_hint:
-      'Ingen Home Assistant-instans er kopla til. Slå på innlogging, lag eit tilgangstoken med rolla Administrator under Brukarar og tilgang, og legg til Harmony-NG-integrasjonen i Home Assistant. Opne deretter Konfigurer for integrasjonen der, vel «Export to Harmony-NG» og minst éin entitet: Brua koplar til med den første eksporten.',
+      'Ingen Home Assistant-instans er kopla til. Slå på pålogging, lag eit tilgangstoken med rolla Administrator under Brukarar og tilgang, og legg til Harmony-NG-integrasjonen i Home Assistant. Opne deretter Konfigurer for integrasjonen der, vel «Export to Harmony-NG» og minst éin entitet: Brua koplar til med den første eksporten.',
     copy_id: 'Kopier instans-ID',
     devices: 'Einingar',
     devices_count: {
@@ -3548,7 +3553,7 @@ const nn: Catalog = {
   logitech: {
     title: 'Logitech-kompatibel modus',
     label: 'Svar som ein Logitech-hub',
-    hint: 'For den innebygde Harmony-integrasjonen i Home Assistant og andre Logitech-appar, på port 8088. Den porten har inga innlogging: slå han berre på i eit klarert nettverk.',
+    hint: 'For den innebygde Harmony-integrasjonen i Home Assistant og andre Logitech-appar, på port 8088. Den porten har inga pålogging: slå han berre på i eit klarert nettverk.',
     on: 'Logitech-kompatibel modus på',
     off: 'Logitech-kompatibel modus av',
     failed: 'Huben endra ikkje Logitech-kompatibel modus: {error}',
@@ -3611,7 +3616,7 @@ const nn: Catalog = {
     role_ble_remote: 'Bluetooth-fjernkontroll',
     role_hid_host: 'Tastatur og mus for vertar',
     role_page: 'Vekk konsollen',
-    role_adv: 'Annonsering for programtillegg',
+    role_adv: 'Annonsering for utvidingar',
     page_unsupported:
       'Denne adapteren kan ikkje endre adressa si: vekking av konsollen verkar ikkje med han.',
     save: 'Lagre adapterar',
@@ -3664,16 +3669,16 @@ const nn: Catalog = {
     profile_ps3_short: 'PlayStation 3',
     pair_name: 'Namn verten ser',
     pair_name_hint: 'Blir vist i Bluetooth-lista på verten.',
-    pages: 'Sider verten får',
+    pages: 'Det huben sender til verten',
     pages_hint:
-      'Tastatur, fjernkontroll- og medietastar (piler, volum, avspeling) og mus. La tastaturet vere av for ein TV som gøymer skjermtastaturet sitt medan eit tastatur er tilkopla.',
+      'Tastatur, fjernkontroll- og medietastar (piler, volum, avspeling) og mus. La tastaturet vere av for ein TV som skjuler skjermtastaturet sitt medan eit tastatur er tilkopla.',
     page_keyboard: 'Tastatur',
     page_media: 'Fjernkontroll- og medietastar',
     page_mouse: 'Mus',
     page_needs_pairing:
-      'Verten para ikkje med alle sidene: gløym huben på verten og par han på nytt for å leggje til ei.',
+      'Verten vart para utan nokre av desse: for å leggje til noko, gløym huben på verten og par han på nytt.',
     pages_saved:
-      'Sidene er lagra: huben sender berre desse. Ei side verten ikkje para med, krev ei ny paring.',
+      'Lagra: huben sender berre desse til verten. Noko verten vart para utan, krev ei ny paring.',
     start_pairing: 'Start paring',
     stop_pairing: 'Stopp paring',
     pairing_on:
@@ -3733,16 +3738,16 @@ const nn: Catalog = {
     options: 'Alternativ',
     disable_sniff: 'Deaktiver Classic Bluetooth Sniff-modus',
     disable_sniff_hint:
-      'Reduserer forseinking på første tastetrykk på einingar som NVIDIA SHIELD; kan auke straumforbruket i kvilemodus noko på batteridrivne einingar.',
+      'Reduserer forseinking på første tastetrykk på vertar som NVIDIA SHIELD; kan auke straumforbruket i kvilemodus noko på batteridrivne einingar.',
     disable_sniff_saved: 'Innstilling for Bluetooth Sniff-modus lagra.',
     disable_sniff_pending:
       'Lagra, men Bluetooth svara ikkje: innstillinga gjeld når Bluetooth startar på nytt.',
   },
   b25: {
-    typing: 'Mål for BLE-tastatur',
+    typing: 'Bluetooth-tastaturet skriv på',
     typing_off: 'Av',
     typing_hint:
-      'Kople til eit BLE-tastatur her i staden for ein fjernkontroll. Vel eit mål for å byte frå tilordna knappar til skriving. Berre aktivitetar med eit mål får tastetrykk.',
+      'Par eit Bluetooth-tastatur her i staden for ein fjernkontroll. Når du vel eit mål, skriv tastaturet i staden for å bruke dei tilordna tastane. Berre aktivitetar med eit mål får tastetrykk.',
     status: 'Fjernkontroll',
     not_paired: 'Ikkje para',
     link_connected: 'Tilkopla',
@@ -3755,7 +3760,7 @@ const nn: Catalog = {
     state_scanning: 'Søkjer',
     state_idle: 'Inaktiv',
     state_stopped: 'Stoppa',
-    pairing: 'Parar',
+    pairing: 'Paring',
     scan: 'Søk etter fjernkontrollar',
     stop_scan: 'Stopp søket',
     scan_hint: 'Set fjernkontrollen i paringsmodus, og søk: søket varer i 8 sekund.',
@@ -3819,7 +3824,7 @@ const nn: Catalog = {
     key_inherited: '{key}: {action}, frå ingen aktivitet',
     key_unmapped: '{key}: ikkje tilordna',
     key_from_activity: '{key}: som i aktiviteten',
-    key_power: 'Power',
+    key_power: 'Av/på',
     key_input: 'Inngang',
     key_guide: 'Guide',
     key_info: 'Info',
@@ -3890,7 +3895,7 @@ const nn: Catalog = {
     clear_key: 'Tøm tasten',
     auto_map: 'Tilordne automatisk',
     auto_map_hint:
-      'Tilordnar Power, inngang, tal, fargar, piler, OK, Tilbake, Heim, volum, demp og kanalar til kommandoane på denne eininga med same namn, for aktiviteten eller tastelaget over.',
+      'Tilordnar av/på, inngang, tal, fargar, piler, OK, Tilbake, Heim, volum, demp og kanalar til kommandoane på denne eininga med same namn, for aktiviteten eller tastelaget over.',
     auto_mapped: {
       one: '{count} tast tilordna: sjekk han, og lagre.',
       other: '{count} tastar tilordna: sjekk dei, og lagre.',
@@ -3899,8 +3904,8 @@ const nn: Catalog = {
     clear_all: 'Tøm tilordninga',
     clear_title: 'Tømme alle tastane?',
     clear_message:
-      'Alle tastar i alle aktivitetar og tastelag mistar tilordninga si i redigeringsverktøyet. Huben beheld tilordninga si til du lagrar.',
-    cleared: 'Tilordninga er tømd i redigeringsverktøyet: lagre for å ta ho i bruk på huben.',
+      'Alle tastar i alle aktivitetar og tastelag mistar tilordninga si i redigeringa. Huben beheld tilordninga si til du lagrar.',
+    cleared: 'Tilordninga er tømd i redigeringa: lagre for å ta ho i bruk på huben.',
     save: 'Lagre tilordningar',
     saved: 'Tilordningane er lagra på huben.',
   },
@@ -3993,33 +3998,34 @@ const nn: Catalog = {
   },
   combine: {
     intro:
-      'Gjer to eller fleire einingar om til éi eining som sender kvar kommando sin eigen veg: infraraudt, Bluetooth, nettverk eller plugin. Aktivitetar, fjernkontrolltastar, favorittar og oppsett vert flytte til henne, og dei gamle einingane vert sletta.',
+      'Gjer to eller fleire einingar om til éi eining som sender kvar kommando sin eigen veg: infraraudt, Bluetooth, nettverk eller utviding. Aktivitetar, fjernkontrolltastar, favorittar og oppsett blir flytte til henne, og dei gamle einingane blir sletta.',
     backup_first:
       'Last ned ein full tryggingskopi først: utan han kan ikkje dei gamle einingane hentast tilbake.',
     backup_done: 'Tryggingskopien er lasta ned. Hald fila privat: ho inneheld passord og nøklar.',
     backup: 'Last ned ein full tryggingskopi',
     devices: 'Einingar som skal kombinerast',
     order_note:
-      'Kryss av 2 til {max} einingar. Den første du kryssar av, styrer: forseinkingane og innstillingane hennar vert verande. Kvar eining held på sine eigne straumkommandoar og inngangar.',
+      'Kryss av 2 til {max} einingar. Den første du kryssar av, styrer: pausane og innstillingane hennar blir verande. Kvar eining held på sine eigne straumkommandoar og inngangar.',
     name: 'Namn på den nye eininga',
     name_long: 'Namnet er for langt.',
     refused: 'Huben avviste: {error}. Ingenting vart endra.',
     preview: 'Førehandsvis',
     combine: 'Kombiner',
-    preview_title: 'Dette vert endra',
+    preview_title: 'Dette blir endra',
     new_device: '{commands} kommandoar · {transports}',
-    moves: 'Aktivitetar: {activities} · Andre einingar: {devices} · Tastoppsett og oppsett: {maps}',
+    moves:
+      'Aktivitetar: {activities} · Andre einingar: {devices} · Tastetilordningar og oppsett: {maps}',
     sequences: 'Globale sekvensar: {count}',
-    renamed: '«{from}» vert «{to}»',
+    renamed: '«{from}» blir «{to}»',
     confirm_title: { one: 'Kombinere {count} eining?', other: 'Kombinere {count} einingar?' },
     confirm_message:
-      '{names} vert éi eining og vert sletta. Utan tryggingskopien kan dette ikkje angrast.',
+      '{names} blir éi eining og blir sletta. Utan tryggingskopien kan dette ikkje angrast.',
     done: '{name} er klar.',
     unknown:
       'Huben svara ikkje: {error}. Han kan alt ha slått saman einingane: sjekk einingslista før du prøver igjen.',
-    input_renamed: 'Inngangen «{from}» vert «{to}»',
-    input_steps: 'Aktivitetar der ein inngang vert eit startsteg: {count}',
-    power_steps: 'Aktivitetar der av/på-stega blir endra: {count}',
+    input_renamed: 'Inngangen «{from}» blir «{to}»',
+    input_steps: 'Aktivitetar der ein inngang blir eit startsteg: {count}',
+    power_steps: 'Aktivitetar der straumstega blir endra: {count}',
   },
   connection: {
     connected: '{name} · tilkopla',
@@ -4041,7 +4047,7 @@ const nn: Catalog = {
     theme: 'Tema',
     theme_system: 'System',
     theme_system_hint: 'Følgjer lys eller mørk innstilling på eininga.',
-    theme_plugin_hint: 'Eit temaprogramtillegg på denne huben.',
+    theme_plugin_hint: 'Ei temautviding på denne huben.',
     theme_plugin_missing:
       'Denne huben har ikkje dette temaet no. Det kjem tilbake når huben har det igjen.',
     theme_import: 'Importer eit tema',
@@ -4142,13 +4148,13 @@ const nn: Catalog = {
     mode_white: 'Kvit',
     name_label: 'Ikonnamn',
     preview_size: '{width}×{height} · {size} KB',
-    preview_downsized: 'Nedskalert for å passe Hub-grensa.',
+    preview_downsized: 'Nedskalert for å passe hubgrensa.',
     save_use: 'Lagre og bruk',
     saved: 'Lagra {filename}',
     quota: '{count} / {maxCount} ikon · {usedKb} / {maxKb} KB',
     limits_title: 'Lagringsgrenser',
     limits_flash_note:
-      'Intern flash bruker faste sikre grenser (16 KB per ikon, 128 ikon, 512 KB totalt). Start frå ein USB-pinne for å tilpasse dei.',
+      'Intern flash brukar faste sikre grenser (16 KB per ikon, 128 ikon, 512 KB totalt). Start frå ein USB-pinne for å tilpasse dei.',
     limits_rf_note:
       'Ikon større enn 16 KB fungerer i nettappen, men RF-fjernkontrollar godtek berre ikon opptil 16 KB.',
     limits_usb_free: 'Ledig USB-lagring: {freeMb} MB',
@@ -4168,7 +4174,8 @@ const nn: Catalog = {
     delete_confirm: 'Slette eigendefinert ikon {name}?',
     deleted: 'Sletta {name}',
     empty_hub: 'Ingen eigendefinerte ikon lasta opp enno.',
-    cors_admin_required: 'Blokkert av CORS i nettlesaren. Logg inn som admin for å hente via Hub.',
+    cors_admin_required:
+      'Nettlesaren får ikkje lese dette biletet frå nettstaden. Logg på som administrator, så hentar huben det.',
     upload_error: 'Kunne ikkje lagre ikon: {error}',
     add_icon: 'Legg til eigendefinert ikon',
   },
@@ -4182,11 +4189,11 @@ const nn: Catalog = {
     installed: 'På denne fjernkontrollen',
     none_installed: 'Ingenting installert enno',
     marketplace: 'Marknadsplass',
-    load_catalog: 'Bla i marknadsplassen',
+    load_catalog: 'Bla gjennom marknadsplassen',
     catalog_failed: 'Kunne ikkje laste marknadsplassen: {error}',
     catalog_empty: 'Ingenting av denne typen på marknadsplassen enno',
-    unverified: 'Ustadfesta kjelde',
-    space: '{free} MB ledig på fjernkontrollen for tillegg',
+    unverified: 'Ustadfesta kodelager',
+    space: '{free} MB ledig på fjernkontrollen for utvidingar',
     no_room: 'Ikkje nok plass på fjernkontrollen',
     install: 'Installer',
     sending: 'Sender til fjernkontrollen … {percent} %',
@@ -4194,7 +4201,7 @@ const nn: Catalog = {
     installed_ok: '{name} er installert',
     install_failed: 'Installasjonen mislukkast: {error}',
     upload: 'Installer frå ei fil',
-    upload_hint: 'Ein .tar.gz-pakke på høgst 1 MB, laga med SDK-en for fjernkontrolltillegg.',
+    upload_hint: 'Ein .tar.gz-pakke på høgst 1 MB, laga med SDK-en for fjernkontrollutvidingar.',
     use_now: 'Bruk no',
     use_day: 'Bruk om dagen',
     use_night: 'Bruk om natta',
@@ -4209,7 +4216,7 @@ const nn: Catalog = {
     permissions_title: 'La {name} bruke:',
     permissions_sensitive:
       'Nokre av desse går utover fjernkontrollen: tillat dei berre for appar du stolar på.',
-    permissions_plugins: 'Spør desse hub-plugina: {plugins}',
+    permissions_plugins: 'Han spør desse utvidingane på huben: {plugins}',
     accept: 'Tillat og installer',
     apps_need_auth: 'Slå på pålogging på huben før du installerer appar.',
     version: 'Versjon {version}',
@@ -4217,7 +4224,7 @@ const nn: Catalog = {
   },
   ha_icons: {
     title: 'Home Assistant-ikon (alle fjernkontrollar)',
-    hint: 'For alle fjernkontrollar: Home Assistant-rada og einingane av kvar type utan eige ikon. Trykk på ei rad for å velje eit av ikona til Huben.',
+    hint: 'For alle fjernkontrollar: Home Assistant-rada og einingane av kvar type utan eige ikon. Trykk på ei rad for å velje eit av ikona til huben.',
     row: 'Home Assistant-rada',
     light: 'Lys',
     switch: 'Brytarar',
@@ -4235,20 +4242,50 @@ const nn: Catalog = {
     save_failed: 'Kunne ikkje endre ikonet: {error}',
     load_failed: 'Huben sende ikkje ikona: {error}',
   },
+  device_groups: {
+    title: 'Einingsgrupper',
+    hint: 'Ei gruppe er éi rad i einingslista på denne fjernkontrollen og viser einingane sine når du opnar ho. Home Assistant-einingar kan òg vere i ei gruppe.',
+    unsupported:
+      'Programvara på denne fjernkontrollen er for gammal til å vise grupper. Oppdater fjernkontrollen først.',
+    add: 'Legg til gruppe',
+    empty: 'Ingen einingar',
+    full: 'Ein fjernkontroll kan ha {max} grupper.',
+    name: 'Namn',
+    name_missing: 'Skriv inn eit namn.',
+    name_long: 'Dette namnet er for langt for fjernkontrollen. Gjer det kortare.',
+    name_invalid: 'Namnet kan ikkje innehalde < eller >.',
+    name_taken: 'Ei anna gruppe har dette namnet.',
+    icon: 'Ikon',
+    icon_first: 'Ikonet til den første eininga',
+    use: 'Bruk dette ikonet',
+    devices: 'Einingar',
+    in_other: 'No i {name}',
+    delete_title: 'Slette {name}?',
+    delete_message: 'Einingane blir verande på huben og kjem tilbake i einingslista.',
+  },
+  remote_hidden: {
+    title: 'Skjult på denne fjernkontrollen',
+    hint: 'Fjernkontrollen viser ikkje desse i listene. Dei andre fjernkontrollane gjer det framleis, og tastane på denne verkar som før.',
+    devices: 'Skjulte einingar',
+    activities: 'Skjulte aktivitetar',
+    none: 'Ingen',
+    message: 'Kryss av for det denne fjernkontrollen ikkje skal vise.',
+  },
   errors: {
     generic: 'Noko gjekk gale: {error}',
     hub_unreachable: 'Huben kan ikkje nåast',
-    hub_sign_in: 'Innlogging krevst på denne huben',
+    hub_sign_in: 'Pålogging krevst på denne huben',
   },
   sequences: {
     title: 'Globale sekvensar',
-    link_subtitle: 'Gjenbrukbare kommandokjeder på tvers av einingar',
-    intro: 'Lag gjenbrukbare sekvensar som sender kommandoar til valfri eining med pausar.',
+    link_subtitle: 'Gjenbrukbare kommandokjeder på tvers av einingar, for fjernkontrolltastar',
+    intro:
+      'Lag gjenbrukbare sekvensar som sender kommandoar til valfri eining med pausar imellom. Tilordne dei til tastar på fjernkontrollen, eller køyr dei direkte.',
     empty: 'Ingen globale sekvensar enno.',
     new_title: 'Ny global sekvens',
     edit_title: 'Rediger global sekvens',
     name_label: 'Namn på sekvensen',
-    name_placeholder: 'Filmkveld lys',
+    name_placeholder: 'Lys til filmkvelden',
     steps_hint:
       'Opptil 32 kommandoar eller pausar (0 til 60000 ms). Den eigne sekvensen til ei eining kan ikkje vere eit steg.',
     step_device_label: 'Eining',

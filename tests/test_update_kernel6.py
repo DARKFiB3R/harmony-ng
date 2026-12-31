@@ -1303,6 +1303,20 @@ class DoApplyKernel6(unittest.TestCase):
         self.assertFalse((www / "assets/index-OLD12345.js.gz").exists())
         self.assertEqual(self.u.version(), tua.NEW_VER)
 
+    def test_fallback_boot_files_go_before_the_room_is_measured(self):
+        """A Hub with U-Boot-NG: the rescue BusyBox is removed before kernel6_fetch measures, so the
+        update fits only with it gone"""
+        k6 = self.root / "cache/kernel6"
+        k6.mkdir(parents=True, exist_ok=True)
+        (k6 / "busybox").write_bytes(os.urandom(700 * 1024))
+        (k6 / "rc.sh").write_text("#!/bin/sh\n")
+        self.budget(2050 - 700)
+        a = self.apply()
+        self.assertEqual(a.returncode, 0, a.stdout + a.stderr)
+        self.assertFalse((k6 / "busybox").exists())
+        self.assertFalse((k6 / "rc.sh").exists())
+        self.assertEqual(self.u.version(), tua.NEW_VER)
+
     def issue_917(self, icons: bool):
         """Issue #917 (4.0.0 to 4.0.1 on a 64 MB Hub): hub_daemon, hub_rf and hub_btstack run
         during the install, with their compressed sizes on that Hub (540, 157 and 196 KB), and

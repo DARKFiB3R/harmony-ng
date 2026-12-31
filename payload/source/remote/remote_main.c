@@ -1137,6 +1137,8 @@ int main(int argc, char **argv) {
             g_screen_dirty = true;
         }
 
+        if (sel > 0) ui_settle();
+
         /* 1. Physical Buttons (event0) */
         if (g_btn_fd >= 0 && FD_ISSET(g_btn_fd, &rfds)) {
             struct input_event ev;

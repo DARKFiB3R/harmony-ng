@@ -24,6 +24,7 @@
  * Then the pages the user named (RF_MSG_ACT_PAGE), only to a remote with RF_CAP9_ACT_PAGES.
  * Then the app each activity opens with (RF_MSG_ACT_APP), only to a remote with RF_CAP9_ACT_APPS.
  * Then the touch keys (RF_MSG_TOUCH_KEY_BIND), only to a remote with RF_CAP13_TOUCH_KEYS.
+ * Then the groups of the device list (RF_MSG_DEV_GROUP), only to a remote with RF_CAP13_DEV_GROUPS.
  * Same harness as test_rf_push_button_icons.c: the real hub_rf sources, /dev/rfspi a socket pair,
  * a radio thread that ACKs every frame. */
 #undef main
@@ -38,6 +39,7 @@
 #include "rf_spi.h"
 #include "rf_config_push.h"
 #include "rf_keymap.h"
+#include "remote_stock_icons.h"
 
 #define MAX_FRAMES 2048
 
@@ -559,6 +561,161 @@ int main(void) {
         g_config_version = 17;
         run_push();
         CHECK(count_type(1, RF_MSG_TOUCH_KEY_BIND) == 2, "without a map begin and commit clear the bindings");
+        g_remote_versions[0].caps13 = 0;
+    }
+    /* the groups of the device list: by the devices' places in the remote's own list */
+    {
+        static char devs26[2048];
+        size_t dl = (size_t)snprintf(devs26, sizeof(devs26), "{\"devices\": [");
+        for (int i = 0; i < 26; i++)
+            dl += (size_t)snprintf(devs26 + dl, sizeof(devs26) - dl, "%s{\"id\": \"%d\", \"name\": \"Dev%d\", \"commands\": []}",
+                                   i ? "," : "", 100 + i, i);
+        snprintf(devs26 + dl, sizeof(devs26) - dl, "]}");
+        write_file("/data/harmony/config/devices.json", devs26);
+        write_file("/data/harmony/remote_slot1_map.json",
+                   "{\"deviceOrder\": [\"101\"], \"activities\": {}, \"devices\": {},"
+                   " \"deviceGroups\": [{\"name\": \"Lights\", \"icon\": \"bulb_on.png\", \"devices\": [\"125\", \"100\", \"9\"]},"
+                   " {\"name\": \"Nobody\", \"devices\": []}, {\"name\": \"\", \"devices\": [\"101\"]}, 5,"
+                   " {\"name\": \"Eighteen letters..and more\", \"devices\": [\"101\"]}]}");
+        g_config_version = 18;
+        run_push();
+        CHECK(count_type(1, RF_MSG_DEV_GROUP) == 0, "a remote that does not know them gets no groups");
+        g_remote_versions[0].caps13 = RF_CAP13_DEV_GROUPS;
+        g_config_version = 19;
+        run_push();
+        const frame_t *a = nth_type(1, RF_MSG_DEV_GROUP, 0), *b = nth_type(1, RF_MSG_DEV_GROUP, 1);
+        CHECK(count_type(1, RF_MSG_DEV_GROUP) == 2 && count_type(2, RF_MSG_DEV_GROUP) == 0,
+              "one frame for each group with a name and a device, only to the remote that takes them");
+        static const uint8_t lights_devs[5] = { 0, 0x02, 0, 0, 0x02 }, last_devs[5] = { 2, 0x01, 0, 0, 0 };
+        const uint16_t bulb = lookup_stock_icon_id("bulb_on.png");
+        CHECK(a && memcmp(a->p, lights_devs, 5) == 0 && strcmp((const char *)&a->p[7], "Lights") == 0,
+              "the devices by their places in the remote's own order (101 first), an unknown one left out");
+        CHECK(bulb && a && (a->p[5] | a->p[6] << 8) == bulb, "with the stock icon chosen");
+        CHECK(b && memcmp(b->p, last_devs, 7 - 2) == 0 && !b->p[5] && !b->p[6] && memcmp(&b->p[7], "Eighteen letters..", 18) == 0,
+              "a name of 18 bytes fills the frame, no icon is 0");
+        /* another remote's groups are its own */
+        g_remote_versions[1].caps13 = RF_CAP13_DEV_GROUPS;
+        write_file("/data/harmony/remote_slot2_map.json", "{\"deviceGroups\": [{\"name\": \"Bed\", \"devices\": [\"101\"]}]}");
+        g_config_version = 20;
+        run_push();
+        a = nth_type(2, RF_MSG_DEV_GROUP, 0);
+        CHECK(count_type(1, RF_MSG_DEV_GROUP) == 2 && count_type(2, RF_MSG_DEV_GROUP) == 1 && a &&
+              strcmp((const char *)&a->p[7], "Bed") == 0, "each remote gets its own groups");
+        g_remote_versions[1].caps13 = 0;
+        unlink("/data/harmony/remote_slot1_map.json");
+        unlink("/data/harmony/remote_slot2_map.json");
+        g_config_version = 21;
+        run_push();
+        CHECK(count_type(1, RF_MSG_DEV_GROUP) == 0, "no map, no groups");
+    }
+    /* what one remote hides: gone from its lists, the others' places follow */
+    {
+        write_file("/data/harmony/config/activities.json",
+                   "{\"activities\": [{\"id\": \"7\", \"name\": \"Watch\", \"page\": \"Day\", \"deviceIds\": [\"100\", \"102\"]},"
+                   " {\"id\": \"10\", \"name\": \"Listen\", \"page\": \"Night\", \"deviceIds\": [\"100\", \"101\", \"102\"]}]}");
+        write_file("/data/harmony/remote_slot1_map.json",
+                   "{\"hiddenDevices\": [\"101\"], \"hiddenActivities\": [\"7\"],"
+                   " \"deviceGroups\": [{\"name\": \"Lights\", \"devices\": [\"101\", \"102\"]}],"
+                   " \"activities\": {\"7\": {\"startApp\": \"roon\", \"screen_buttons\": [{\"label\": \"A\", \"deviceId\": \"100\","
+                   " \"command\": \"X\"}]}, \"10\": {\"startApp\": \"weather\"}}}");
+        rf_keymap_invalidate_map(1);
+        g_config_version = 22;
+        run_push();
+        const frame_t *act = nth_type(1, RF_MSG_ACTIVITY_LIST_CHUNK, 0), *dev = nth_type(1, RF_MSG_DEVICE_LIST_CHUNK, 1);
+        const frame_t *act2 = nth_type(1, RF_MSG_ACTIVITY_LIST_CHUNK, 1);
+        CHECK(count_type(1, RF_MSG_ACTIVITY_LIST_CHUNK) == 2 && act && act->p[0] == 0 && act->p[1] == 2 && act->p[3] == '1' &&
+              act->p[4] == '0' && act2 && act2->p[0] == 1 && act2->p[3] == '7', "a hidden activity comes after the others");
+        int flagged = 0, other = 0;
+        for (int i = 0; i < count_type(1, RF_MSG_ACT_FLAGS); i++) {
+            const frame_t *fl = nth_type(1, RF_MSG_ACT_FLAGS, i);
+            if (!(fl->p[12] & RF_ACT_FLAG_HIDDEN)) continue;
+            if (strcmp((const char *)fl->p, "7") == 0) flagged++;
+            else other++;
+        }
+        CHECK(flagged == 1 && other == 0, "with the flag that keeps it out of the list, the others without");
+        CHECK(count_type(1, RF_MSG_DEVICE_LIST_CHUNK) == 25 && dev && dev->p[1] == 25, "a hidden device neither");
+        const frame_t *dev2 = nth_type(2, RF_MSG_DEVICE_LIST_CHUNK, 1);
+        CHECK(count_type(2, RF_MSG_ACTIVITY_LIST_CHUNK) == 2 && dev2 && memcmp(&dev2->p[3], "101", 3) == 0,
+              "the other remote has both activities and that device");
+        const frame_t *in = nth_type(1, RF_MSG_ACT_DEVICES_CHUNK, 0);
+        CHECK(count_type(1, RF_MSG_ACT_DEVICES_CHUNK) == 2 && in && in->p[0] == 0 && in->p[1] == 2 && in->p[2] == 2 && in->p[3] == 0 && in->p[4] == 1,
+              "the activity's devices by their new places, the hidden one not among them");
+        const frame_t *app = nth_type(1, RF_MSG_ACT_APP, 0);
+        CHECK(count_type(1, RF_MSG_ACT_APP) == 2 && app && app->p[0] == 0 && strcmp((const char *)&app->p[1], "weather") == 0,
+              "its app is that of its own activity");
+        const frame_t *page = nth_type(1, RF_MSG_ACT_PAGE, 0);
+        CHECK(count_type(1, RF_MSG_ACT_PAGE) == 1 && page && page->p[2] == 1 && strcmp((const char *)&page->p[6], "Night") == 0,
+              "a page with only hidden activities is no page");
+        const frame_t *g = nth_type(1, RF_MSG_DEV_GROUP, 0);
+        CHECK(count_type(1, RF_MSG_DEV_GROUP) == 1 && g && g->p[1] == 0x02 && !g->p[2], "a group keeps the devices that are shown");
+
+        /* a remote that does not know the flag gets no hidden activity: it would list it */
+        g_remote_versions[0].caps13 = 0;
+        g_config_version = 25;
+        run_push();
+        act = nth_type(1, RF_MSG_ACTIVITY_LIST_CHUNK, 0);
+        CHECK(count_type(1, RF_MSG_ACTIVITY_LIST_CHUNK) == 1 && act && act->p[1] == 1 && act->p[3] == '1' &&
+              count_type(1, RF_MSG_ACT_APP) == 1, "an older remote does not get it at all");
+        g_remote_versions[0].caps13 = RF_CAP13_DEV_GROUPS;
+
+        /* room for one: the one its list shows */
+        g_remote_versions[0].max_activities = 1;
+        g_config_version = 26;
+        run_push();
+        act = nth_type(1, RF_MSG_ACTIVITY_LIST_CHUNK, 0);
+        CHECK(count_type(1, RF_MSG_ACTIVITY_LIST_CHUNK) == 1 && act && act->p[1] == 1 && act->p[3] == '1',
+              "a remote with room for one gets the one it shows");
+        g_remote_versions[0].max_activities = 0;
+
+        /* the lists of a push are cut at their limits: what every remote hides takes no place in them */
+        static char many[8192];
+        size_t n = (size_t)snprintf(many, sizeof(many), "{\"devices\": [");
+        for (int i = 0; i < RF_MAX_DEVICES + 1; i++)
+            n += (size_t)snprintf(many + n, sizeof(many) - n, "%s{\"id\": \"%d\", \"name\": \"Dev%d\", \"commands\": []}",
+                                  i ? "," : "", 100 + i, i);
+        snprintf(many + n, sizeof(many) - n, "]}");
+        write_file("/data/harmony/config/devices.json", many);
+        g_config_version = 23;
+        run_push();
+        const int with_one = count_type(1, RF_MSG_DEVICE_LIST_CHUNK);
+        n = (size_t)snprintf(many, sizeof(many), "{\"activities\": [");
+        for (int i = 0; i < RF_MAX_ACTIVITIES + 1; i++)
+            n += (size_t)snprintf(many + n, sizeof(many) - n, "%s{\"id\": \"%d\", \"name\": \"Act%d\"}", i ? "," : "", 200 + i, i);
+        snprintf(many + n, sizeof(many) - n, "]}");
+        write_file("/data/harmony/config/activities.json", many);
+        static const char both[] = "{\"hiddenDevices\": [\"101\"], \"hiddenActivities\": [\"200\"]}";
+        write_file("/data/harmony/remote_slot1_map.json", both);
+        write_file("/data/harmony/remote_slot2_map.json", both);
+        /* a slot with a USB dongle has no lists, so it does not count as a remote that shows them */
+        g_paired_remotes[2].slot = 3;
+        g_paired_remotes[2].active = true;
+        g_paired_remotes[2].model = REMOTE_MODEL_USB_DONGLE;
+        rf_keymap_invalidate_map(1);
+        g_config_version = 24;
+        run_push();
+        memset(&g_paired_remotes[2], 0, sizeof(g_paired_remotes[2]));
+        const frame_t *first = nth_type(1, RF_MSG_ACTIVITY_LIST_CHUNK, 0), *last = nth_type(1, RF_MSG_ACTIVITY_LIST_CHUNK, RF_MAX_ACTIVITIES - 1);
+        CHECK(first && memcmp(&first->p[3], "201", 3) == 0 && last && memcmp(&last->p[3], "232", 3) == 0,
+              "an activity every remote hides leaves its place too");
+        const frame_t *step = nth_type(1, RF_MSG_STEP_LIST_CHUNK, 0);
+        CHECK(step && memcmp(&step->p[3], "201", 3) == 0, "its steps come last too: the list of them is cut");
+        CHECK(with_one == RF_MAX_DEVICES - 1 && count_type(1, RF_MSG_DEVICE_LIST_CHUNK) == RF_MAX_DEVICES,
+              "a device every remote hides leaves its place to the next");
+        /* 17 groups: 16 are sent */
+        n = (size_t)snprintf(many, sizeof(many), "{\"deviceGroups\": [");
+        for (int i = 0; i < RF_DEV_GROUPS_MAX + 1; i++)
+            n += (size_t)snprintf(many + n, sizeof(many) - n, "%s{\"name\": \"G%d\", \"devices\": [%d]}",
+                                  i ? "," : "", i, 100 + i);
+        snprintf(many + n, sizeof(many) - n, "]}");
+        write_file("/data/harmony/remote_slot1_map.json", many);
+        rf_keymap_invalidate_map(1);
+        g_config_version = 27;
+        run_push();
+        const frame_t *g16 = nth_type(1, RF_MSG_DEV_GROUP, RF_DEV_GROUPS_MAX - 1);
+        CHECK(count_type(1, RF_MSG_DEV_GROUP) == RF_DEV_GROUPS_MAX && g16 && g16->p[0] == RF_DEV_GROUPS_MAX - 1,
+              "no more groups than a remote keeps");
+        unlink("/data/harmony/remote_slot1_map.json");
+        unlink("/data/harmony/remote_slot2_map.json");
     }
 
     if (s_fail) {

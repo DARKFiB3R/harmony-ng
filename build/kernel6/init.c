@@ -17,7 +17,8 @@
  *
  * Fallback boot (the root partition holds no XZ squashfs, or its boot failed): /cache and
  * /mnt/data mounted, /cache/kernel6/busybox sh /cache/kernel6/rc.sh (a static BusyBox: rescue
- * only; /cache/bin/busybox when that copy is missing).
+ * only; /cache/bin/busybox when that copy is missing). A Hub with U-Boot-NG has no such copy
+ * (rc.sh removes it): init restarts it, and after seven starts U-Boot-NG starts USB recovery.
  *
  * Data and cache on a USB stick (build/kernel6/usb_storage.sh, set up by the user): with
  * /cache/kernel6/usb-storage (the stick's UUID) the root file system's usb_storage.sh, chrooted in
@@ -737,6 +738,14 @@ int main(void) {
             else execl(shells[i], "sh", (char *)NULL);
             msg("cannot run", shells[i], errno);
         }
+    }
+    /* No shell. The RAM that holds U-Boot-NG's boot count survives a restart, and no healthy boot
+     * resets it: past its bootlimit U-Boot-NG starts fastboot. The stock U-Boot would restart forever. */
+    if (mtd_num("u-boot-ng") >= 0) {
+        msg("no root file system:", "restarting, U-Boot-NG starts USB recovery after seven tries", 0);
+        sync();
+        sleep(2);
+        reboot(RB_AUTOBOOT);
     }
     for (;;)
         pause();

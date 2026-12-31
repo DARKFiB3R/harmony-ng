@@ -29,6 +29,7 @@
 #define HARMONY_HARD_RF_ICON_MAX_BYTES   16384  /* RF icon ceiling; larger is useless on remote */
 #define HARMONY_HARD_RF_ACT_PAGES_MAX    4      /* VIEW_PAGE_4 - VIEW_PAGE_2 + 2 */
 #define HARMONY_HARD_RF_ACT_PAGE_NAME    20     /* 19 UTF-8 bytes + NUL in 25 B frame */
+#define HARMONY_HARD_RF_DEV_GROUP_NAME   19     /* 18 UTF-8 bytes + NUL in 25 B frame */
 #define HARMONY_HARD_MAX_ACTIVITY_STEPS  255    /* struct activity_step.parent is uint8_t */
 #define HARMONY_HARD_REMOTE_SLOT_MAX     6      /* CC2544 pipes 1..6 */
 #define HARMONY_HARD_REMOTE_PNG_W        240    /* Juniper LCD width */
@@ -169,6 +170,12 @@
 #endif
 #ifndef RF_ACT_PAGE_NAME_SIZE
 #define RF_ACT_PAGE_NAME_SIZE            HARMONY_HARD_RF_ACT_PAGE_NAME
+#endif
+#ifndef RF_DEV_GROUPS_MAX
+#define RF_DEV_GROUPS_MAX                16     /* groups of a touchscreen remote's device list */
+#endif
+#ifndef RF_DEV_GROUP_NAME_SIZE
+#define RF_DEV_GROUP_NAME_SIZE           HARMONY_HARD_RF_DEV_GROUP_NAME
 #endif
 #ifndef RF_NAME_SIZE
 #define RF_NAME_SIZE                     40
@@ -532,6 +539,9 @@ _Static_assert(RF_ACT_PAGES_MAX <= HARMONY_HARD_RF_ACT_PAGES_MAX,
                "RF_ACT_PAGES_MAX exceeds remote VIEW_PAGE slots");
 _Static_assert(RF_ACT_PAGE_NAME_SIZE <= HARMONY_HARD_RF_ACT_PAGE_NAME,
                "RF_ACT_PAGE_NAME_SIZE exceeds RF_MSG_ACT_PAGE payload");
+_Static_assert(RF_DEV_GROUP_NAME_SIZE <= HARMONY_HARD_RF_DEV_GROUP_NAME,
+               "RF_DEV_GROUP_NAME_SIZE exceeds RF_MSG_DEV_GROUP payload");
+_Static_assert(RF_MAX_DEVICES <= 32, "RF_MAX_DEVICES exceeds 32-bit RF_MSG_DEV_GROUP bitmask");
 _Static_assert(MAX_ACTIVITY_STEPS <= HARMONY_HARD_MAX_ACTIVITY_STEPS,
                "MAX_ACTIVITY_STEPS exceeds uint8_t activity_step.parent");
 _Static_assert(CUSTOM_ICON_MAX_BYTES <= HARMONY_HARD_RF_ICON_MAX_BYTES,

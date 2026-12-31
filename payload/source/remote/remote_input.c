@@ -116,6 +116,12 @@ static bool confirm_off_resend(uint16_t rf_code) {
     return false;
 }
 
+/* The name the switch screen gets for a key's activity, one its list leaves out too */
+static const char *switch_target_name(const char *id) {
+    const rf_activity_t *act = strcmp(id, "-1") ? rf_activity_by_id(id) : NULL;
+    return act ? act->name : "PowerOff";
+}
+
 void remote_key_trigger_press(const activity_trigger_btn_t *trig, uint16_t rf_code) {
     if (trig->atype == 0x04) {
         ui_help_start();
@@ -142,16 +148,7 @@ void remote_key_trigger_press(const activity_trigger_btn_t *trig, uint16_t rf_co
 
     if (!confirm_rf_key_if_needed(rf_code, true)) return;
 
-    const char *target_name = "PowerOff";
-    if (strcmp(target_id, "-1") != 0) {
-        for (int a = 0; a < g_activity_count; a++) {
-            if (strcmp(g_activities[a].id, target_id) == 0) {
-                target_name = g_activities[a].name;
-                break;
-            }
-        }
-    }
-    trigger_activity_switch(target_id, target_name);
+    trigger_activity_switch(target_id, switch_target_name(target_id));
 }
 
 bool remote_key_down(uint16_t rf_code) {
@@ -488,6 +485,12 @@ void handle_screen_touch_tap(int x, int y) {
                 if (g_current_view == VIEW_ACTIVITIES) changed = home_next_page() || app_page_open() || ui_open_running_activity();
                 else if (g_current_view == VIEW_APP) changed = ui_open_running_activity();
                 else if (g_current_view == VIEW_DEVICES) changed = numpad_open();
+                /* but the device list, where that is home */
+                if (!changed && home_lists_nothing() &&
+                    (g_current_view == VIEW_APP || g_current_view == VIEW_DEVICES || g_current_view == VIEW_NUMPAD)) {
+                    open_device_browser();
+                    changed = true;
+                }
             } else if (g_current_view == VIEW_ACTIVITIES) {
                 if (!home_next_page() && !app_page_open() && !ui_open_running_activity()) {
                     open_device_browser();
@@ -1081,16 +1084,7 @@ static void nav_step(int code) {
                         trigger_power_off_resend(); /* Off while off (#534) */
                         break;
                     }
-                    const char *target_name = "PowerOff";
-                    if (strcmp(target_id, "-1") != 0) {
-                        for (int a = 0; a < g_activity_count; a++) {
-                            if (strcmp(g_activities[a].id, target_id) == 0) {
-                                target_name = g_activities[a].name;
-                                break;
-                            }
-                        }
-                    }
-                    trigger_activity_switch(target_id, target_name);
+                    trigger_activity_switch(target_id, switch_target_name(target_id));
                     render_screen();
                     break;
                 }
@@ -1148,7 +1142,8 @@ static void nav_step(int code) {
 
         case 158: /* KEY_BACK */
             if (g_current_view == VIEW_NOT_PAIRED) break;
-            if (ui_current_page() == VIEW_ACTIVITIES) {
+            if (ui_current_page() == VIEW_ACTIVITIES ||
+                (g_current_view == VIEW_DEVICE_BROWSER && !device_browser_in_sub() && home_lists_nothing())) {
                 /* With touch off, Back on the home screen (its first page) opens Settings */
                 g_current_view = VIEW_SETTINGS;
                 g_settings_subview = SETTINGS_VIEW_CATEGORIES;

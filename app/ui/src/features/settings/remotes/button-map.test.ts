@@ -502,6 +502,14 @@ describe('emptyButtonMap', () => {
     }
   });
 
+  it('asks for keys on a map with only device groups and hidden items', () => {
+    const lists = { deviceGroups: [{ name: 'Lights', devices: ['1'] }], hiddenDevices: ['2'] };
+    const map = { activities: {}, ...lists, hiddenActivities: ['3'] } as RemoteSlotMap;
+    expect(emptyButtonMap(map)).toBe(true);
+    expect(emptyButtonMap(map, true)).toBe(true);
+    expect(emptyButtonMap({ ...map, devices: { '1': { Mute: {} } } } as RemoteSlotMap)).toBe(false);
+  });
+
   it('counts the screen options as nothing for a remote without a screen', () => {
     const map = {
       activities: {

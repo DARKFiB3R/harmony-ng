@@ -964,12 +964,17 @@ def main():
         new_lights = (r.get("devices") or [{}])[0].get("deviceId") if isinstance(r, dict) else None
         check(new_lights and new_lights != lights_id, "a device back in the export gets a new id", "%s vs %s" % (new_lights, lights_id))
         watcher = Bridge(user_tok)
+        with open(os.path.join(hub.data_dir, "remote_slot1_map.json"), "w") as f:
+            json.dump({"deviceGroups": [{"name": "Hall", "devices": [new_lights]}], "hiddenDevices": [new_lights]}, f)
         st, r = call("POST", "/api/ha-bridge/forget", {}, guest)
         check(st == 403, "forget needs admin", "%s %s" % (st, r))
         st, r = call("POST", "/api/ha-bridge/forget", {}, session)
         check(st == 200 and r.get("ok") is True and r.get("removed") == 1 and r.get("kept") == 0, "forget answer", "%s %s" % (st, r))
         check(state_file(hub).get("haRetiredIds") == [], "a forget that keeps no device clears haRetiredIds",
               str(state_file(hub)))
+        with open(os.path.join(hub.data_dir, "remote_slot1_map.json")) as f:
+            check(json.load(f) == {"deviceGroups": [{"name": "Hall", "devices": []}], "hiddenDevices": []},
+                  "the forgotten device leaves its group and the hidden ones, which do not hold it")
         check(bridge.wait(2.0) == "closed", "the bridge's connection is closed by the forget")
         watcher.wait(1.0)
         check(any(e.get("instance") is None for e in watcher.events), "ha_bridge event after the forget: instance null", str(watcher.events))

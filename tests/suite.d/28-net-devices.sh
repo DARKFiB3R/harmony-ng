@@ -14,3 +14,5 @@ build_test -Wall -Wextra -I"$REPO_ROOT/payload/source" "$SCRIPT_DIR/test_device_
     "$REPO_ROOT/payload/source/device_combine.c" "$REPO_ROOT/payload/source/cJSON.c" -o "$BUILD_DIR/test_device_combine"
 "$BUILD_DIR/test_device_combine"
 python3 "$SCRIPT_DIR/test_device_combine_hub.py"
+# what the lists of a remote show (deviceGroups, hiddenDevices, hiddenActivities of its map), port 9338
+python3 "$SCRIPT_DIR/test_remote_lists_api.py"

@@ -183,7 +183,7 @@ bool execute_confirmable_btn(uint8_t ctype, int filtered_idx) {
 
 const rf_dev_cmd_t *browser_cmd(int n);
 static void device_browser_send_cmd(int n, uint8_t dev_flags);
-static void ha_group_opened(void);
+static void list_group_opened(int level);
 
 static struct {
     bool pending;
@@ -803,9 +803,28 @@ static const char *ha_key(int dev) {
     return k ? k : "";
 }
 
+/* The group the user put the device in (docs/API.md 7.6, RF_MSG_DEV_GROUP), -1 none. Its row in the
+ * device list, DEVLIST_GROUP_ROW(group), is where the first of its devices would be; the devices are one
+ * level below (g_browse_ha DEVLIST_IN_GROUP), those of Home Assistant too. */
+#define DEVLIST_IN_GROUP 3
+#define DEVLIST_GROUP_ROW(group) (-2 - (group))
+
+static int user_group(int dev) {
+    for (int g = 0; g < g_rf_dev_group_count; g++)
+        if (g_rf_dev_groups[g].devices & (1u << dev)) return g;
+    return -1;
+}
+
+/* The group's first device, -1 when it has none here */
+static int user_group_first(int group) {
+    for (int d = 0; group >= 0 && d < g_rf_device_count; d++)
+        if (user_group(d) == group) return d;
+    return -1;
+}
+
 /* A device below the "Home Assistant" row; a plugin's with a page stays among the others */
 static bool in_ha_list(int dev) {
-    return remote_ha_is_device(dev) && !remote_ha_is_plugin(dev);
+    return remote_ha_is_device(dev) && !remote_ha_is_plugin(dev) && user_group(dev) < 0;
 }
 
 /* The first device of each group, in the order the Hub sent the devices */
@@ -826,9 +845,10 @@ static int ha_group_first(int group) {
     return group >= 0 && group < n ? first[group] : -1;
 }
 
-/* Rows of the device list at a level (as g_browse_ha; at 2 the devices of group); a row's device,
- * or -1 for the Home Assistant row, a group or the switch. The level is an argument: a swipe
- * preview draws another one than the page shown, whose g_browse_* other threads read. */
+/* Rows of the device list at a level (as g_browse_ha; at 2 and 3 the devices of group); a row's device,
+ * DEVLIST_GROUP_ROW() for a group of the user's, or -1 for the Home Assistant row, a group in it or the
+ * switch. The level is an argument: a swipe preview draws another one than the page shown, whose
+ * g_browse_* other threads read. */
 static int devlist_rows(int level, int group, int *devs, int max) {
     int n = 0;
     if (level == 1) {
@@ -843,10 +863,17 @@ static int devlist_rows(int level, int group, int *devs, int max) {
             if (in_ha_list(d) && strcmp(ha_key(d), ha_key(f)) == 0) devs[n++] = d;
         return n;
     }
+    if (level == DEVLIST_IN_GROUP) {
+        for (int d = 0; group >= 0 && d < g_rf_device_count && n < max; d++)
+            if (user_group(d) == group) devs[n++] = d;
+        return n;
+    }
     bool any_ha = false;
     for (int d = 0; d < g_rf_device_count; d++) {
+        int g = user_group(d);
         if (in_ha_list(d)) any_ha = true;
-        else if (n < max) devs[n++] = d;
+        else if (g >= 0 && user_group_first(g) != d) continue;
+        else if (n < max) devs[n++] = g >= 0 ? DEVLIST_GROUP_ROW(g) : d;
     }
     if (any_ha && n < max) devs[n++] = -1;
     return n;
@@ -858,8 +885,13 @@ static int devlist_dev(int row) {
     return row >= 0 && row < n ? devs[row] : -1;
 }
 
+/* A device without a row of its own in the first level: its group's, or the Home Assistant one */
 static int devlist_row_of(int level, int dev) {
     int devs[MAX_RF_DEVICES + 1];
+    if (level == 0 && dev >= 0) {
+        if (user_group(dev) >= 0) dev = DEVLIST_GROUP_ROW(user_group(dev));
+        else if (remote_ha_is_device(dev) && !remote_ha_is_plugin(dev)) dev = -1;
+    }
     int n = devlist_rows(level, g_browse_ha_group, devs, MAX_RF_DEVICES + 1);
     for (int i = 0; i < n; i++) if (devs[i] == dev) return i;
     return 0;
@@ -904,7 +936,7 @@ bool device_browser_in_sub(void) {
 int browser_geom_key(void) {
     if (browser_options_cmd() >= 0) return 700 + browser_options_cmd();
     if (g_browse_dev >= 0) return 10 + g_browse_dev;
-    return 400 + g_browse_ha * 64 + (g_browse_ha == 2 ? g_browse_ha_group : 0);
+    return 400 + g_browse_ha * 64 + (g_browse_ha >= 2 ? g_browse_ha_group : 0);
 }
 
 static bool ha_is_slider(const rf_dev_cmd_t *c) {
@@ -1134,9 +1166,15 @@ void open_device_from_card(int dev) {
     g_browse_ha = 0;
 }
 
+/* The device list's row under the page shown: the device's, its group's, or the Home Assistant row */
+int device_list_parent_row(void) {
+    return devlist_row_of(0, g_browse_ha == DEVLIST_IN_GROUP ? DEVLIST_GROUP_ROW(g_browse_ha_group)
+                             : g_browse_ha > 0 ? -1 : g_browse_dev);
+}
+
 /* From a select's options back to its device; from a device to the card it was opened from, or to
- * the list it was opened from; from a Home Assistant group to the groups, from those to the device
- * list */
+ * the list it was opened from; from a Home Assistant group to the groups, from those and from a group
+ * of the user's to the device list */
 void device_browser_back(void) {
     device_confirm_drop();
     if (browser_options_cmd() >= 0) {
@@ -1153,16 +1191,11 @@ void device_browser_back(void) {
     } else if (g_browse_ha == 2) {
         g_browse_ha = 1;
         g_browse_sel = g_browse_ha_group;
-    } else if (g_browse_ha == 1) {
+    } else if (g_browse_ha == 1 || g_browse_ha == DEVLIST_IN_GROUP) {
+        g_browse_sel = device_list_parent_row();
         g_browse_ha = 0;
-        g_browse_sel = devlist_row_of(0, -1);
         list_scroll_to(s_top_scroll);
     }
-}
-
-/* The device list's row under the page shown: the device's, or the Home Assistant row */
-int device_list_parent_row(void) {
-    return devlist_row_of(0, g_browse_ha > 0 ? -1 : g_browse_dev);
 }
 
 int device_list_parent_scroll(void) {
@@ -1470,6 +1503,12 @@ void device_browser_activate_at(int n, int x) {
             s_opt_cmd = -1;
             g_browse_dev = dev;
             g_browse_sel = 0;
+        } else if (dev <= DEVLIST_GROUP_ROW(0)) {
+            s_top_scroll = list_scroll_offset();
+            g_browse_ha_group = DEVLIST_GROUP_ROW(dev);
+            list_group_opened(DEVLIST_IN_GROUP);
+            g_browse_ha = DEVLIST_IN_GROUP;
+            g_browse_sel = 0;
         } else if (g_browse_ha == 0) {
             s_top_scroll = list_scroll_offset();
             g_browse_ha = 1;
@@ -1480,7 +1519,7 @@ void device_browser_activate_at(int n, int x) {
             save_settings_conf();
         } else if (g_browse_ha == 1) {
             g_browse_ha_group = n;
-            ha_group_opened();
+            list_group_opened(2);
             g_browse_ha = 2;
             g_browse_sel = 0;
         }
@@ -1521,8 +1560,25 @@ static void ha_group_label(int first_dev, char *out, size_t size) {
     for (char *c = out; !g_ha_group_by_area && *c; c++) if (*c == '_') *c = ' ';
 }
 
-/* One row of a device list: a device (its icon and name), or a row of the Home Assistant levels
- * (dev -1: label), with the chevron of a row that opens a list */
+static bool device_icon(int dev, char *out, size_t size) {
+    if (dev < 0) return false; /* a group whose devices a push takes away while the list is drawn */
+    return resolve_device_icon_ha(g_rf_devices[dev].icon_id, g_rf_devices[dev].icon, g_rf_devices[dev].name,
+                                  g_rf_devices[dev].id, remote_ha_group(dev), out, size);
+}
+
+static bool device_away(int dev) {
+    return remote_ha_is_device(dev) && remote_ha_device_away(dev);
+}
+
+/* No device of the group can be reached: its row is greyed as theirs are */
+static bool user_group_away(int group) {
+    for (int d = 0; d < g_rf_device_count; d++)
+        if (user_group(d) == group && !device_away(d)) return false;
+    return true;
+}
+
+/* One row of a device list: a device (its icon and name), or a row that opens a list (dev < 0:
+ * label), with its chevron */
 static void device_list_row(int dev, const char *label, const char *row_icon, int y, int card_h, bool is_sel,
                             bool pressed, bool divider, bool chevron) {
     if (g_theme.glass_rows) fb_glass_card(6, y + 1, FB_WIDTH - 12, card_h - 2, (is_sel || pressed) ? RGB_CARD_SEL : RGB_CARD);
@@ -1535,8 +1591,7 @@ static void device_list_row(int dev, const char *label, const char *row_icon, in
         char dev_icon_path[128] = {0};
         /* a Home Assistant device the Hub says is off: its icon greyed and faded (5.3) */
         bool off = remote_ha_power(dev) == 0;
-        has_icon = resolve_device_icon_ha(g_rf_devices[dev].icon_id, g_rf_devices[dev].icon,
-                   label, g_rf_devices[dev].id, remote_ha_group(dev), dev_icon_path, sizeof(dev_icon_path)) &&
+        has_icon = device_icon(dev, dev_icon_path, sizeof(dev_icon_path)) &&
                    (off ? blit_png_file_faded(10, icon_y, icon_size, icon_size, dev_icon_path)
                         : blit_png_file(10, icon_y, icon_size, icon_size, dev_icon_path));
     } else if (row_icon && row_icon[0]) {
@@ -1549,7 +1604,8 @@ static void device_list_row(int dev, const char *label, const char *row_icon, in
     }
     int text_x = has_icon ? 17 + icon_size : 16;
     /* the bridge is away (5.3): its devices and their rows greyed */
-    bool greyed = dev < 0 ? remote_ha_away() : remote_ha_is_device(dev) && remote_ha_device_away(dev);
+    bool greyed = dev >= 0 ? device_away(dev)
+                  : dev <= DEVLIST_GROUP_ROW(0) ? user_group_away(DEVLIST_GROUP_ROW(dev)) : remote_ha_away();
     ui_label(text_x, y, FB_WIDTH - 22 - text_x, card_h, label, ui_device_font(),
              greyed ? RGB_TEXT_MUTED : RGB_WHITE, false);
     if (chevron) fb_chevron(FB_WIDTH - 14, y + card_h / 2, false, is_sel ? RGB_TEAL : RGB_TEXT_MUTED);
@@ -1574,19 +1630,30 @@ void render_device_list(bool preview) {
         if (y >= g.y + g.view_h) break;
         bool is_sel = ui_key_focus() && idx == g.sel;
         bool pressed = !preview && ui_pressed(BROWSER_X, y, FB_WIDTH - 2 * BROWSER_X, card_h);
-        device_list_row(devs[idx], tr(STR_HOME_ASSISTANT), devs[idx] < 0 ? ha_home_icon() : NULL, y, card_h,
-                        is_sel, pressed, idx + 1 < total, true);
+        const char *label = tr(STR_HOME_ASSISTANT), *row_icon = devs[idx] < 0 ? ha_home_icon() : NULL;
+        char icon[128] = {0};
+        if (devs[idx] <= DEVLIST_GROUP_ROW(0)) {
+            /* the icon chosen for the group, else its first device's */
+            int group = DEVLIST_GROUP_ROW(devs[idx]);
+            label = g_rf_dev_groups[group].name;
+            if (!resolve_button_icon_id(g_rf_dev_groups[group].icon_id, icon, sizeof(icon)) &&
+                !device_icon(user_group_first(group), icon, sizeof(icon))) icon[0] = '\0';
+            row_icon = icon;
+        }
+        device_list_row(devs[idx], label, row_icon, y, card_h, is_sel, pressed, idx + 1 < total, true);
     }
     fb_clip_reset();
     render_scroll_thumb(&g, scroll);
 }
 
-/* The Home Assistant groups (level 1), and the devices of the group last opened (2), below a
- * heading, row sel selected. preview: drawn behind the page shown (render_device_parent()) at
+/* The Home Assistant groups (level 1), and the devices of the group last opened (2, or 3 for one of the
+ * user's), below a heading, row sel selected. preview: drawn behind the page shown (render_device_parent()) at
  * parent_scroll, the page's own scroll left alone. */
 static void render_ha_level(int level, int sel, bool preview, int parent_scroll) {
     char title[REMOTE_HA_GROUP_SIZE + 64];
     if (level == 2) ha_group_label(ha_group_first(g_browse_ha_group), title, sizeof(title));
+    else if (level == DEVLIST_IN_GROUP && g_browse_ha_group >= 0)
+        snprintf(title, sizeof(title), "%s", g_rf_dev_groups[g_browse_ha_group].name);
     else snprintf(title, sizeof(title), "%s", tr(STR_HOME_ASSISTANT));
     ui_back_heading(title, FB_WIDTH);
     int devs[MAX_RF_DEVICES + 1];
@@ -1632,6 +1699,7 @@ static void render_ha_level(int level, int sel, bool preview, int parent_scroll)
  * left. Not during a push, whose tables are empty for a while. */
 static int ha_level_left(int level) {
     if (level == 0 || g_is_syncing_config) return level;
+    if (level == DEVLIST_IN_GROUP) return user_group_first(g_browse_ha_group) < 0 ? 0 : level;
     if (ha_group_first(0) < 0) return 0;
     return level == 2 && ha_group_first(g_browse_ha_group) < 0 ? 1 : level;
 }
@@ -1641,28 +1709,51 @@ static int ha_level_left(int level) {
 static char s_group_name[REMOTE_HA_GROUP_SIZE + 64];
 static int s_group_at = -1;
 
-static void ha_group_opened(void) {
-    int first = ha_group_first(g_browse_ha_group);
-    s_group_at = first >= 0 ? g_browse_ha_group : -1;
-    snprintf(s_group_name, sizeof(s_group_name), "%s", first >= 0 ? ha_key(first) : "");
+/* How many groups a level can open, and one's name, NULL when it has no device: the groups in Home
+ * Assistant's list for 2, the user's for DEVLIST_IN_GROUP */
+static int list_groups(int level) {
+    int first[MAX_RF_DEVICES];
+    return level == DEVLIST_IN_GROUP ? g_rf_dev_group_count : ha_groups(first, MAX_RF_DEVICES);
+}
+
+static const char *list_group_name(int level, int group) {
+    int first = level == DEVLIST_IN_GROUP ? user_group_first(group) : ha_group_first(group);
+    return first < 0 ? NULL : level == DEVLIST_IN_GROUP ? g_rf_dev_groups[group].name : ha_key(first);
+}
+
+static void list_group_opened(int level) {
+    const char *name = list_group_name(level, g_browse_ha_group);
+    s_group_at = name ? g_browse_ha_group : -1;
+    snprintf(s_group_name, sizeof(s_group_name), "%s", name ? name : "");
 }
 
 /* After a push: the place the open group has now, or none (ha_level_left() goes back then) */
-static void ha_group_follow(void) {
-    if (g_browse_ha != 2) {
+static void list_group_follow(void) {
+    if (g_browse_ha < 2) {
         s_group_at = -1;
         return;
     }
     if (s_group_at < 0 || s_group_at != g_browse_ha_group) {
-        ha_group_opened();
+        list_group_opened(g_browse_ha);
         return;
     }
-    int first[MAX_RF_DEVICES], n = ha_groups(first, MAX_RF_DEVICES), g = 0;
-    while (g < n && strcmp(ha_key(first[g]), s_group_name) != 0) g++;
+    /* still there: two of the user's groups may have one name */
+    const char *here = list_group_name(g_browse_ha, g_browse_ha_group);
+    if (here && strcmp(here, s_group_name) == 0) return;
+    int n = list_groups(g_browse_ha), g = 0;
+    for (; g < n; g++) {
+        const char *name = list_group_name(g_browse_ha, g);
+        if (name && strcmp(name, s_group_name) == 0) break;
+    }
     g_browse_ha_group = s_group_at = g < n ? g : -1;
 }
 
 static void leave_empty_ha_level(void) {
+    /* the group of the device whose page is open is gone: Back goes to the device's own row */
+    if (g_browse_dev >= 0 && g_browse_ha == DEVLIST_IN_GROUP && ha_level_left(DEVLIST_IN_GROUP) == 0) {
+        g_browse_ha = 0;
+        s_parent_scroll = s_top_scroll;
+    }
     int left = g_browse_dev < 0 ? ha_level_left(g_browse_ha) : g_browse_ha;
     if (left == g_browse_ha) return;
     g_browse_ha = left;
@@ -1756,16 +1847,43 @@ static void page_selection_follow(void) {
     snprintf(s_sel_cmd.cmd, sizeof(s_sel_cmd.cmd), "%s", c ? c->name : "");
 }
 
+/* The device whose page was open in the last frame, at its place then; -1 none */
+static struct {
+    int at;
+    char id[sizeof(((rf_device_t *)0)->id)];
+} s_open_dev = { .at = -1 };
+
+/* A push may give the open device another place, or take it away: its page never turns into another
+ * device's, whose commands a tap would send. */
+static void open_device_follow(void) {
+    int dev = g_browse_dev;
+    if (dev >= 0 && s_open_dev.at == dev &&
+        (dev >= g_rf_device_count || strcmp(g_rf_devices[dev].id, s_open_dev.id) != 0)) {
+        for (dev = g_rf_device_count - 1; dev >= 0 && strcmp(g_rf_devices[dev].id, s_open_dev.id) != 0;) dev--;
+        if (dev < 0) {
+            device_confirm_drop();
+            s_card_view = -1;
+            s_opt_cmd = -1;
+            g_browse_sel = 0;
+        }
+        g_browse_dev = dev;
+    }
+    if (g_browse_dev >= g_rf_device_count) g_browse_dev = -1;
+    s_open_dev.at = g_browse_dev;
+    if (g_browse_dev >= 0) snprintf(s_open_dev.id, sizeof(s_open_dev.id), "%s", g_rf_devices[g_browse_dev].id);
+}
+
 /* A push may take away what is shown: back to what is left of it. From render_screen(), before it
  * compares the page with the last one, so that no page slides over itself. Not during a push. */
 void device_browser_settle(void) {
     if (g_current_view != VIEW_DEVICE_BROWSER) {
         s_sel_cmd.row = -1; /* a page opened later starts on its first row */
+        s_open_dev.at = -1;
         return;
     }
     if (g_is_syncing_config) return;
-    if (g_browse_dev >= g_rf_device_count) g_browse_dev = -1;
-    ha_group_follow();
+    open_device_follow();
+    list_group_follow();
     leave_empty_ha_level();
     if (browser_options_cmd() >= 0 && !options_select()) {
         s_opt_cmd = -1;
@@ -1783,7 +1901,8 @@ void render_device_parent(void) {
         return;
     }
     int dev = g_browse_dev;
-    int level = g_current_view != VIEW_DEVICE_BROWSER ? 0 : dev >= 0 ? g_browse_ha : g_browse_ha - 1;
+    int level = g_current_view != VIEW_DEVICE_BROWSER ? 0 : dev >= 0 ? g_browse_ha
+                : g_browse_ha == DEVLIST_IN_GROUP ? 0 : g_browse_ha - 1;
     int left = level > 0 ? ha_level_left(level) : 0;
     if (left <= 0) {
         render_device_list(true);

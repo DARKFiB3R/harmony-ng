@@ -327,10 +327,13 @@ int rf_ha_page_open(uint8_t slot, const char *dev_id, rf_ha_page_t *pg) {
     char ids[RF_MAX_DEVICES][32];
     uint8_t order[RF_MAX_DEVICES];
     int plain = 0;
-    int n = rf_push_devices(cJSON_IsArray(root) ? root : cJSON_GetObjectItemCaseSensitive(root, "devices"), devs, ids,
-                            &plain, NULL);
+    rf_slot_lists_t lists;
+    rf_slot_lists_load(&lists);
+    int n = rf_push_devices(cJSON_IsArray(root) ? root : cJSON_GetObjectItemCaseSensitive(root, "devices"), &lists, devs,
+                            ids, &plain, NULL);
     const cJSON *map = get_remote_map_unlocked(slot);
-    int lim = rf_push_device_order(slot, map, ids, plain, n, order);
+    int lim = rf_push_device_order(slot, map, &lists, ids, plain, n, order);
+    rf_slot_lists_free(&lists);
     for (int p = 0; p < lim; p++) {
         int d = order[p];
         if (strcmp(ids[d], dev_id) != 0) continue;

@@ -24,6 +24,8 @@
     /** The activity whose web remote can be copied; null for none. */
     web?: string | null;
     targetHasScreen?: boolean;
+    /** The Hub's maps have device groups and what a remote hides, copied with the keys. */
+    withLists?: boolean;
     /** The page has unsaved changes, which a slot's copy drops. */
     dirty?: boolean;
     busy?: boolean;
@@ -43,6 +45,7 @@
     slots,
     web = null,
     targetHasScreen = false,
+    withLists = false,
     dirty = false,
     busy = false,
     error = null,
@@ -148,6 +151,7 @@
         <SwitchRow
           disabled={busy}
           label={t('remote_map.copy_mappings')}
+          description={targetHasScreen && withLists ? t('remote_map.copy_lists') : undefined}
           bind:checked={copyMappings}
         />
       </li>

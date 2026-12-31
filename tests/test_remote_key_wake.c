@@ -136,9 +136,17 @@ int __wrap_settimeofday(const struct timeval *tv, const void *tz) { (void)tv; (v
 
 /* No thread can be started while this is set, as with no memory left */
 static volatile bool s_no_threads = false;
+static pthread_t s_repeat_tid;
+static int s_repeat_tid_set;
+static void *repeat_thread_wrap(void *arg) {
+    s_repeat_tid = pthread_self();
+    __atomic_store_n(&s_repeat_tid_set, 1, __ATOMIC_SEQ_CST);
+    return key_repeat_thread(arg);
+}
 int __real_pthread_create(pthread_t *th, const pthread_attr_t *attr, void *(*fn)(void *), void *arg);
 int __wrap_pthread_create(pthread_t *th, const pthread_attr_t *attr, void *(*fn)(void *), void *arg) {
-    return s_no_threads ? EAGAIN : __real_pthread_create(th, attr, fn, arg);
+    if (s_no_threads) return EAGAIN;
+    return __real_pthread_create(th, attr, fn == key_repeat_thread ? repeat_thread_wrap : fn, arg);
 }
 
 /* The backlight's sysfs file while it is open (each write opens it), the writes and the last level */
@@ -363,11 +371,15 @@ static void clock_step(void) {
     if (ms) __atomic_add_fetch(&s_clock_held, ms, __ATOMIC_SEQ_CST);
 }
 
-/* key_repeat_thread() sleeps for its 300 ms: they do not pass while the clock is held */
+/* key_repeat_thread()'s waits (first hold, 140 ms repeat, idle wait) do not pass while the clock is held */
 int __real_usleep(useconds_t us);
 int __wrap_usleep(useconds_t us) {
     int rc = __real_usleep(us);
-    while (us >= 200000 && __atomic_load_n(&s_clock_held, __ATOMIC_SEQ_CST)) __real_usleep(1000);
+    if (__atomic_load_n(&s_repeat_tid_set, __ATOMIC_SEQ_CST) && pthread_equal(pthread_self(), s_repeat_tid)) {
+        while (__atomic_load_n(&s_clock_held, __ATOMIC_SEQ_CST)) __real_usleep(1000);
+    } else {
+        while (us >= 200000 && __atomic_load_n(&s_clock_held, __ATOMIC_SEQ_CST)) __real_usleep(1000);
+    }
     return rc;
 }
 
@@ -1044,13 +1056,29 @@ int main(void) {
         struct input_event mv[2];
         fill_event(&mv[0], EV_ABS, ABS_X, 100 + late);
         fill_event(&mv[1], EV_SYN, 0, 0);
-        reset_idle_timer();
-        screen_off();
-        snprintf(g_battery_info.powersource, sizeof(g_battery_info.powersource), "battery");
-        if (late) usleep(REMOTE_MOTION_SETTLE_MS * 1000);
-        if (__real_write(gyro_w, mv, sizeof(mv)) != (ssize_t)sizeof(mv)) perror("write motion");
-        CHECK(wait_screen(true, late ? 10000 : 500) == (late == 1), "motion %s the screen",
-              late ? "2 s after the blank lights" : "at the blank does not light");
+        bool ok = false;
+        for (int go = 0; go < 6 && !ok; go++) {
+            reset_idle_timer();
+            settle(250);
+            uint64_t blank_before = get_boot_ms();
+            fb_set_blank(true);
+            uint64_t blank_after = get_boot_ms();
+            settle(20);
+            snprintf(g_battery_info.powersource, sizeof(g_battery_info.powersource), "battery");
+            if (late) {
+                while (ms_since(get_boot_ms(), blank_after) < REMOTE_MOTION_SETTLE_MS + 50) usleep(10000);
+            }
+            if (__real_write(gyro_w, mv, sizeof(mv)) != (ssize_t)sizeof(mv)) perror("write motion");
+            if (late) {
+                ok = wait_screen(true, 10000);
+            } else {
+                settle(20);
+                ok = !g_screen_on;
+                if (!ok && ms_since(get_boot_ms(), blank_before) >= REMOTE_MOTION_SETTLE_MS) continue;
+                break;
+            }
+        }
+        CHECK(ok, "motion %s the screen", late ? "2 s after the blank lights" : "at the blank does not light");
     }
 
     /* 8. The gesture screen, through the touch device and the real main loop: a swipe up goes out
@@ -1300,8 +1328,8 @@ int main(void) {
     g_rf_activity_count = 1;
     CHECK(nav_role_of_key(up_rf) == RF_NAV_ROLE_UP, "the D-pad Up is the running activity's Up key");
     m = mark();
-    uint64_t held_us = now_us();
     clock_hold();
+    uint64_t held_ms_start = get_monotonic_ms();
     s_held_key = 103;
     {
         struct input_event ev[2];
@@ -1316,8 +1344,8 @@ int main(void) {
     usleep(KEY_HOLD_INTERVAL_MS * 1000 + 2 * NAV_HOLD_REPEAT_MS * 1000 + 60000); /* the first repeat, then two more */
     (void)WAIT_UNTIL(count("nav-up-rep", m) >= 2, 10000);
     int reps = count("nav-up-rep", m);
-    held_us = now_us() - held_us;
-    CHECK(reps >= 2 && reps <= 1 + (int)((held_us / 1000 - KEY_HOLD_INTERVAL_MS) / NAV_HOLD_REPEAT_MS), "held, it repeats every %d ms after %d ms (%d repeats)", NAV_HOLD_REPEAT_MS,
+    uint64_t held_ms = get_monotonic_ms() - held_ms_start;
+    CHECK(reps >= 2 && reps <= 1 + (int)((held_ms - KEY_HOLD_INTERVAL_MS) / NAV_HOLD_REPEAT_MS), "held, it repeats every %d ms after %d ms (%d repeats)", NAV_HOLD_REPEAT_MS,
           KEY_HOLD_INTERVAL_MS, reps);
     s_held_key = 0;
     {

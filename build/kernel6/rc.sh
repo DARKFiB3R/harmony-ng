@@ -68,6 +68,11 @@ USBDATA=0
 grep -q ' /usb ' /proc/mounts && USBDATA=1
 RESCUE=0
 [ -f $F/usb-missing ] && RESCUE=1
+# U-Boot-NG started this Hub: its partition, or a boot from a USB stick (the flash partitions
+# read-only, no "u-boot-ng" among them)
+UBOOTNG=0
+grep -q '"u-boot-ng"' /proc/mtd 2>/dev/null && UBOOTNG=1
+grep -q 'harmony.usb=' /proc/cmdline && UBOOTNG=1
 
 # --- the stock layout ---
 if [ $ROOTFS = 1 ]; then
@@ -77,6 +82,7 @@ if [ $ROOTFS = 1 ]; then
     # were its own static copies on the stock root: here the root file system's dynamic ones.
     # A static copy left from before moves to /cache/kernel6/busybox: the fallback boot
     # (build/kernel6/init.c) runs this script with it, and its initramfs has no /bin/busybox.
+    # With U-Boot-NG there is no fallback shell: USB recovery repairs the Hub.
     mkdir -p /cache/bin /cache/kernel6
     # a copy of the next root file system that an update staged and never used (power cut or
     # kill -9 during the update, update.sh kernel6_fetch): up to 4 MB of flash
@@ -140,7 +146,7 @@ if [ $ROOTFS = 1 ]; then
         fi
     fi
     if [ "$(readlink /cache/bin/busybox)" != /bin/busybox ]; then
-        if [ -f /cache/bin/busybox ] && [ ! -L /cache/bin/busybox ] && [ ! -e /cache/kernel6/busybox ]; then
+        if [ $UBOOTNG = 0 ] && [ -f /cache/bin/busybox ] && [ ! -L /cache/bin/busybox ] && [ ! -e /cache/kernel6/busybox ]; then
             mv /cache/bin/busybox /cache/kernel6/busybox
         fi
         ln -sf /bin/busybox /cache/bin/busybox
@@ -149,11 +155,16 @@ if [ $ROOTFS = 1 ]; then
     # hide /sbin/modprobe (modules.dep) and load the drivers without what they need
     for a in modprobe depmod; do [ -L /cache/bin/$a ] && rm -f /cache/bin/$a; done
     # the fallback boot runs its scripts from /cache/kernel6 (an OTA updates only this root, a
-    # factory reset erases them): the root file system's copies when they differ
-    for s in rc.sh udhcpc.sh modprobe.sh usb_gadget.sh; do
-        cmp -s /usr/lib/kernel6/$s /cache/kernel6/$s 2>/dev/null ||
-            { cp /usr/lib/kernel6/$s /cache/kernel6/$s.new && mv -f /cache/kernel6/$s.new /cache/kernel6/$s; }
-    done
+    # factory reset erases them): the root file system's copies when they differ. With U-Boot-NG
+    # neither they nor the static BusyBox (about 700 KB of flash) are kept.
+    if [ $UBOOTNG = 1 ]; then
+        (cd /cache/kernel6 && rm -f busybox busybox.new rc.sh udhcpc.sh modprobe.sh usb_gadget.sh)
+    else
+        for s in rc.sh udhcpc.sh modprobe.sh usb_gadget.sh; do
+            cmp -s /usr/lib/kernel6/$s /cache/kernel6/$s 2>/dev/null ||
+                { cp /usr/lib/kernel6/$s /cache/kernel6/$s.new && mv -f /cache/kernel6/$s.new /cache/kernel6/$s; }
+        done
+    fi
     if [ -d /data/harmony/bin ] && [ "$(readlink /data/harmony/bin/dropbearmulti)" != /usr/sbin/dropbearmulti ]; then
         ln -sf /usr/sbin/dropbearmulti /data/harmony/bin/dropbearmulti
     fi
@@ -450,10 +461,6 @@ echo 12 > /sys/class/input/input0/led 2>/dev/null
 # reboot. Not under U-Boot-NG (its partition in /proc/mtd): Pair at power on is its fastboot,
 # and a press that only starts during the boot must not wipe the Hub.
 pressed() { [ "$(cat /sys/class/input/input0/button 2>/dev/null)" = 1 ]; }
-UBOOTNG=0
-grep -q '"u-boot-ng"' /proc/mtd 2>/dev/null && UBOOTNG=1
-# booted from a USB stick by U-Boot-NG (its flash partitions read-only, no "u-boot-ng" among them)
-grep -q 'harmony.usb=' /proc/cmdline && UBOOTNG=1
 if [ $UBOOTNG = 0 ] && pressed; then
     i=0
     while [ $i -lt 10 ] && pressed; do sleep 0.5; i=$((i + 1)); done

@@ -174,6 +174,8 @@ struct cJSON *harmony_limits_to_json(const struct harmony_effective_limits *lim,
     cJSON_AddNumberToObject(eff, "rf_button_list_max", RF_BUTTON_LIST_MAX);
     cJSON_AddNumberToObject(eff, "rf_act_pages_max", RF_ACT_PAGES_MAX);
     cJSON_AddNumberToObject(eff, "rf_act_page_name_bytes", (RF_ACT_PAGE_NAME_SIZE - 1));
+    cJSON_AddNumberToObject(eff, "rf_dev_groups_max", RF_DEV_GROUPS_MAX);
+    cJSON_AddNumberToObject(eff, "rf_dev_group_name_bytes", (RF_DEV_GROUP_NAME_SIZE - 1));
     cJSON_AddNumberToObject(eff, "max_activity_steps", MAX_ACTIVITY_STEPS);
     cJSON_AddNumberToObject(eff, "max_input_targets", MAX_INPUT_TARGETS);
     cJSON_AddNumberToObject(eff, "ha_max_devices", HA_MAX_DEVICES);
@@ -197,6 +199,7 @@ struct cJSON *harmony_limits_to_json(const struct harmony_effective_limits *lim,
     cJSON_AddNumberToObject(hard, "rf_icon_max_bytes", HARMONY_HARD_RF_ICON_MAX_BYTES);
     cJSON_AddNumberToObject(hard, "rf_act_pages_max", HARMONY_HARD_RF_ACT_PAGES_MAX);
     cJSON_AddNumberToObject(hard, "rf_act_page_name_bytes", HARMONY_HARD_RF_ACT_PAGE_NAME - 1);
+    cJSON_AddNumberToObject(hard, "rf_dev_group_name_bytes", HARMONY_HARD_RF_DEV_GROUP_NAME - 1);
     cJSON_AddNumberToObject(hard, "max_activity_steps", HARMONY_HARD_MAX_ACTIVITY_STEPS);
     cJSON_AddNumberToObject(hard, "remote_slot_max", HARMONY_HARD_REMOTE_SLOT_MAX);
     cJSON_AddItemToObject(root, "hard_ceilings", hard);

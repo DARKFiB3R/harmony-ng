@@ -17,6 +17,7 @@
 #include "remote_stock_icons.h"
 #include "custom_icon_registry.h"
 #include "atomic_file.h"
+#include "remote_lists.h"
 #include "step_condition.h"
 
 #include <stdio.h>
@@ -54,7 +55,62 @@ static int push_ha_exported(const cJSON *d) {
     return !cJSON_IsFalse(cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(d, "ha"), "exported"));
 }
 
-int rf_push_devices(const cJSON *devs_arr, const cJSON **out, char ids[][32], int *plain_count, int *ha_left_out) {
+static const char *const k_slot_lists[RF_SLOT_LISTS] = {
+    [RF_SLOT_GROUPS] = REMOTE_LIST_GROUPS,
+    [RF_SLOT_HIDDEN_DEVS] = REMOTE_LIST_HIDDEN_DEVS,
+    [RF_SLOT_HIDDEN_ACTS] = REMOTE_LIST_HIDDEN_ACTS,
+};
+
+void rf_slot_lists_load(rf_slot_lists_t *lists) {
+    memset(lists, 0, sizeof(*lists));
+    for (int i = 0; i < MAX_PAIRED_REMOTES; i++) {
+        const uint8_t slot = (uint8_t)(i + 1);
+        const paired_remote_t *r = &g_paired_remotes[i];
+        if (!r->active || is_companion_slot(slot) || r->model == REMOTE_MODEL_USB_DONGLE || r->equad_id == RF_EQUAD_USB_DONGLE)
+            continue; /* no screen, no lists */
+        lists->screen[i] = true;
+        const cJSON *map = get_remote_map_unlocked(slot);
+        for (int k = 0; k < RF_SLOT_LISTS; k++)
+            lists->list[i][k] = cJSON_Duplicate(cJSON_GetObjectItemCaseSensitive(map, k_slot_lists[k]), 1);
+    }
+}
+
+void rf_slot_lists_free(rf_slot_lists_t *lists) {
+    for (int i = 0; i < MAX_PAIRED_REMOTES; i++)
+        for (int k = 0; k < RF_SLOT_LISTS; k++) cJSON_Delete(lists->list[i][k]);
+    memset(lists, 0, sizeof(*lists));
+}
+
+/* Whether the slot's remote hides the device or activity (which: RF_SLOT_HIDDEN_*) */
+static bool slot_hides(const rf_slot_lists_t *lists, uint8_t slot, int which, const char *id) {
+    return slot >= 1 && slot <= MAX_PAIRED_REMOTES && remote_list_names(lists->list[slot - 1][which], id);
+}
+
+/* Whether every touchscreen remote does: it then takes no room in the lists all pushes are made from */
+static bool all_hide(const rf_slot_lists_t *lists, int which, const char *id) {
+    bool any = false;
+    for (int i = 0; i < MAX_PAIRED_REMOTES; i++) {
+        if (!lists->screen[i]) continue;
+        if (!slot_hides(lists, (uint8_t)(i + 1), which, id)) return false;
+        any = true;
+    }
+    return any;
+}
+
+/* The activities every remote hides go to the end: they take only the room the others leave */
+static void hidden_acts_last(cJSON *acts, const rf_slot_lists_t *lists) {
+    cJSON *a = acts->child;
+    for (int n = cJSON_GetArraySize(acts); a && n > 0; n--) {
+        cJSON *next = a->next;
+        char id[32];
+        if (remote_list_id(cJSON_GetObjectItem(a, "id"), id, sizeof(id)) && all_hide(lists, RF_SLOT_HIDDEN_ACTS, id))
+            cJSON_AddItemToArray(acts, cJSON_DetachItemViaPointer(acts, a));
+        a = next;
+    }
+}
+
+int rf_push_devices(const cJSON *devs_arr, const rf_slot_lists_t *lists, const cJSON **out, char ids[][32], int *plain_count,
+                    int *ha_left_out) {
     int n = 0, left_out = 0;
     *plain_count = 0;
     for (int pass = 0; pass < 2; pass++) {
@@ -71,6 +127,7 @@ int rf_push_devices(const cJSON *devs_arr, const cJSON **out, char ids[][32], in
             if (cJSON_IsNumber(jid)) snprintf(id, sizeof(id), "%d", jid->valueint);
             else if (cJSON_IsString(jid)) snprintf(id, sizeof(id), "%s", jid->valuestring);
             if (!id[0] || !cJSON_IsString(cJSON_GetObjectItem(d, "name"))) continue;
+            if (all_hide(lists, RF_SLOT_HIDDEN_DEVS, id)) continue;
             if (n >= RF_MAX_DEVICES) {
                 left_out += is_ha;
                 continue;
@@ -213,10 +270,13 @@ static void slot_device_order(const cJSON *list, char ids[][32], int count, uint
     }
 }
 
-int rf_push_device_order(uint8_t slot, const cJSON *map, char ids[][32], int plain_count, int dev_count, uint8_t *order) {
+int rf_push_device_order(uint8_t slot, const cJSON *map, const rf_slot_lists_t *lists, char ids[][32], int plain_count,
+                         int dev_count, uint8_t *order) {
     uint32_t caps = (slot >= 1 && slot <= MAX_PAIRED_REMOTES) ? g_remote_versions[slot - 1].caps : 0;
-    int n = (caps & RF_CAP_HA_DEVICES) ? dev_count : plain_count;
-    slot_device_order(cJSON_GetObjectItemCaseSensitive(map, "deviceOrder"), ids, n, order);
+    int all = (caps & RF_CAP_HA_DEVICES) ? dev_count : plain_count, n = 0;
+    slot_device_order(cJSON_GetObjectItemCaseSensitive(map, "deviceOrder"), ids, all, order);
+    for (int p = 0; p < all; p++)
+        if (!slot_hides(lists, slot, RF_SLOT_HIDDEN_DEVS, ids[order[p]])) order[n++] = order[p];
     /* older remotes keep 16 devices and read RF_MSG_ACT_DEVICES_CHUNK without the append bit */
     return !(caps & RF_CAP_ACT_UI_OPTS) && n > RF_LEGACY_MAX_DEVICES ? RF_LEGACY_MAX_DEVICES : n;
 }
@@ -573,6 +633,16 @@ static int act_pages(const char *const *names, int count, char pages[][RF_ACT_PA
     return n;
 }
 
+/* An icon of the Hub as a push names it: its id, 0 for none; custom: the name of one that goes to the
+ * remote too, else "" */
+static uint16_t push_icon_id(const char *icon, char *custom, size_t size) {
+    custom[0] = '\0';
+    if (!icon || !icon[0]) return 0;
+    if (!send_as_custom_icon(icon)) return lookup_stock_icon_id(icon);
+    snprintf(custom, size, "%s", icon);
+    return custom_icon_registry_get_id(icon);
+}
+
 /* The page an activity of the remote map opens on, as RF_ACT_START_* bits of RF_MSG_ACT_FLAGS:
  * "startPage" "numpad" or "favorites" (anything else, or none, is its commands). A map saved
  * before startPage existed has "numpadFirst": true for the number pad, read the same way. */
@@ -693,6 +763,11 @@ static void *config_push_once(void *arg) {
         return NULL;
     }
 
+    rf_slot_lists_t slot_lists;
+    pthread_mutex_lock(&g_map_lock);
+    rf_slot_lists_load(&slot_lists);
+    pthread_mutex_unlock(&g_map_lock);
+
     /* 2. Activities */
     struct {
         char id[13];
@@ -723,10 +798,11 @@ static void *config_push_once(void *arg) {
                 if (root) {
                     cJSON *acts_arr = cJSON_GetObjectItem(root, "activities");
                     if (acts_arr && cJSON_IsArray(acts_arr)) {
+                        hidden_acts_last(acts_arr, &slot_lists);
                         cJSON *act_obj = NULL;
                         cJSON_ArrayForEach(act_obj, acts_arr) {
                             if (act_count >= RF_MAX_ACTIVITIES) {
-                                fprintf(stderr, "[!] RF push: more than %d activities; only the first %d are synced to RF remotes\n",
+                                fprintf(stderr, "[!] RF push: more than %d activities; only %d are synced to RF remotes\n",
                                         RF_MAX_ACTIVITIES, RF_MAX_ACTIVITIES);
                                 break;
                             }
@@ -806,29 +882,37 @@ static void *config_push_once(void *arg) {
         fclose(fa);
     }
 
-    char act_page_names[RF_ACT_PAGES_MAX][RF_ACT_PAGE_NAME_SIZE] = {{0}};
-    uint32_t act_page_masks[RF_ACT_PAGES_MAX] = {0};
-    const char *page_of[RF_MAX_ACTIVITIES];
-    for (int i = 0; i < act_count; i++) page_of[i] = acts[i].page;
-    int act_page_count = act_pages(page_of, act_count, act_page_names, act_page_masks);
-
-    int act_lims[MAX_PAIRED_REMOTES];
+    /* Each remote's activity list: position p of the push to target t is acts[act_order[t][p]]. Every frame
+       that names an activity by its position uses it. The ones the remote hides come last, with
+       RF_ACT_FLAG_HIDDEN: it shows one that runs. A remote that does not know the flag gets none of them. */
+    uint8_t act_order[MAX_PAIRED_REMOTES][RF_MAX_ACTIVITIES];
+    int act_lims[MAX_PAIRED_REMOTES];  /* how many activities the remote gets */
+    int act_shown[MAX_PAIRED_REMOTES]; /* how many of them its list shows: the first ones */
     for (int t = 0; t < num_targets; t++) {
         uint8_t ts = target_slots[t];
         uint8_t rmax = (ts >= 1 && ts <= MAX_PAIRED_REMOTES) ? g_remote_versions[ts - 1].max_activities : 0;
-        act_lims[t] = (rmax > 0 && rmax < act_count) ? rmax : act_count;
-        if (rmax > 0 && rmax < act_count) {
+        int shown = 0;
+        for (int i = 0; i < act_count; i++)
+            if (!slot_hides(&slot_lists, ts, RF_SLOT_HIDDEN_ACTS, acts[i].id)) act_order[t][shown++] = (uint8_t)i;
+        int all = shown;
+        if (ts >= 1 && ts <= MAX_PAIRED_REMOTES && (g_remote_versions[ts - 1].caps13 & RF_CAP13_DEV_GROUPS))
+            for (int i = 0; i < act_count; i++)
+                if (slot_hides(&slot_lists, ts, RF_SLOT_HIDDEN_ACTS, acts[i].id)) act_order[t][all++] = (uint8_t)i;
+        act_lims[t] = (rmax > 0 && rmax < all) ? rmax : all;
+        act_shown[t] = shown < act_lims[t] ? shown : act_lims[t];
+        if (rmax > 0 && rmax < shown) {
             printf("[-] RF push: slot %u supports %u activities (Hub has %d); sending first %u\n",
-                   ts, rmax, act_count, rmax);
+                   ts, rmax, shown, rmax);
         }
     }
 
     for (int t = 0; t < num_targets; t++) {
         uint8_t target_slot = target_slots[t];
         int slot_acts = act_lims[t];
-        for (int i = 0; i < slot_acts; i++) {
+        for (int p = 0; p < slot_acts; p++) {
+            const int i = act_order[t][p];
             uint8_t payload[26] = {0};
-            payload[0] = (uint8_t)i;
+            payload[0] = (uint8_t)p;
             payload[1] = (uint8_t)slot_acts;
             payload[2] = acts[i].icon_type;
             size_t name_room;
@@ -845,12 +929,16 @@ static void *config_push_once(void *arg) {
             payload[24] = (uint8_t)((acts[i].icon_id >> 8) & 0xFF);
             rf_build_frame(&f, target_slot, RF_MSG_ACTIVITY_LIST_CHUNK, ++g_tx_seq, RF_FLAG_ACK_REQ, payload, 26);
             push_queue_add(&queue[t], &f);
-            queue_name_tail(&queue[t], target_slot, 0, i, acts[i].name, name_room);
+            queue_name_tail(&queue[t], target_slot, 0, p, acts[i].name, name_room);
         }
         if (!(g_remote_versions[target_slot - 1].caps9 & RF_CAP9_ACT_PAGES)) continue;
-        uint32_t act_mask_lim = (slot_acts >= 32) ? 0xFFFFFFFFu : ((1u << slot_acts) - 1u);
+        char act_page_names[RF_ACT_PAGES_MAX][RF_ACT_PAGE_NAME_SIZE] = {{0}};
+        uint32_t act_page_masks[RF_ACT_PAGES_MAX] = {0};
+        const char *page_of[RF_MAX_ACTIVITIES];
+        for (int p = 0; p < act_shown[t]; p++) page_of[p] = acts[act_order[t][p]].page;
+        int act_page_count = act_pages(page_of, act_shown[t], act_page_names, act_page_masks);
         for (int i = 0; i < act_page_count; i++) {
-            uint32_t mask = act_page_masks[i] & act_mask_lim;
+            uint32_t mask = act_page_masks[i];
             uint8_t payload[25] = { (uint8_t)i, (uint8_t)act_page_count };
             for (int b = 0; b < 4; b++) payload[2 + b] = (uint8_t)(mask >> (8 * b));
             strncpy((char *)&payload[6], act_page_names[i], RF_ACT_PAGE_NAME_SIZE - 1);
@@ -897,8 +985,8 @@ static void *config_push_once(void *arg) {
                     /* the other devices, then the HomeAssistant ones (5.3): a remote without
                      * RF_CAP_HA_DEVICES gets the first plain_count */
                     int ha_left_out = 0;
-                    dev_count = rf_push_devices(cJSON_GetObjectItem(root, "devices"), dev_objs, dev_full_ids, &plain_count,
-                                                &ha_left_out);
+                    dev_count = rf_push_devices(cJSON_GetObjectItem(root, "devices"), &slot_lists, dev_objs, dev_full_ids,
+                                                &plain_count, &ha_left_out);
                     for (int i = 0; i < dev_count; i++) {
                         const cJSON *d_obj = dev_objs[i];
                         const char *id_str = dev_full_ids[i];
@@ -972,12 +1060,15 @@ static void *config_push_once(void *arg) {
     uint8_t dev_order[MAX_PAIRED_REMOTES][RF_MAX_DEVICES];
     uint8_t dev_pos[MAX_PAIRED_REMOTES][RF_MAX_DEVICES];
     int dev_lims[MAX_PAIRED_REMOTES]; /* how many devices the remote gets */
+    uint32_t dev_hidden[MAX_PAIRED_REMOTES] = {0}; /* bit i: the remote hides device i */
     memset(dev_pos, 0xFF, sizeof(dev_pos)); /* a device the remote does not get: past every limit */
     pthread_mutex_lock(&g_map_lock);
     for (int t = 0; t < num_targets; t++) {
-        dev_lims[t] = rf_push_device_order(target_slots[t], get_remote_map_unlocked(target_slots[t]), dev_full_ids,
-                                           plain_count, dev_count, dev_order[t]);
+        dev_lims[t] = rf_push_device_order(target_slots[t], get_remote_map_unlocked(target_slots[t]), &slot_lists,
+                                           dev_full_ids, plain_count, dev_count, dev_order[t]);
         for (int p = 0; p < dev_lims[t]; p++) dev_pos[t][dev_order[t][p]] = (uint8_t)p;
+        for (int i = 0; i < dev_count; i++)
+            if (slot_hides(&slot_lists, target_slots[t], RF_SLOT_HIDDEN_DEVS, dev_full_ids[i])) dev_hidden[t] |= 1u << i;
     }
     pthread_mutex_unlock(&g_map_lock);
 
@@ -1001,6 +1092,44 @@ static void *config_push_once(void *arg) {
         }
     }
 
+    /* 3.1 The groups of each remote's device list, by the devices' places in it */
+    struct { char icon_name[64]; uint16_t icon_id; } group_icons[MAX_PAIRED_REMOTES][RF_DEV_GROUPS_MAX];
+    int group_icon_count[MAX_PAIRED_REMOTES] = {0}; /* the custom ones, for 8b */
+    for (int t = 0; t < num_targets; t++) {
+        uint8_t target_slot = target_slots[t];
+        if (target_slot < 1 || target_slot > MAX_PAIRED_REMOTES ||
+            !(g_remote_versions[target_slot - 1].caps13 & RF_CAP13_DEV_GROUPS)) continue;
+        int g = 0;
+        const cJSON *grp = NULL;
+        cJSON_ArrayForEach(grp, slot_lists.list[target_slot - 1][RF_SLOT_GROUPS]) {
+            const char *gname = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(grp, "name"));
+            const char *gicon = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(grp, "icon"));
+            if (!gname || !gname[0]) continue;
+            if (g >= RF_DEV_GROUPS_MAX) break;
+            uint8_t payload[25] = { (uint8_t)g++ };
+            uint32_t mask = 0;
+            for (int p = 0; p < dev_lims[t]; p++)
+                if (remote_list_names(cJSON_GetObjectItemCaseSensitive(grp, "devices"), dev_full_ids[dev_order[t][p]]))
+                    mask |= 1u << p;
+            if (!mask) continue; /* nothing in it on this remote */
+            char custom[64];
+            const uint16_t icon_id = push_icon_id(gicon, custom, sizeof(custom));
+            if (custom[0]) {
+                const int n = group_icon_count[t]++;
+                group_icons[t][n].icon_id = icon_id;
+                snprintf(group_icons[t][n].icon_name, sizeof(group_icons[t][n].icon_name), "%s", custom);
+            }
+            for (int b = 0; b < 4; b++) payload[1 + b] = (uint8_t)(mask >> (8 * b));
+            payload[5] = (uint8_t)(icon_id & 0xFF);
+            payload[6] = (uint8_t)(icon_id >> 8);
+            char label[RF_DEV_GROUP_NAME_SIZE] = {0};
+            rf_label_copy(label, sizeof(label), gname);
+            memcpy(&payload[7], label, sizeof(label) - 1);
+            rf_build_frame(&f, target_slot, RF_MSG_DEV_GROUP, ++g_tx_seq, RF_FLAG_ACK_REQ, payload, 25);
+            push_queue_add(&queue[t], &f);
+        }
+    }
+
     /* 3a. The devices each activity uses, as indexes into the device list, for the activity
        screen, in the order the slot map gives the activity (its "deviceOrder"), else in the order
        of its deviceIds; only remotes that report RF_CAP_ACT_DEVICES understand this frame */
@@ -1015,7 +1144,8 @@ static void *config_push_once(void *arg) {
         cJSON *map_acts = map ? cJSON_GetObjectItemCaseSensitive(map, "activities") : NULL;
         if (!cJSON_IsObject(map_acts)) map_acts = map; /* an older map: activities at the top level */
         int slot_acts = act_lims[t];
-        for (int i = 0; i < slot_acts; i++) {
+        for (int p = 0; p < slot_acts; p++) {
+            const int i = act_order[t][p];
             const cJSON *aobj = map_acts ? cJSON_GetObjectItemCaseSensitive(map_acts, acts[i].id) : NULL;
             int seq[RF_MAX_DEVICES];
             int seq_n = activity_device_order(
@@ -1033,7 +1163,7 @@ static void *config_push_once(void *arg) {
             }
             int first_n = total_n > 22 ? 22 : total_n;
             uint8_t payload[25] = {0};
-            payload[0] = (uint8_t)i;
+            payload[0] = (uint8_t)p;
             payload[1] = (uint8_t)slot_acts;
             payload[2] = (uint8_t)first_n;
             if (first_n > 0) memcpy(&payload[3], dev_idxs, (size_t)first_n);
@@ -1043,7 +1173,7 @@ static void *config_push_once(void *arg) {
                 int rem = total_n - 22;
                 if (rem > 22) rem = 22;
                 memset(payload, 0, sizeof(payload));
-                payload[0] = (uint8_t)i;
+                payload[0] = (uint8_t)p;
                 payload[1] = (uint8_t)slot_acts;
                 payload[2] = (uint8_t)(0x80 | rem);
                 memcpy(&payload[3], &dev_idxs[22], (size_t)rem);
@@ -1169,7 +1299,7 @@ static void *config_push_once(void *arg) {
                 int sleep_menu = (scaps & RF_CAP_SLEEP_TIMER) != 0;
                 const char *act_ids[RF_MAX_ACTIVITIES];
                 int slot_acts = act_lims[t];
-                for (int a = 0; a < slot_acts && a < RF_MAX_ACTIVITIES; a++) act_ids[a] = acts[a].id;
+                for (int a = 0; a < slot_acts && a < RF_MAX_ACTIVITIES; a++) act_ids[a] = acts[act_order[t][a]].id;
                 n = rf_build_button_list_opts(map, entries, RF_BUTTON_LIST_MAX, help_keys, sleep_menu,
                                               act_ui_opts, act_ids, slot_acts);
                 pthread_mutex_unlock(&g_map_lock);
@@ -1222,7 +1352,7 @@ static void *config_push_once(void *arg) {
                 int nctx = 0;
                 ctxs[nctx++] = "-1";
                 int slot_acts = act_lims[t];
-                for (int a = 0; a < slot_acts && nctx < 1 + RF_MAX_ACTIVITIES; a++) ctxs[nctx++] = acts[a].id;
+                for (int a = 0; a < slot_acts && nctx < 1 + RF_MAX_ACTIVITIES; a++) ctxs[nctx++] = acts[act_order[t][a]].id;
 
                 if (act_ui_opts) {
                     for (int ci = 0; ci < nctx; ci++) {
@@ -1239,7 +1369,8 @@ static void *config_push_once(void *arg) {
                                 push_queue_add(&queue[t], &f);
                             }
                         }
-                        uint8_t aflags = ci > 0 && acts[ci - 1].music ? RF_ACT_FLAG_MUSIC : 0;
+                        uint8_t aflags = ci > 0 && acts[act_order[t][ci - 1]].music ? RF_ACT_FLAG_MUSIC : 0;
+                        if (ci > act_shown[t]) aflags |= RF_ACT_FLAG_HIDDEN;
                         cJSON *jnd = cJSON_GetObjectItemCaseSensitive(aobj, "numpadDisabled");
                         cJSON *jfe = cJSON_GetObjectItemCaseSensitive(aobj, "favoritesEnabled");
                         cJSON *jfi = cJSON_GetObjectItemCaseSensitive(aobj, "favoritesIconOnly");
@@ -1499,6 +1630,7 @@ static void *config_push_once(void *arg) {
                 if (root) {
                     cJSON *acts_arr = cJSON_IsArray(root) ? root : cJSON_GetObjectItem(root, "activities");
                     if (acts_arr && cJSON_IsArray(acts_arr)) {
+                        hidden_acts_last(acts_arr, &slot_lists); /* here too: the list below is cut */
                         cJSON *elem = NULL;
                         cJSON_ArrayForEach(elem, acts_arr) {
                             if (total_step_count >= 60) break;
@@ -1732,6 +1864,7 @@ static void *config_push_once(void *arg) {
         }
         fclose(fsteps);
     }
+    rf_slot_lists_free(&slot_lists);
 
     /* Append PowerOff sequence step for "-1" only if not explicitly defined */
     int found_minus1 = 0;
@@ -1764,18 +1897,24 @@ static void *config_push_once(void *arg) {
         struct rf_step_send out[64];
         int out_count = 0, warm_room = 64 - total_step_count;
         int dev_lim = dev_lims[t];
-        uint8_t add = 0;
+        uint8_t add = 0, warm[RF_STEP_LIST_MAX];
         for (int i = 0; i < total_step_count; i++) {
             const struct rf_step_send *s = &act_steps[i];
             if (s->step_idx == 0) { /* the first start step of an activity */
-                add = (warm_ok && s->warm_count > 0 && s->warm_count <= warm_room) ? s->warm_count : 0;
+                add = 0;
                 /* all or none: a remote with the first 16 devices only cannot tell whether a
-                   device past them is on already, so it would count a warm-up the Hub skips */
-                for (int w = 0; w < add; w++)
-                    if (dev_pos[t][warm_steps[s->warm_first + w].warm_dev - 1] >= dev_lim) { add = 0; break; }
+                   device past them is on already, so it would count a warm-up the Hub skips.
+                   Only the step of a device this remote hides is left out alone. */
+                for (int w = 0; warm_ok && w < s->warm_count; w++) {
+                    const int dev = warm_steps[s->warm_first + w].warm_dev - 1;
+                    if (dev_hidden[t] & (1u << dev)) continue;
+                    if (dev_pos[t][dev] >= dev_lim) { add = 0; break; }
+                    warm[add++] = (uint8_t)(s->warm_first + w);
+                }
+                if (add > warm_room) add = 0;
                 warm_room -= add;
                 for (int w = 0; w < add; w++) {
-                    out[out_count] = warm_steps[s->warm_first + w];
+                    out[out_count] = warm_steps[warm[w]];
                     /* the device's place in this remote's device list */
                     out[out_count].warm_dev = (uint8_t)(dev_pos[t][out[out_count].warm_dev - 1] + 1);
                     out[out_count].step_idx = (uint8_t)w;
@@ -1945,7 +2084,8 @@ static void *config_push_once(void *arg) {
         uint16_t had_ids[128]; /* the ones that arrived */
         int had_count = 0;
 
-        for (int i = 0; i < act_lims[t]; i++) {
+        for (int a = 0; a < act_lims[t]; a++) {
+            const int i = act_order[t][a];
             if ((acts[i].icon_id & 0x8000) && acts[i].icon_name[0]) {
                 bool already = false;
                 for (int p = 0; p < synced_count; p++) {
@@ -1974,6 +2114,16 @@ static void *config_push_once(void *arg) {
                         had_ids[had_count++] = devs[i].icon_id;
                 }
             }
+        }
+        /* the custom icons of the device list's groups */
+        for (int i = 0; i < group_icon_count[t]; i++) {
+            bool already = false;
+            for (int p = 0; p < synced_count && !already; p++) already = synced_ids[p] == group_icons[t][i].icon_id;
+            if (already) continue;
+            if (synced_count < 128) synced_ids[synced_count++] = group_icons[t][i].icon_id;
+            if (custom_icon_registry_sync_remote(target_slot, group_icons[t][i].icon_id, group_icons[t][i].icon_name) == 0 &&
+                had_count < 128)
+                had_ids[had_count++] = group_icons[t][i].icon_id;
         }
         /* the custom icons of on-screen buttons (queue_button_icon) */
         for (int i = 0; i < btn_custom_count[t]; i++) {

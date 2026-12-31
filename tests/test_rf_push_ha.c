@@ -37,6 +37,7 @@
 #include "rf_keymap.h"
 #include "rf_config_push.h"
 #include "rf_ha.h"
+#include "rf_ha_page.h"
 #include "rf_api.h"
 #include "workers.h"
 
@@ -157,9 +158,11 @@ static void write_file(const char *path, const char *text);
 
 /* the custom images on their way to the remotes: how many tries, and what each gives */
 static volatile int s_icon_syncs, s_icon_result;
+static volatile int s_group_icons[3]; /* those of device groups ("mygroup"), by slot */
 static volatile int s_update_begins; /* a remote update takes the radio during the next one */
 int __wrap_custom_icon_registry_sync_remote(uint8_t slot, uint16_t id, const char *name) {
-    (void)slot; (void)id; (void)name;
+    (void)id;
+    if (slot < 3 && strncmp(name, "mygroup", 7) == 0) s_group_icons[slot]++;
     s_icon_syncs++;
     if (s_update_begins) g_rf_ota.status_code = 3;
     s_update_begins = 0;
@@ -981,7 +984,8 @@ int main(void) {
                   t == RF_MSG_DEVICE_LIST_CHUNK || t == RF_MSG_ACT_DEVICES_CHUNK || t == RF_MSG_BUTTON_ICON ||
                   t == RF_MSG_NAME_TAIL_CHUNK || t == RF_MSG_DEVICE_CMD_CHUNK || t == RF_MSG_DEVICE_CMD_ICONS ||
                   t == RF_MSG_BUTTON_LIST_CHUNK || t == RF_MSG_ACT_FLAGS || t == RF_MSG_TOUCH_KEY_BIND ||
-                  t == RF_MSG_CONFIRM_KEY || t == RF_MSG_STEP_LIST_CHUNK || t == RF_MSG_HA_DEVICE || t == RF_MSG_HA_TEXT;
+                  t == RF_MSG_CONFIRM_KEY || t == RF_MSG_STEP_LIST_CHUNK || t == RF_MSG_HA_DEVICE || t == RF_MSG_HA_TEXT ||
+                  t == RF_MSG_DEV_GROUP;
     }
     const frame_t *ce = nth_type(1, RF_MSG_CONFIG_END, 0);
     CHECK(ce && ce->p[0] == 0 && (ce->p[2] | (ce->p[3] << 8)) == chunks, "CONFIG_END clear: the count takes in RF_MSG_HA_DEVICE and RF_MSG_HA_TEXT");
@@ -1853,6 +1857,58 @@ int main(void) {
     test_plugin_states();
     test_plugin_light();
     test_plugin_budget();
+
+    /* the custom icon of a device group (docs/API.md 7.6): to the remotes that show the group. Slot 2
+     * takes groups too, but no Home Assistant device: "Lamps" has nothing there */
+    mkdir("/data/harmony/custom_icons", 0755);
+    write_file("/data/harmony/custom_icons/mygroup1.png", "png");
+    write_file("/data/harmony/custom_icons/mygroup2.png", "png");
+    write_file("/data/harmony/custom_icons/mygroup3.png", "png");
+    snprintf(devs, sizeof(devs), "{\"devices\": [{\"id\": \"1\", \"name\": \"TV\", \"commands\": []}, %s]}", ha_dev("2", "true"));
+    write_file("/data/harmony/config/devices.json", devs);
+    for (int slot = 1; slot <= 2; slot++)
+        write_file(slot == 1 ? "/data/harmony/remote_slot1_map.json" : "/data/harmony/remote_slot2_map.json",
+                   "{\"deviceGroups\": [{\"name\": \"Lamps\", \"icon\": \"mygroup1.png\", \"devices\": [\"2\"]},"
+                   " {\"name\": \"Cinema\", \"icon\": \"mygroup2.png\", \"devices\": [\"1\"]},"
+                   " {\"name\": \"Empty\", \"icon\": \"mygroup3.png\", \"devices\": []}]}");
+    s_icon_result = 0;
+    g_remote_versions[0].caps |= RF_CAP_HA_DEVICES;
+    g_remote_versions[1].caps &= ~(uint32_t)RF_CAP_HA_DEVICES;
+    g_remote_versions[0].caps13 = g_remote_versions[1].caps13 = RF_CAP13_DEV_GROUPS;
+    run_push();
+    const frame_t *grp = nth_type(1, RF_MSG_DEV_GROUP, 0);
+    CHECK(count_type(1, RF_MSG_DEV_GROUP) == 2 && grp && u16(&grp->p[5]) >= 0x8000, "device groups: the custom icon's id");
+    CHECK(count_type(2, RF_MSG_DEV_GROUP) == 1, "device groups: none for a remote that has no device of it");
+    CHECK(s_group_icons[1] == 2 && s_group_icons[2] == 1, "device groups: an image goes to the remotes that show its group");
+
+    /* one more than a remote keeps, each with an image */
+    char groups[2048] = "{\"deviceGroups\": [";
+    for (int i = 0; i <= RF_DEV_GROUPS_MAX; i++) {
+        char file[64];
+        snprintf(file, sizeof(file), "/data/harmony/custom_icons/mygroup%d.png", 10 + i);
+        write_file(file, "png");
+        size_t at = strlen(groups);
+        snprintf(groups + at, sizeof(groups) - at, "%s{\"name\": \"G%d\", \"icon\": \"mygroup%d.png\", \"devices\": [\"1\"]}",
+                 i ? "," : "", i, 10 + i);
+    }
+    strcat(groups, "]}");
+    write_file("/data/harmony/remote_slot1_map.json", groups);
+    s_group_icons[1] = 0;
+    run_push();
+    CHECK(count_type(1, RF_MSG_DEV_GROUP) == RF_DEV_GROUPS_MAX && s_group_icons[1] == RF_DEV_GROUPS_MAX,
+          "device groups: no more groups and images than a remote keeps");
+
+    /* a Home Assistant device hidden on one remote: neither in its list nor with a page or a state there */
+    g_remote_versions[1].caps |= RF_CAP_HA_DEVICES;
+    write_file("/data/harmony/remote_slot1_map.json", "{\"hiddenDevices\": [\"2\"]}");
+    run_push();
+    CHECK(count_type(1, RF_MSG_HA_DEVICE) == 0 && count_type(2, RF_MSG_HA_DEVICE) > 0, "hidden devices: a page only where it is shown");
+    static rf_ha_page_t page;
+    int open1 = rf_ha_page_open(1, "2", &page);
+    if (open1) rf_ha_page_close();
+    int open2 = rf_ha_page_open(2, "2", &page);
+    if (open2) rf_ha_page_close();
+    CHECK(!open1 && open2, "hidden devices: a page of one is not there for states and values either");
 
     if (s_fail)
         for (int i = 0; i < s_frame_count[1]; i++)

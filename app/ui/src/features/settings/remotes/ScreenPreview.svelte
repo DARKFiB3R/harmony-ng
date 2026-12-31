@@ -14,7 +14,8 @@
     RemoteSlotMap,
   } from '../../../lib/services/types';
   import { OFF_ID } from './binding-source';
-  import { activitiesInSlotOrder, devicesInSlotOrder } from './device-order';
+  import { activitiesInSlotOrder, devicesInSlotOrder, pushedToRemotes } from './device-order';
+  import { hiddenOf } from './remote-lists';
   import { readRemoteSettings } from './remote-config';
 
   /**
@@ -88,9 +89,18 @@
     const { preview, module } = renderer;
     // In this remote's order, and each activity's devices in its card's order, as the Hub pushes
     // them (docs/API.md 7.6 "deviceOrder"), from the page's unsaved map.
-    const list = devicesInSlotOrder(remoteMap, pushed ?? devices);
+    const hiddenDevices = hiddenOf(remoteMap, 'devices');
+    const list = devicesInSlotOrder(remoteMap, pushed ?? devices).filter(
+      (device) => pushedToRemotes(device) && !hiddenDevices.includes(String(device.id)),
+    );
+    // A hidden activity still has its own screen while it runs.
+    const hiddenActivities = hiddenOf(remoteMap, 'activities').filter(
+      (id) => view === 'activities' || id !== activityId,
+    );
     preview.writeRemoteConfig(module, {
-      activities: activitiesInSlotOrder(remoteMap, activities),
+      activities: activitiesInSlotOrder(remoteMap, activities).filter(
+        ({ id }) => !hiddenActivities.includes(String(id)),
+      ),
       devices: list,
       remoteMap,
     });

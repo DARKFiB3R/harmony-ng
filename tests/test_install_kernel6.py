@@ -372,6 +372,26 @@ class RoomCheck(unittest.TestCase):
             self.assertIn("/cache-import/kernel6/busybox.new", hub.pushed)
             self.assertFalse(inst.busybox_later)
 
+    def test_no_fallback_files_with_uboot_ng(self):
+        # USB recovery replaces the fallback boot's shell: only the image goes up, an old BusyBox goes
+        class Ng(LocalHub):
+            def run(self, remote, check=True, timeout=600):
+                out = super().run(remote, check, timeout)
+                return "yes\n" if "u-boot-ng" in remote else out
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            (root / "harmony-hub-rootfs.sqfs").write_bytes(b"R" * 1024)
+            (root / "busybox").write_bytes(b"B" * 1000)
+            hub = Ng(root, free="5000")
+            inst = ik.Installer(hub, root, root, None, root / "bk")
+            inst.rescue_bb = root / "busybox"
+            inst.prepare_staged("/cache/kernel6")
+            inst.stage("/cache/kernel6", "/cache/kernel6")
+            inst.busybox_later = True
+            inst.push_rescue_busybox()
+            self.assertEqual(hub.pushed, ["/cache/kernel6/rootfs.sqfs.new"])
+            self.assertTrue(any(c.startswith("mkdir") and "'/cache/kernel6/busybox'" in c for c in hub.cmds), hub.cmds)
+
     def test_update_keeps_a_busybox_that_matches(self):
         # an update does not write the 1.3 MB again when the Hub has the same file
         with tempfile.TemporaryDirectory() as d:

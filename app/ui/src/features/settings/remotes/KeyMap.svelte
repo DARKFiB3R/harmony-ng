@@ -42,6 +42,7 @@
     withActivityDeviceOrder,
     withSlotDeviceOrder,
   } from './device-order';
+  import { hiddenOf } from './remote-lists';
   import DeviceOrderList from './DeviceOrderList.svelte';
   import {
     copyOf,
@@ -275,9 +276,11 @@
 
   const activityOption = (name: string): unknown => map.activities[activityId]?.[name];
 
+  /** The devices this remote lists. */
+  const shownDevices = $derived(remoteDevices(devices, hiddenOf(map, 'devices')));
   /** The devices the remote is pushed, in its order (docs/API.md 7.6 "deviceOrder"). */
   const slotRows = $derived(
-    devicesInSlotOrder(map, remoteDevices(devices)).map((device) => ({
+    devicesInSlotOrder(map, shownDevices).map((device) => ({
       id: String(device.id),
       title: device.name,
     })),
@@ -286,7 +289,7 @@
   const activityRows = $derived.by(() => {
     const activity = activities.find(({ id }) => String(id) === activityId);
     if (!activity) return [];
-    const shown = new Map(remoteDevices(devices).map((device) => [String(device.id), device]));
+    const shown = new Map(shownDevices.map((device) => [String(device.id), device]));
     return activityDeviceIds(map, activity)
       .filter((id) => shown.has(id))
       .map((id) => ({ id, title: shown.get(id)!.name }));

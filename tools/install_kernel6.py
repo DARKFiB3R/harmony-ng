@@ -15,7 +15,7 @@ What it does depends on what the Hub runs:
                           /pkg/moosehead, which Harmony-NG does not use (it stays in the
                           backup's data.bin), stages the root file system image
                           in the data partition (the rescue BusyBox too when it fits, else after
-                          the first boot), empties /cache but its BusyBox (the 6.18 system makes
+                          the first boot; not on a Hub with U-Boot-NG), empties /cache but its BusyBox (the 6.18 system makes
                           a new one; the kernel image is staged there), writes the 6.18 kernel
                           and restarts. A stock system under U-Boot-NG (the way back to stock
                           keeps it) keeps it: the 6.18 kernel goes behind it, to 0x70000.
@@ -654,6 +654,11 @@ class Installer:
         self.unsafe = contextlib.ExitStack()   # the part a stop must not cut (stop_services)
         self.services_down = False   # stopped by this run, and the kernel not touched yet: failed_light()
 
+    def has_ubootng(self) -> bool:
+        """U-Boot-NG starts this Hub: USB recovery repairs it, so it gets no files for the fallback
+        boot (build/kernel6/init.c restarts it instead, rc.sh removes them)"""
+        return self.keep_ubootng or self.hub.run("grep -q '\"u-boot-ng\"' /proc/mtd && echo yes; true").strip() == "yes"
+
     def same_as_hub(self) -> tuple[bool, bool]:
         """(the kernel partitions hold this kernel and no failed write is marked, the root partition
         holds this root file system), read from the flash; both False with --force"""
@@ -692,11 +697,13 @@ class Installer:
         have = self.hub.run(f"md5sum '{kernel6_dir}/rootfs.sqfs' 2>/dev/null; true").split()[:1]
         self.rootfs_staged = have == [md5_file(self.rootfs)]
         names = ("rootfs.sqfs.new", "rootfs.sqfs.failed", "busybox.new") + (() if self.rootfs_staged else ("rootfs.sqfs",))
+        if self.has_ubootng():
+            names += ("busybox",)
         self.stale = tuple(f"{kernel6_dir}/{n}" for n in names)
         out = self.hub.run("for f in " + " ".join(f"'{p}'" for p in self.stale) + "; do "
                            "[ -f \"$f\" ] && ls -ld \"$f\"; done 2>/dev/null | "
-                           # a cut busybox.new is stored compressed (JFFS2): its delete frees about half
-                           "awk '{ if ($NF ~ /busybox\\.new$/) s += $5 / 2; else s += $5 } END { print int(s / 1024) }'; "
+                           # a BusyBox is stored compressed (JFFS2): its delete frees about half
+                           "awk '{ if ($NF ~ /busybox(\\.new)?$/) s += $5 / 2; else s += $5 } END { print int(s / 1024) }'; "
                            "true").strip()
         self.stale_kb = int(out) if out.isdigit() else 0
         if self.rootfs_staged:
@@ -823,13 +830,16 @@ class Installer:
     def stage(self, kernel6_dir: str, data_top: str) -> None:
         """The root file system image and the rescue scripts to kernel6_dir on the Hub, then the
         rescue BusyBox when the data partition (data_top) still has room for it. Else it waits for
-        the first boot of the 6.18 system (one data partition, about 10 MB; push_rescue_busybox)."""
+        the first boot of the 6.18 system (one data partition, about 10 MB; push_rescue_busybox).
+        A Hub with U-Boot-NG gets only the image."""
         self.hub.led(LED_WRITING)
         stale = " ".join(f"'{p}'" for p in self.stale)
         self.hub.run(f"mkdir -p '{kernel6_dir}'; rm -f '{kernel6_dir}/rootfs.sqfs.failed' {stale}; true")
-        for s in RESCUE_SCRIPTS:
-            self.hub.push((self.scripts / s).read_bytes().replace(b"\r\n", b"\n"), f"{kernel6_dir}/{s}")
-        self.hub.run(f"chmod 755 '{kernel6_dir}'/*.sh")
+        ubootng = self.has_ubootng()
+        if not ubootng:
+            for s in RESCUE_SCRIPTS:
+                self.hub.push((self.scripts / s).read_bytes().replace(b"\r\n", b"\n"), f"{kernel6_dir}/{s}")
+            self.hub.run(f"chmod 755 '{kernel6_dir}'/*.sh")
         # the kernel the root goes with (build/kernel6/init.c drops a staged root whose kernel is not
         # in flash, as after a cut install repaired with another release)
         tag = kernel_tag(self.flash)
@@ -840,6 +850,8 @@ class Installer:
             self.hub.run(f"mv -f '{kernel6_dir}/rootfs.sqfs.new' '{kernel6_dir}/rootfs.sqfs'")
         elif tag:
             self.hub.run(f"echo {tag} > '{kernel6_dir}/rootfs.sqfs.kernel'")
+        if ubootng:
+            return
         if not self.rescue_bb:
             print("[!] No static BusyBox (tools/bin/busybox, or LINK=static build/build_busybox.sh mips): the "
                   "fallback boot will have no rescue shell")
@@ -936,7 +948,7 @@ class Installer:
 
     def push_rescue_busybox(self) -> None:
         """After the first boot: the rescue BusyBox stage() had no room for."""
-        if not self.busybox_later:
+        if not self.busybox_later or self.has_ubootng():
             return
         try:
             self.push_busybox("/cache/kernel6")

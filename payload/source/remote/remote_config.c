@@ -693,6 +693,16 @@ void save_rf_config(void) {
         cJSON_AddItemToArray(jpages, jp);
     }
 
+    cJSON *jgroups = g_rf_dev_group_count ? cJSON_AddArrayToObject(root, "groups") : NULL;
+    for (int i = 0; i < g_rf_dev_group_count; i++) {
+        if (!g_rf_dev_groups[i].devices) continue; /* none of its devices is here */
+        cJSON *jg = cJSON_CreateObject();
+        cJSON_AddStringToObject(jg, "name", g_rf_dev_groups[i].name);
+        cJSON_AddNumberToObject(jg, "devices", g_rf_dev_groups[i].devices);
+        if (g_rf_dev_groups[i].icon_id) cJSON_AddNumberToObject(jg, "icon_id", g_rf_dev_groups[i].icon_id);
+        cJSON_AddItemToArray(jgroups, jg);
+    }
+
     cJSON *devs = cJSON_AddArrayToObject(root, "devices");
     for (int i = 0; i < g_rf_device_count; i++) {
         cJSON *d = cJSON_CreateObject();
@@ -913,6 +923,17 @@ void load_rf_config(void) {
         pg->activities = ja->valuedouble > 0 && ja->valuedouble <= UINT32_MAX ? (uint32_t)ja->valuedouble : 0;
     }
 
+    g_rf_dev_group_count = 0;
+    cJSON *jg = NULL;
+    cJSON_ArrayForEach(jg, cJSON_GetObjectItem(root, "groups")) {
+        cJSON *jn = cJSON_GetObjectItem(jg, "name"), *jd = cJSON_GetObjectItem(jg, "devices"), *ji = cJSON_GetObjectItem(jg, "icon_id");
+        if (g_rf_dev_group_count >= RF_DEV_GROUPS_MAX || !cJSON_IsString(jn) || !cJSON_IsNumber(jd)) continue;
+        rf_dev_group_t *g = &g_rf_dev_groups[g_rf_dev_group_count++];
+        copy_str(g->name, sizeof(g->name), jn->valuestring);
+        g->devices = jd->valuedouble > 0 && jd->valuedouble <= UINT32_MAX ? (uint32_t)jd->valuedouble : 0;
+        g->icon_id = cJSON_IsNumber(ji) && ji->valueint > 0 && ji->valueint <= 0xFFFF ? (uint16_t)ji->valueint : 0;
+    }
+
     cJSON *devs = cJSON_GetObjectItem(root, "devices");
     g_rf_device_count = 0;
     g_rf_dev_cmd_count = 0;
@@ -1125,6 +1146,7 @@ void build_activity_list(void) {
 
     g_activity_count = 0;
     for (int i = 0; i < g_rf_activity_count && g_activity_count < MAX_ACTIVITIES; i++) {
+        if (g_rf_activities[i].ui_flags & RF_ACT_FLAG_HIDDEN) continue; /* shown only while it runs */
         copy_str(g_activities[g_activity_count].id, sizeof(g_activities[0].id), g_rf_activities[i].id);
         strncpy(g_activities[g_activity_count].name, g_rf_activities[i].name, sizeof(g_activities[0].name) - 1);
         resolve_activity_icon_for_id(g_rf_activities[i].id, g_rf_activities[i].icon_id,

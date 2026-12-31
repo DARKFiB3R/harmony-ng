@@ -1079,6 +1079,8 @@ const de: Catalog = {
     clear_map_title: 'Belegung von Slot {slot} löschen?',
     clear_map_message:
       'Alle Tasten, Bildschirmtasten, Favoriten und Ebenen dieses Slots werden im Editor entfernt. Der Hub behält seine Belegung bis zum Speichern; Zurücksetzen holt sie zurück.',
+    clear_keeps_lists:
+      'Die Gerätegruppen und die ausgeblendeten Geräte und Aktivitäten bleiben erhalten.',
     no_remote_paired:
       'Keine Fernbedienung ist mit dem Hub gekoppelt. Die Tasten jedes Slots lassen sich trotzdem einrichten: Eine später dort gekoppelte Fernbedienung nutzt sie.',
     no_buttons: 'Keine Tasten belegt.',
@@ -1106,6 +1108,8 @@ const de: Catalog = {
     copy_settings: 'Fernbedienungseinstellungen',
     copy_settings_detail:
       'Helligkeit, Zeitlimit, Design und die übrigen Einstellungen dieser Fernbedienung.',
+    copy_lists:
+      'Auch die Gerätegruppen und was die andere Fernbedienung ausblendet; das ersetzt die Angaben dieser Fernbedienung.',
     copy_screenless:
       'Diese Fernbedienung hat keinen Bildschirm: Die Kopie lässt Bildschirmtasten, Favoriten, Gesten und Geräteseiten weg.',
     copy_nothing: 'Wählen Sie, was kopiert werden soll.',
@@ -4316,6 +4320,35 @@ const de: Catalog = {
       'Wieder das Standardsymbol. Eine Fernbedienung im Ruhezustand erhält es beim Aufwachen.',
     save_failed: 'Symbol konnte nicht geändert werden: {error}',
     load_failed: 'Der Hub hat die Symbole nicht gesendet: {error}',
+  },
+  device_groups: {
+    title: 'Gerätegruppen',
+    hint: 'Eine Gruppe ist eine Zeile in der Geräteliste dieser Fernbedienung und zeigt beim Öffnen ihre Geräte. Auch Home-Assistant-Geräte können in eine Gruppe.',
+    unsupported:
+      'Die Software dieser Fernbedienung ist zu alt, um Gruppen anzuzeigen. Aktualisieren Sie zuerst die Fernbedienung.',
+    add: 'Gruppe hinzufügen',
+    empty: 'Keine Geräte',
+    full: 'Eine Fernbedienung kann {max} Gruppen haben.',
+    name: 'Name',
+    name_missing: 'Geben Sie einen Namen ein.',
+    name_long: 'Dieser Name ist zu lang für die Fernbedienung. Kürzen Sie ihn.',
+    name_invalid: 'Der Name darf weder < noch > enthalten.',
+    name_taken: 'Eine andere Gruppe hat diesen Namen.',
+    icon: 'Symbol',
+    icon_first: 'Symbol des ersten Geräts',
+    use: 'Dieses Symbol verwenden',
+    devices: 'Geräte',
+    in_other: 'Jetzt in {name}',
+    delete_title: '{name} löschen?',
+    delete_message: 'Die Geräte bleiben auf dem Hub und stehen wieder in der Geräteliste.',
+  },
+  remote_hidden: {
+    title: 'Auf dieser Fernbedienung ausgeblendet',
+    hint: 'Diese Fernbedienung listet sie nicht auf. Die anderen zeigen sie weiter, und die Tasten dieser Fernbedienung funktionieren weiterhin.',
+    devices: 'Ausgeblendete Geräte',
+    activities: 'Ausgeblendete Aktivitäten',
+    none: 'Keine',
+    message: 'Wählen Sie aus, was diese Fernbedienung nicht auflisten soll.',
   },
   errors: {
     generic: 'Etwas ist schiefgelaufen: {error}',

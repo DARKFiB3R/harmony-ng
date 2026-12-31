@@ -1,5 +1,7 @@
 import type { Activity, Device, RemoteSlotMap } from '../../../lib/services/types';
 import { withActivityKey } from './binding-source';
+import { hiddenOf } from './remote-lists';
+import { idsOf } from './stored-ids';
 
 /**
  * The order of the devices on a touch remote (docs/API.md 7.6, "deviceOrder" of a slot map): the
@@ -8,16 +10,6 @@ import { withActivityKey } from './binding-source';
  * The Hub reads the lists the same way (rf_config_push.c), so a list never has to be complete:
  * an id it does not know or names twice is skipped. Pure functions; the page keeps the map.
  */
-
-type Id = string | number;
-
-/** The ids of a stored list as strings, without the entries that are no id. */
-function idsOf(list: unknown): string[] {
-  if (!Array.isArray(list)) return [];
-  return list
-    .filter((id): id is Id => (typeof id === 'string' && id !== '') || typeof id === 'number')
-    .map((id) => (typeof id === 'number' ? String(Math.trunc(id)) : id));
-}
 
 /** `items` in `order`: the ones it names first, in its order, then the rest as they were. */
 export function applyOrder<T>(items: readonly T[], order: unknown, idOf: (item: T) => string): T[] {
@@ -31,12 +23,28 @@ export function applyOrder<T>(items: readonly T[], order: unknown, idOf: (item: 
 }
 
 /**
- * The devices a touch remote is pushed, in the Hub's order: not `hideOnRemote`, and no Home
- * Assistant device of an export (docs/API.md 12.3), as rf_config_push.c leaves them out.
+ * A device a touch remote can be pushed: not one with `hideOnRemote`, nor a Home Assistant device
+ * that is no longer exported (docs/API.md 12.3), as in rf_push_devices() of rf_config_push.c.
  */
-export function remoteDevices(devices: readonly Device[]): Device[] {
+export function pushedToRemotes(device: Device): boolean {
+  const { ha } = device as { ha?: { exported?: unknown } };
+  return (
+    device.hideOnRemote !== true && !(device.type === 'HomeAssistant' && ha?.exported === false)
+  );
+}
+
+/**
+ * The devices with a row of their own in a touch remote's list, in the Hub's order: not
+ * `hideOnRemote`, and none that remote hides (`hiddenDevices` of its map). The Home Assistant
+ * devices of an export are below one row, so they are left out here.
+ */
+export function remoteDevices(
+  devices: readonly Device[],
+  hidden: readonly string[] = [],
+): Device[] {
   return devices.filter((device) => {
     const ha = (device as { ha?: { key?: unknown } }).ha;
+    if (hidden.includes(String(device.id))) return false;
     return device.hideOnRemote !== true && !(device.type === 'HomeAssistant' && ha?.key);
   });
 }
@@ -80,6 +88,17 @@ export function movedId(ids: readonly string[], index: number, delta: -1 | 1): s
   return next;
 }
 
+/** `ids`, a new order as shown, with the devices of the old one that the remote hides: each keeps its place. */
+function withHiddenKept(map: RemoteSlotMap, old: readonly string[], ids: readonly string[]) {
+  const hidden = hiddenOf(map, 'devices');
+  const next = [...ids];
+  const known = old.filter((id) => hidden.includes(id) || ids.includes(id));
+  known.forEach((id, at) => {
+    if (!next.includes(id)) next.splice(at, 0, id);
+  });
+  return next;
+}
+
 /**
  * The map with the remote's device order: `ids`, the whole list as shown, or null for the Hub's
  * order (the key goes).
@@ -89,7 +108,7 @@ export function withSlotDeviceOrder(
   ids: readonly string[] | null,
 ): RemoteSlotMap {
   const next: RemoteSlotMap = { ...map };
-  if (ids && ids.length) next['deviceOrder'] = [...ids];
+  if (ids?.length) next['deviceOrder'] = withHiddenKept(map, slotDeviceOrder(map), ids);
   else delete next['deviceOrder'];
   return next;
 }
@@ -104,5 +123,7 @@ export function withActivityDeviceOrder(
   activityId: string,
   ids: readonly string[] | null,
 ): RemoteSlotMap {
-  return withActivityKey(map, activityId, 'deviceOrder', ids?.length ? [...ids] : null);
+  const old = activityDeviceOrder(map, activityId);
+  const order = ids?.length ? withHiddenKept(map, old, ids) : null;
+  return withActivityKey(map, activityId, 'deviceOrder', order);
 }

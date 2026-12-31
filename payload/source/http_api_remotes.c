@@ -39,6 +39,7 @@ static int query_slot(const char *query, const char *name, int def) {
 }
 
 #include "hw_action.h"
+#include "remote_lists.h"
 
 /* The key map and layout saves store the body itself as the file. Their readers load at most
  * REMOTE_MAP_FILE_MAX - 1 bytes of valid JSON (GET answers 500 for a larger stored file), so a
@@ -1217,6 +1218,9 @@ int http_api_remotes_handle(int client_fd, const char *method, const char *clean
                     }
                     cJSON_DeleteItemFromObjectCaseSensitive(mj, "devices");
                     cJSON_DeleteItemFromObjectCaseSensitive(mj, "deviceOrder"); /* the device list's order */
+                    cJSON_DeleteItemFromObjectCaseSensitive(mj, REMOTE_LIST_GROUPS); /* and what its lists show */
+                    cJSON_DeleteItemFromObjectCaseSensitive(mj, REMOTE_LIST_HIDDEN_DEVS);
+                    cJSON_DeleteItemFromObjectCaseSensitive(mj, REMOTE_LIST_HIDDEN_ACTS);
                     char *clean = cJSON_PrintUnformatted(mj);
                     cJSON_Delete(mj);
                     if (clean) {

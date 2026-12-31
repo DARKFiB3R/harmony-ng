@@ -1063,6 +1063,8 @@ const es: Catalog = {
     clear_map_title: '¿Borrar el mapa de la ranura {slot}?',
     clear_map_message:
       'Todas las teclas, botones en pantalla, favoritos y capas de esta ranura se quitan en el editor. El Hub conserva su mapa hasta que guardes; Revertir lo recupera.',
+    clear_keeps_lists:
+      'Los grupos de dispositivos y los dispositivos y actividades ocultos se conservan.',
     no_remote_paired:
       'No hay ningún mando emparejado con el Hub. Aun así puedes configurar las teclas de cualquier ranura: un mando emparejado allí más tarde las usará.',
     no_buttons: 'No hay teclas asignadas.',
@@ -1087,6 +1089,8 @@ const es: Catalog = {
     copy_mappings: 'Mapa de teclas',
     copy_settings: 'Ajustes del mando',
     copy_settings_detail: 'Brillo, tiempo de espera, tema y los demás ajustes de ese mando.',
+    copy_lists:
+      'Con los grupos de dispositivos y lo que oculta ese mando, en lugar de los de este.',
     copy_screenless:
       'Este mando no tiene pantalla: la copia omite los botones en pantalla, los favoritos, los gestos y las páginas de dispositivos.',
     copy_nothing: 'Elige qué copiar.',
@@ -4256,6 +4260,35 @@ const es: Catalog = {
     reset_done: 'Icono estándar restablecido. Un mando suspendido lo recibe al despertar.',
     save_failed: 'No se pudo cambiar el icono: {error}',
     load_failed: 'El Hub no envió los iconos: {error}',
+  },
+  device_groups: {
+    title: 'Grupos de dispositivos',
+    hint: 'Un grupo es una fila de la lista de dispositivos de este mando y muestra sus dispositivos al abrirlo. También puede tener dispositivos de Home Assistant.',
+    unsupported:
+      'El software de este mando es demasiado antiguo para mostrar grupos. Actualiza primero el mando.',
+    add: 'Añadir grupo',
+    empty: 'Sin dispositivos',
+    full: 'Un mando puede tener {max} grupos.',
+    name: 'Nombre',
+    name_missing: 'Escribe un nombre.',
+    name_long: 'Este nombre es demasiado largo para el mando. Acórtalo.',
+    name_invalid: 'El nombre no puede contener < ni >.',
+    name_taken: 'Otro grupo tiene este nombre.',
+    icon: 'Icono',
+    icon_first: 'Icono del primer dispositivo',
+    use: 'Usar este icono',
+    devices: 'Dispositivos',
+    in_other: 'Ahora en {name}',
+    delete_title: '¿Eliminar {name}?',
+    delete_message: 'Sus dispositivos siguen en el Hub y vuelven a la lista de dispositivos.',
+  },
+  remote_hidden: {
+    title: 'Ocultos en este mando',
+    hint: 'El mando no los muestra en sus listas. Los demás mandos sí, y las teclas de este siguen funcionando.',
+    devices: 'Dispositivos ocultos',
+    activities: 'Actividades ocultas',
+    none: 'Nada oculto',
+    message: 'Marca lo que este mando no debe mostrar.',
   },
   errors: {
     generic: 'Algo ha ido mal: {error}',

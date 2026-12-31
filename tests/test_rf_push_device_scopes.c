@@ -11,6 +11,7 @@
  *   Device 18 is past its 16, so activity 10 shows 2, 5 and 7, and has no Warmup step (all or
  *   none: the remote cannot tell whether 18 is on).
  * - Slot 1 again without any "deviceOrder": devices.json's order and deviceIds' order, as before.
+ * - Slot 1 with 18 in "hiddenDevices": activity 10 keeps the Warmup step of 5.
  * - The targets of the reported command states (rf_cmdstate.h) follow that order too: slot 1 with
  *   RF_CAP_UI_STATE keeps, on flash, which button and which device row sends which command of a
  *   device with "stateSource" "ha": the row's device index is the place in this remote's order,
@@ -32,6 +33,7 @@
 #include "rf_spi.h"
 #include "rf_config_push.h"
 #include "rf_cmdstate.h"
+#include "rf_keymap.h"
 #include "workers.h"
 
 #define MAX_FRAMES 4096
@@ -393,6 +395,29 @@ int main(void) {
     CHECK(strcmp(got, "2,5,18,7") == 0, "no deviceOrder: the activity's deviceIds order");
     warmup_devices(1, got, sizeof(got));
     CHECK(strcmp(got, "5,18") == 0, "no deviceOrder: the same Warmup devices");
+
+    /* Slot 1 hides device 18: only its own Warmup step goes */
+    write_file("/data/harmony/remote_slot1_map.json", "{\"hiddenDevices\": [\"18\"]}");
+    rf_keymap_invalidate_map(1);
+    run_push();
+    warmup_devices(1, got, sizeof(got));
+    CHECK(strcmp(got, "5") == 0, "a hidden device has no Warmup step, the other one keeps its own");
+    write_file("/data/harmony/remote_slot1_map.json", "{\"activities\": {}, \"devices\": {}}");
+    rf_keymap_invalidate_map(1);
+    /* the same on slot 2 with its 16 devices, the id a number; then with 5 past them: none */
+    write_file("/data/harmony/remote_slot2_map.json", "{\"hiddenDevices\": [18]}");
+    rf_keymap_invalidate_map(2);
+    run_push();
+    warmup_devices(2, got, sizeof(got));
+    CHECK(strcmp(got, "5") == 0, "slot 2 too, with the id as a number");
+    write_file("/data/harmony/remote_slot2_map.json",
+               "{\"hiddenDevices\": [18], \"deviceOrder\": [1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]}");
+    rf_keymap_invalidate_map(2);
+    run_push();
+    warmup_devices(2, got, sizeof(got));
+    CHECK(got[0] == '\0', "slot 2: none when another one is past its 16");
+    write_file("/data/harmony/remote_slot2_map.json", "{\"activities\": {}, \"devices\": {}}");
+    rf_keymap_invalidate_map(2);
 
     test_state_targets();
 

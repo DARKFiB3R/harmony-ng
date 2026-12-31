@@ -378,6 +378,8 @@ are on the page of the button map (11.3), saved with it, since #1083.
 | 11.2.14 | Font size: normal, large, extra-large (#421) | ❌ | 7.6 Remotes | ☑ #506 |
 | 11.2.15 | Key delivery acknowledgement and retry (#497) | ❌ | 7.6 Remotes | ☑ #506 |
 | 11.2.16 | Icons of the Home Assistant row and of each kind of its devices, for every remote (`/api/ha-bridge/icons`) | ❌ | 7.6 Remotes | ☑ new app only |
+| 11.2.17 | Groups of the remote's device list: name, icon and devices (`deviceGroups` of the button map) | ❌ | 7.6 Remotes | ☑ new app only |
+| 11.2.18 | Devices and activities this remote does not list (`hiddenDevices` and `hiddenActivities` of the button map, #1014) | ❌ | 7.6 Remotes | ☑ new app only |
 
 ### 11.3 Button map
 
@@ -400,7 +402,7 @@ are on the page of the button map (11.3), saved with it, since #1083.
 | 11.3.15 | Preset: map navigation, volume, playback and colour keys from a device | `autoMapRemotePreset` | ❌ | 7.4 | ☑ #540 |
 | 11.3.16 | Preset: map the number keys from a device | `autoMapRemoteNumbers` | ✅ | 7.4 | ☑ #540 |
 | 11.3.17 | Gesture keys of touch remotes, per activity: swipe up, down, left, right and tap (`SwipeUp` .. `Tap`), each box named; hidden in Off / idle; a note to update the remote when the slot reports no gesture screen (`gestures` of `/api/rf/status`) | `#remoteGesturePanel`, `slotGestureScreen` | ❌ | 7.4 | ☑ slot page: #540 (per activity, hidden in Off / idle, the note and no boxes when the slot's remote reports no gesture screen); tested: #647 |
-| 11.3.18 | Clear Map: empties the slot's map in the editor after a confirmation, written by Save all (#342) | `clearAllRemoteMappings` | ✅ | 7.4 | ☑ "Clear the map", confirmed, empties the editor's copy; Save writes it, Revert brings the Hub's back: #658 |
+| 11.3.18 | Clear Map: empties the slot's map in the editor, but for its device groups and hidden items, after a confirmation, written by Save all (#342) | `clearAllRemoteMappings` | ✅ | 7.4 | ☑ "Clear the map", confirmed, empties the editor's copy; Save writes it, Revert brings the Hub's back: #658 |
 | 11.3.19 | Sleep timer action on a key or a screen button: open the remote's sleep timer screen, start it for 15 min to 4 h, or cancel it (#346) | `app/app_remotes_screen.js` `sleepTimerOptions` | ❌ | 7.4 | ☑ keys: #506; screen buttons: #619 |
 | 11.3.20 | Number pad per activity: on or off, the device its keys control (#421); the page the activity opens on: its commands, its number pad or its favourites (`startPage`, #832) | `#remoteActNumpadEnabled`, `#remoteActNumpadDevice`, `#remoteActStartPage` | ❌ | 7.4 | ☑ #540; the page it opens on: #905 |
 | 11.3.21 | Favorites grid per activity (3×4, scrolls past 12): on or off, icon only, add, label, icon, command, confirm (#421) | `#remoteSectionFavorites` | ❌ | 7.4 | ☑ the binding of a saved favorite: #540; the grid on or off, icons only, add, label, icon, command, confirm, move and remove, at most 48, on a running activity of a touch remote: #661; import from a channel list (pasted, CSV, text or M3U), each channel a "Channel <number>" sequence of the channel device: #1101 |

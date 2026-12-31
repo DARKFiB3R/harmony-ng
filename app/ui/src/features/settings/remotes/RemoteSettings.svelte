@@ -10,7 +10,7 @@
   import { LOCALES, t, type MessageKey } from '../../../lib/i18n/index.svelte';
   import type { SnackbarService } from '../../../lib/components/snackbar.svelte.js';
   import type { HubHttpClient } from '../../../lib/services/http';
-  import type { Device, RfSlot } from '../../../lib/services/types';
+  import type { Activity, Device, RemoteSlotMap, RfSlot } from '../../../lib/services/types';
   import {
     FONT_SIZES,
     HOME_LAYOUTS,
@@ -21,7 +21,9 @@
     type RemoteSettings,
     type TouchSensitivity,
   } from './remote-config';
+  import DeviceGroupsSection from './DeviceGroupsSection.svelte';
   import HaIconsSection from './HaIconsSection.svelte';
+  import HiddenSection from './HiddenSection.svelte';
   import HoldBehaviorCard from './HoldBehaviorCard.svelte';
 
   /**
@@ -33,13 +35,28 @@
     edited: RemoteSettings;
     /** Off while saving: the save reads the stored file again, which would replace new edits. */
     disabled: boolean;
-    /** The Home Assistant icons, which every remote shares: read and saved on their own. */
+    /**
+     * The slot's button map as edited, for the remote's device groups and what it does not list;
+     * null on a Hub without them.
+     */
+    map: RemoteSlotMap | null;
+    activities: readonly Activity[];
+    /** Also for the Home Assistant icons, which every remote shares: read and saved on their own. */
     devices: readonly Device[];
     http: Pick<HubHttpClient, 'get' | 'post' | 'baseUrl'>;
     snackbar: Pick<SnackbarService, 'show'>;
   }
 
-  let { remote, edited = $bindable(), disabled, devices, http, snackbar }: Props = $props();
+  let {
+    remote,
+    edited = $bindable(),
+    disabled,
+    map = $bindable(),
+    activities,
+    devices,
+    http,
+    snackbar,
+  }: Props = $props();
 
   /** The two questions before headless mode: 1, then 2. */
   let headlessStep = $state(0);
@@ -230,6 +247,15 @@
     </ListGroup>
   </section>
 
+  {#if map}
+    <HiddenSection bind:map {devices} {activities} />
+    <DeviceGroupsSection
+      bind:map
+      unsupported={remote.device_groups === false}
+      {devices}
+      {snackbar}
+    />
+  {/if}
   <HaIconsSection {devices} {http} {snackbar} />
 
   <section class="group">
@@ -349,8 +375,16 @@
     border: 0;
   }
 
-  /* HaIconsSection is a component of its own: its section is out of this style's scope. */
+  /* HiddenSection, DeviceGroupsSection and HaIconsSection are components of their own: their
+     sections are out of this style's scope. */
   .group + .group,
+  .group + :global(.remote-hidden),
+  :global(.remote-hidden) + .group,
+  :global(.remote-hidden + .device-groups),
+  :global(.remote-hidden + .ha-icons),
+  .group + :global(.device-groups),
+  :global(.device-groups) + .group,
+  :global(.device-groups + .ha-icons),
   .group + :global(.ha-icons),
   :global(.ha-icons) + .group {
     margin-top: var(--space-5);

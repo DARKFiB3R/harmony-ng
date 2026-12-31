@@ -75,6 +75,31 @@ class StagedCopyAtBoot(unittest.TestCase):
             self.assertFalse((root / "cache/kernel6/rootfs.sqfs.new").exists())
             self.assertTrue((root / "cache/kernel6/rootfs.sqfs").exists(), "the staged root stays for init")
 
+    def fallback_files(self, ubootng: int) -> list[str]:
+        """/cache/kernel6 after the block that keeps the fallback boot's files"""
+        text = RC.read_text()
+        start = text.index('    if [ "$(readlink /cache/bin/busybox)"')
+        end = text.index("    if [ -d /data/harmony/bin ]", start)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            block = text[start:end].replace("/cache/", f"{root}/cache/").replace("/usr/lib/", f"{root}/usr/lib/")
+            for d in ("cache/bin", "cache/kernel6", "usr/lib/kernel6"):
+                (root / d).mkdir(parents=True)
+            for s in ("rc.sh", "udhcpc.sh", "modprobe.sh", "usb_gadget.sh"):
+                (root / "usr/lib/kernel6" / s).write_text("new")
+            (root / "cache/kernel6/rc.sh").write_text("old")
+            (root / "cache/kernel6/kpkg-wanted").write_text("usb-wifi\n")
+            (root / "cache/bin/busybox").write_text("static")
+            out = subprocess.run(["sh", "-c", f"UBOOTNG={ubootng}\n{block}"], capture_output=True, text=True, timeout=10)
+            self.assertEqual(out.returncode, 0, out.stderr)
+            self.assertEqual(str((root / "cache/bin/busybox").readlink()), "/bin/busybox")
+            return sorted(p.name for p in (root / "cache/kernel6").iterdir())
+
+    def test_fallback_files_only_without_uboot_ng(self):
+        self.assertEqual(self.fallback_files(0), ["busybox", "kpkg-wanted", "modprobe.sh", "rc.sh", "udhcpc.sh",
+                                                  "usb_gadget.sh"])
+        self.assertEqual(self.fallback_files(1), ["kpkg-wanted"])
+
 
 if __name__ == "__main__":
     unittest.main()

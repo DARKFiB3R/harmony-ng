@@ -415,6 +415,7 @@ static void handle_hub_frame_body(const rf_frame_t *f) {
                 g_sync_total = f->payload[2] | (f->payload[3] << 8); /* 0 from older Hubs */
                 g_rf_activity_count = 0;
                 g_rf_act_page_count = 0;
+                g_rf_dev_group_count = 0;
                 g_rf_device_count = 0;
                 g_rf_dev_cmd_count = 0;
                 g_rf_button_count = 0;
@@ -530,6 +531,25 @@ static void handle_hub_frame_body(const rf_frame_t *f) {
                 memcpy(pg->name, &f->payload[6], sizeof(pg->name) - 1);
                 pg->name[sizeof(pg->name) - 1] = '\0';
                 sanitize_display(pg->name, sizeof(pg->name));
+            }
+            rf_frame_t ack;
+            rf_build_ack(&ack, g_remote_slot, f->seq, 0x00);
+            rf_send_frame(&ack);
+            g_screen_dirty = true;
+            break;
+        }
+
+        case RF_MSG_DEV_GROUP: {
+            sync_touch_chunk();
+            uint8_t idx = f->payload[0];
+            if (idx < RF_DEV_GROUPS_MAX) {
+                rf_dev_group_t *g = &g_rf_dev_groups[idx];
+                while (g_rf_dev_group_count <= idx) memset(&g_rf_dev_groups[g_rf_dev_group_count++], 0, sizeof(*g));
+                g->devices = f->payload[1] | f->payload[2] << 8 | f->payload[3] << 16 | (uint32_t)f->payload[4] << 24;
+                g->icon_id = (uint16_t)(f->payload[5] | f->payload[6] << 8);
+                memcpy(g->name, &f->payload[7], sizeof(g->name) - 1);
+                g->name[sizeof(g->name) - 1] = '\0';
+                sanitize_display(g->name, sizeof(g->name));
             }
             rf_frame_t ack;
             rf_build_ack(&ack, g_remote_slot, f->seq, 0x00);

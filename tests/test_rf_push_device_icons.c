@@ -158,6 +158,7 @@ static unsigned button_icon(int slot, const char *label) {
 
 static uint8_t s_plugin_api, s_theme_api, s_max_acts; /* of the next version reports */
 
+static uint8_t s_caps13;
 static void version_report(uint8_t caps9) {
     uint16_t caps = (uint16_t)g_remote_versions[0].caps;
     rf_frame_t f;
@@ -166,7 +167,8 @@ static void version_report(uint8_t caps9) {
     payload[10] = s_plugin_api;
     payload[11] = s_theme_api;
     payload[12] = s_max_acts;
-    rf_build_frame(&f, 1, RF_MSG_VERSION_REPORT, 0x21, 0, payload, 13);
+    payload[13] = s_caps13;
+    rf_build_frame(&f, 1, RF_MSG_VERSION_REPORT, 0x21, 0, payload, 14);
     handle_rf_frame(&f);
 }
 
@@ -344,6 +346,18 @@ int main(void) {
     g_remote_versions[0].config_version = (uint8_t)g_config_version;
     version_report(RF_CAP9_DEVICE_ICONS | RF_CAP9_HA_LIGHT_COLOR | RF_CAP9_HA_OWN_ORDER | RF_CAP9_HA_CLIMATE | RF_CAP9_ACT_PAGES | RF_CAP9_ACT_APPS);
     CHECK(g_config_version == raised + 5, "RF_CAP9_ACT_APPS from an updated remote raises the config version");
+    /* payload[13]: kept in the version file too */
+    s_caps13 = RF_CAP13_DEV_GROUPS;
+    g_remote_versions[0].config_version = (uint8_t)g_config_version;
+    version_report(g_remote_versions[0].caps9);
+    CHECK(g_config_version == raised + 6, "RF_CAP13_DEV_GROUPS from an updated remote raises the config version");
+    rf_state_save_version_file(1);
+    g_remote_versions[0].caps13 = 0;
+    rf_state_load_version_file(1);
+    CHECK(g_remote_versions[0].caps13 == RF_CAP13_DEV_GROUPS, "loading the version file reads caps13 back");
+    g_remote_versions[0].config_version = (uint8_t)g_config_version;
+    version_report(g_remote_versions[0].caps9);
+    CHECK(g_config_version == raised + 6, "and that one not again");
     /* payload[12], the activities it keeps: 0 is an older remote with 24 */
     const uint8_t apps9 = g_remote_versions[0].caps9;
     static const struct { uint8_t max; int raises; } acts[] = { {24, 0}, {32, 1}, {32, 0}, {0, 1}, {0, 0} };
@@ -402,6 +416,8 @@ int main(void) {
     CHECK(g_config_version == 2, "a version raised for a new config is not raised again at the next start");
 
     static char status[65536];
+    g_remote_versions[0].caps13 = RF_CAP13_DEV_GROUPS;
+    g_remote_versions[1].caps13 = 0;
     rf_build_status_json(status, sizeof(status), 0);
     const char *s1 = strstr(status, "\"slot\":1,");
     const char *s2 = strstr(status, "\"slot\":2,");
@@ -409,6 +425,10 @@ int main(void) {
     const char *d2 = s2 ? strstr(s2, "\"device_icons\":") : NULL;
     CHECK(d1 && strncmp(d1, "\"device_icons\":true", 19) == 0, "GET /api/rf/status: device_icons true for slot 1");
     CHECK(d2 && strncmp(d2, "\"device_icons\":false", 20) == 0, "GET /api/rf/status: device_icons false for slot 2");
+    d1 = s1 ? strstr(s1, "\"device_groups\":") : NULL;
+    d2 = s2 ? strstr(s2, "\"device_groups\":") : NULL;
+    CHECK(d1 && strncmp(d1, "\"device_groups\":true", 20) == 0 && d2 && strncmp(d2, "\"device_groups\":false", 21) == 0,
+          "GET /api/rf/status: device_groups by what the remote reported");
     s_stop = 1;
     shutdown(sv[0], SHUT_RDWR);
     pthread_join(th, NULL);

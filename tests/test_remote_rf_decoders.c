@@ -825,15 +825,16 @@ int main(void) {
     send_version_report_rf();
     {
         uint8_t r[64];
-        int caps9 = -1, p7 = -1;
+        int caps9 = -1, caps13 = -1, p7 = -1;
         ssize_t n;
         while ((n = recv(s_hub, r, sizeof(r), MSG_DONTWAIT)) > 0)
-            if (n >= 32 && r[0] == 0x20 && r[5] == RF_MSG_VERSION_REPORT) { caps9 = r[16]; p7 = r[14]; }
+            if (n >= 32 && r[0] == 0x20 && r[5] == RF_MSG_VERSION_REPORT) { caps9 = r[16]; p7 = r[14]; caps13 = r[20]; }
         CHECK(caps9 >= 0 && (caps9 & RF_CAP9_DEVICE_ICONS), "version report payload[9] 0x%02X lacks RF_CAP9_DEVICE_ICONS", caps9);
         CHECK(caps9 >= 0 && (caps9 & RF_CAP9_ACT_PAGES), "version report payload[9] 0x%02X lacks RF_CAP9_ACT_PAGES", caps9);
         CHECK(caps9 >= 0 && (caps9 & RF_CAP9_ACT_APPS), "version report payload[9] 0x%02X lacks RF_CAP9_ACT_APPS", caps9);
         CHECK(caps9 >= 0 && (caps9 & RF_CAP9_STEP_STATE), "version report payload[9] 0x%02X lacks RF_CAP9_STEP_STATE", caps9);
         CHECK(caps9 >= 0 && (caps9 & RF_CAP9_RECEIVER), "version report payload[9] 0x%02X lacks RF_CAP9_RECEIVER", caps9);
+        CHECK(caps13 >= 0 && (caps13 & RF_CAP13_DEV_GROUPS), "version report payload[13] 0x%02X lacks RF_CAP13_DEV_GROUPS", caps13);
         CHECK(p7 >= 0 && (p7 & p7_always) == p7_always, "the same report keeps payload[7] 0x%02X", p7);
     }
 

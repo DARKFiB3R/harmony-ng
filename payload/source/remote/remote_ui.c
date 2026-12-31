@@ -425,8 +425,8 @@ static void render_footer_title(const header_layout_t *l) {
     char title[64], fit[64];
     snprintf(title,sizeof(title),"%s",home_title(ui_current_page()));
     if (g_current_view == VIEW_DEVICES) {
-        for (int i=0; i<g_activity_count; i++)
-            if (!strcmp(g_activities[i].id, g_active_activity_id)) snprintf(title,sizeof(title),"%s",g_activities[i].name);
+        const rf_activity_t *act = rf_activity_by_id(g_active_activity_id); /* one the list leaves out too */
+        if (act) snprintf(title,sizeof(title),"%s",act->name);
     } else if (g_current_view == VIEW_NUMPAD) snprintf(title,sizeof(title),"123");
     else if (g_current_view == VIEW_DEVICE_BROWSER) snprintf(title,sizeof(title),"%s",tr(STR_DEVICES));
     else if (g_current_view == VIEW_GESTURES) snprintf(title,sizeof(title),"%s",tr(STR_ORIGINAL_GESTURE_PAGE));
@@ -823,10 +823,9 @@ int ui_top_nav_pages(ui_view_t *out, int max, int *cur_idx) {
                 }
             }
         }
-        if (full_navigation) {
-            list[n++] = VIEW_DEVICE_BROWSER;
-            list[n++] = VIEW_SETTINGS;
-        }
+        /* with a footer the device list is on its button, but where it is home it has to be a page */
+        if (full_navigation || home_lists_nothing()) list[n++] = VIEW_DEVICE_BROWSER;
+        if (full_navigation) list[n++] = VIEW_SETTINGS;
     }
     if (out) {
         for (int i = 0; i < n && i < max; i++) out[i] = list[i];
@@ -1495,6 +1494,13 @@ static const char *screen_name(void) {
     return (g_current_view >= 0 && g_current_view < VIEW_COUNT) ? views[g_current_view] : "?";
 }
 
+void ui_settle(void) {
+    pthread_mutex_lock(&g_render_mutex);
+    home_settle();
+    device_browser_settle();
+    pthread_mutex_unlock(&g_render_mutex);
+}
+
 void render_screen(void) {
     if (!g_fb_mem || !g_screen_on) return;
     theme_schedule_tick(time(NULL));
@@ -1511,6 +1517,7 @@ void render_screen(void) {
 
     int decodes, scales;
     fb_png_work_take(&decodes, &scales);
+    home_settle();
     device_browser_settle();
     transition_t transition = transition_prepare(screen_place());
     uint64_t t0 = get_monotonic_us();

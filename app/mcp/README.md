@@ -57,7 +57,7 @@ hng-mcp --version
 | `harmony_device_commands` | Sanitized command names, IDs, transports, hold classes, and plugin ranges. |
 | `harmony_plugins` | Installed plugins, runtime state, restarts, storage, and optional marketplace catalog. |
 | `harmony_remotes` | Paired RF/BT remotes, screen capability, sync state, RF link ACK, battery. |
-| `harmony_remote_mapping` | Sanitized button map, key layers, screen buttons, favorites, device order, active layer (slot 1..6). |
+| `harmony_remote_mapping` | Sanitized button map, key layers, screen buttons, favorites, device order, device groups, hidden devices and activities, active layer (slot 1..6). |
 | `harmony_sleep_timer` | Current sleep timer state and remaining seconds. |
 | `harmony_health` | Aggregated CPU/RAM/swap, `/data` & `/cache` storage, services, sanitized network/MQTT, settings, update status. |
 | `harmony_logs` | Tail of `daemon`, `btstack`, `rf`, `system`, or `network` logs with secret redaction. |

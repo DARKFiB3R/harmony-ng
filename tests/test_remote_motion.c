@@ -740,6 +740,34 @@ static void scroll_pacing(void) {
     puts("[+] Scroll frames: paced while a list is dragged or flung, not after");
 }
 
+/* Every activity one the list leaves out: render_screen() shows the device list wherever home is asked for */
+static void hidden_home(void) {
+    const int rf = g_rf_activity_count, shown = g_activity_count;
+    const bool config = g_has_hub_config;
+    const uint8_t flags = g_rf_activities[0].ui_flags;
+    any_pace = true;
+    transition_reset();
+    g_rf_activities[0].ui_flags |= RF_ACT_FLAG_HIDDEN;
+    g_rf_activity_count = 1;
+    g_activity_count = 0;
+    g_has_hub_config = true;
+    g_current_view = VIEW_ACTIVITIES;
+    render_screen();
+    assert(g_current_view == VIEW_DEVICE_BROWSER);
+    g_rf_activity_count = 0; /* none at all: the empty list, as before */
+    g_current_view = VIEW_ACTIVITIES;
+    transition_reset();
+    render_screen();
+    assert(g_current_view == VIEW_ACTIVITIES);
+    g_rf_activities[0].ui_flags = flags;
+    g_rf_activity_count = rf;
+    g_activity_count = shown;
+    g_has_hub_config = config;
+    any_pace = false;
+    transition_reset();
+    puts("[+] With every activity hidden the device list is home");
+}
+
 int main(void) {
     compositor();
     playback();
@@ -751,6 +779,7 @@ int main(void) {
     presses();
     firmware_update();
     scroll_pacing();
+    hidden_home();
     puts("[+] Remote motion: drag, reverse, commit, cancel, scroll preservation, pad drag, interrupt, repaint, wake, pan failure, switch, Hub result, icon lifetime, key release, presses, quick tap");
     return 0;
 }

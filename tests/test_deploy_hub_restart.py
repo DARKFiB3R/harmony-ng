@@ -275,6 +275,15 @@ class DeployHubRestart(unittest.TestCase):
         self.assertFalse((d.bin_dir / "busybox").exists(), "precondition: bin/ has no busybox")
         self.run_deploy(d, lambda cmd: subprocess.CompletedProcess(cmd, 0, "", ""))
         self.assertIn((bb, "/cache/kernel6/busybox"), pushed)
+        # not to a Hub with U-Boot-NG (USB recovery); the BusyBox links are still made
+        pushed.clear()
+        self.ssh.clear()
+        plain_ssh = d.run_ssh
+        d.run_ssh = lambda cmd: (subprocess.CompletedProcess(cmd, 0, "yes\n", "") if "u-boot-ng" in cmd
+                                 else plain_ssh(cmd))
+        self.run_deploy(d, lambda cmd: subprocess.CompletedProcess(cmd, 0, "", ""))
+        self.assertNotIn("/cache/kernel6/busybox", [dst for _, dst in pushed])
+        self.assertTrue(any("--install -s /cache/bin" in c for c in self.ssh))
 
     def test_recovery_ap_leftovers_removed_after_the_stop(self):
         d = self.make()

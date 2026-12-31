@@ -241,6 +241,9 @@ void hw_bt_events_init(void);
 #define HW_ERR_VALUE_MISSING (-1008)
 /* an HTTP/TCP command not sent: the send queue of net_action.c is full */
 #define HW_ERR_QUEUE_FULL (-1009)
+/* an HTTP/TCP command not sent: the device has no host or port */
+#define HW_ERR_NET_CONFIG (-1036)
+#define HW_ERR_NET_CONFIG_TEXT "The device has no host or port"
 /* a combined device's command whose transport the device no longer lists: not sent */
 #define HW_ERR_TRANSPORT_OFF (-1010)
 /* multiple commands on a combined device match the given name without commandId/transport */

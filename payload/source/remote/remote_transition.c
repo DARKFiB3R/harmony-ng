@@ -144,9 +144,9 @@ screen_place_t screen_place(void) {
         case VIEW_FAVORITES:  p.section = SECTION_HOME; p.depth = RF_ACT_PAGES_MAX + 3; break; /* after the number pad */
         case VIEW_DEVICE_BROWSER:
             p.section = SECTION_DEVICES;
-            /* the device list 0, the Home Assistant groups 1, a group 2; a device one deeper, the
+            /* the device list 0, the Home Assistant groups 1, a group 2, a group of the user's 1; a device one deeper, the
                options of its select one more */
-            p.depth = g_browse_ha + (g_browse_dev >= 0 ? 1 : 0) + (browser_options_cmd() >= 0 ? 1 : 0);
+            p.depth = (g_browse_ha == 3 ? 1 : g_browse_ha) + (g_browse_dev >= 0 ? 1 : 0) + (browser_options_cmd() >= 0 ? 1 : 0);
             p.id = browser_options_cmd() >= 0 ? 1000 + browser_options_cmd()
                  : g_browse_dev >= 0 ? g_browse_dev : -2 - g_browse_ha * 64 - g_browse_ha_group;
             break;

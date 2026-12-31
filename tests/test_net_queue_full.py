@@ -172,6 +172,14 @@ def main():
                   answers)
             time.sleep(9)
 
+            st, r = post("/api/device-save", {"id": "66", "name": "NoHost", "type": "HTTP",
+                                              "isPowerAlwaysOn": True,
+                                              "commands": [{"name": "PowerOn", "httpPath": "/power"}]})
+            check(st == 200, "device NoHost saved", (st, r))
+            st, r = post("/api/ir-send", {"deviceId": "66", "command": "PowerOn"}, timeout=5)
+            check(st == 409 and isinstance(r, dict) and r.get("error") == "The device has no host or port",
+                  "missing host or port: 409 The device has no host or port", (st, r))
+
             # 3. An activity with more steps than the queue holds behind MUTE (8 s): each lost step logged
             steps = [{"type": "Command", "deviceId": "64", "command": c} for c in ("PowerOn", "InputHdmi1")] + \
                     [{"type": "Command", "deviceId": "63", "command": cmds[i % 8]} for i in range(20)]

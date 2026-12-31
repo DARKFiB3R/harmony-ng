@@ -313,6 +313,10 @@ typedef struct { char name[RF_ACT_PAGE_NAME_SIZE]; uint32_t activities; } rf_act
 extern rf_act_page_t g_rf_act_pages[RF_ACT_PAGES_MAX];
 extern int g_rf_act_page_count;
 extern const char *g_home_page_names[RF_ACT_PAGES_MAX]; /* of activity_item_t.page, with pages of the Hub */
+/* The Hub's groups of the device list (RF_MSG_DEV_GROUP), those with a device here; index: the group's place */
+typedef struct { char name[RF_DEV_GROUP_NAME_SIZE]; uint32_t devices; uint16_t icon_id; } rf_dev_group_t;
+extern rf_dev_group_t g_rf_dev_groups[RF_DEV_GROUPS_MAX];
+extern int g_rf_dev_group_count;
 extern rf_device_t g_rf_devices[MAX_RF_DEVICES];
 extern int g_rf_device_count;
 extern rf_dev_cmd_t g_rf_dev_cmds[MAX_RF_DEV_CMDS];
