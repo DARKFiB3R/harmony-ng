@@ -1397,6 +1397,24 @@ class DoApplyKernel6(unittest.TestCase):
         self.assertNotIn("the programs are installed first", b.stdout)
         self.assertIn("Linux 6.18 kernel written", b.stdout)
 
+    def test_second_step_that_is_killed_starts_the_services(self):
+        """The shell that stopped the services dies before the kernel step, with its EXIT trap (TERM)
+        and without (kill -9, as an OOM kill)"""
+        for sig in ("TERM", "KILL"):
+            with self.subTest(sig=sig):
+                self.tearDown()
+                self.setUp()
+                self.two_steps()
+                killall = self.root / "fakebin/killall"
+                self.u.write(killall, killall.read_text() + f'case "$*" in "-9 "*hub_daemon) kill -{sig} $PPID ;; esac\n', 0o755)
+                a = self.apply()
+                self.assertNotEqual(a.returncode, 0, a.stdout)
+                self.assertIn("Stopping the Hub services", a.stdout)
+                self.assertNotIn("kernel written", a.stdout)
+                self.assertEqual(self.u.restarted().count("init.sh restart"), 1, self.u.restarted())
+                self.assertFalse((self.root / "tmp/harmony_stop").exists())
+                self.assertFalse((self.root / "tmp/harmony_update_stopped").exists())
+
     def flash(self, kernel: bytes | None = None, root: bytes | None = None):
         """The release's manifest with the sizes and hashes of its images, and a flash that holds
         them (kernel over two partitions, erased flash behind each image) unless told otherwise"""

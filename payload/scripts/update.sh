@@ -446,6 +446,7 @@ keep_previous() {
 
 # restart_services: the installed programs start; update_trial.sh watches them when they are new
 restart_services() {
+  rm -f "$K6_STOP_MARK" 2>/dev/null
   [ -x /data/harmony/init.sh ] || return 0
   [ -f "$TRIAL" ] && sh "$TRIAL" start >/dev/null 2>&1 </dev/null
   /data/harmony/init.sh restart >/dev/null 2>&1 </dev/null &
@@ -1105,6 +1106,9 @@ room_grow_kb() {
 # (keep_previous): it takes the room the second step needs.
 K6_LATER=0
 K6_STOPPED=0
+# there from kernel6_late's stop of the services until restart_services: apply_locked starts them
+# when the shell that stopped them was killed
+K6_STOP_MARK=/tmp/harmony_update_stopped
 kernel6_later() {
   [ "$K6" = 1 ] && [ "$K6_USB" = 0 ] && [ "$K6_LATER" = 0 ] && [ -z "$STAGE" ] || return 1
   _kl_img="$TMPDIR/harmony-hub-rootfs.sqfs"
@@ -2136,7 +2140,7 @@ kernel6_late() {
   echo "[*] Stopping the Hub services: the old programs free their flash when they end. The web UI is back after the restart."
   # as init.sh stop, but the network stays (kernel and packages may still be fetched)
   K6_STOPPED=1
-  touch /tmp/harmony_stop
+  touch "$K6_STOP_MARK" /tmp/harmony_stop
   killall -15 hub_rf hub_btstack hub_daemon 2>/dev/null
   sleep 3
   killall -9 hub_rf hub_btstack hub_daemon 2>/dev/null
@@ -3351,6 +3355,12 @@ apply_locked() {
       rm -rf "$STAGE_DIR.new" 2>/dev/null
     else
       stage_drop
+    fi
+    # killed after kernel6_late stopped the services, before the kernel step (kernel6_killed starts
+    # them there): without this the Hub has no web UI and no remotes until its next power cycle
+    if [ -e "$K6_STOP_MARK" ]; then
+      rm -f /tmp/harmony_stop "$HUB_LED_BUSY" 2>/dev/null || true
+      restart_services
     fi
   fi
   rm -rf "$APPLY_LOCK" 2>/dev/null

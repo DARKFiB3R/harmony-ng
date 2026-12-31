@@ -259,7 +259,7 @@ describe('HubUpdate', () => {
     );
   });
 
-  it('gives up on an install past 30 minutes and on a restart past 5', async () => {
+  it('gives up on an install past 30 minutes and on a restart past 15', async () => {
     const install = setup([idle('4.0.0')]);
     await install.update.read();
     install.update.askInstall();
@@ -280,7 +280,7 @@ describe('HubUpdate', () => {
     restart.update.askInstall();
     await restart.update.confirmInstall();
     restart.update.connectionLost();
-    restart.advance(5 * 60_000 + 1);
+    restart.advance(15 * 60_000 + 1);
     restart.update.tick();
     expect(restart.update.following).toBe(false);
     expect(restart.snackbar.show).toHaveBeenCalledWith(
@@ -295,7 +295,7 @@ describe('HubUpdate', () => {
     update.askInstall();
     await update.confirmInstall();
     update.connectionLost();
-    advance(4 * 60_000);
+    advance(14 * 60_000);
     update.tick();
     // The Hub answers but asks to sign in: its restart is over, the user takes their time.
     for (let minute = 0; minute < 10; minute += 1) {
