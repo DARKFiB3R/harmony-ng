@@ -29,3 +29,9 @@ python3 "$SCRIPT_DIR/test_ca_bundle.py"
 python3 "$SCRIPT_DIR/test_harmony_firmware_7z.py"
 # remote/setup_remote.py: the remote's address checked on the right adapter, driver errors (issue #483)
 python3 "$SCRIPT_DIR/test_setup_remote_issue_483.py"
+# tools/icon_subset.py: host-side needed-icon stem matching and subset extraction
+python3 "$SCRIPT_DIR/test_icon_subset.py"
+# tools/network_conflict.py: 192.168.2.x / 192.168.7.x subnet conflict detection and wait loop
+python3 "$SCRIPT_DIR/test_network_conflict.py"
+# tools/host_usb_stick.py: strict USB allow-list guards, staging, and ext4 command options
+python3 "$SCRIPT_DIR/test_host_usb_stick.py"
