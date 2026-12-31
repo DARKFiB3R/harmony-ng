@@ -29,6 +29,7 @@ python3 "$SCRIPT_DIR/test_init_flash_writes.py"
 python3 "$SCRIPT_DIR/test_start_usb_eth_kernel6.py"
 # the 6.18 system's modprobe (also the kernel's on-demand loader: a slow miss stalled Wi-Fi)
 python3 "$SCRIPT_DIR/test_modprobe_sh.py"
+python3 "$SCRIPT_DIR/test_nbd_client.py"
 python3 "$SCRIPT_DIR/test_usb_hid_relay.py"
 # init.sh: the network boot runs once per boot; a restart keeps the network, replaces its monitor
 python3 "$SCRIPT_DIR/test_init_network_once.py"

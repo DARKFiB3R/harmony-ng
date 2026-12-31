@@ -80,6 +80,7 @@ ALLOWED = {
     # the kernel module packages of that system (docs/KERNEL_PACKAGES.md, build/kernel6/packages.list):
     # optional, a build from before them has none
     "kernel6/pkg/usb-storage.tar.gz": False,
+    "kernel6/pkg/nbd.tar.gz": False,
     "kernel6/pkg/usb-wifi.tar.gz": False,
     "kernel6/pkg/usb-wifi6.tar.gz": False,
     "kernel6/pkg/usb-bluetooth.tar.gz": False,

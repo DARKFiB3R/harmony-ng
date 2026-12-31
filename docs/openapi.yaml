@@ -6185,8 +6185,9 @@ paths:
         Linux 6.18 system (docs/KERNEL_PACKAGES.md): drivers the root file system leaves out,
         downloaded from the update source and checked against the signed release manifest:
         usb-storage (USB sticks, with mke2fs), usb-wifi (USB Wi-Fi 5 adapters, with firmware),
-        usb-wifi6 (USB Wi-Fi 6/7 adapters, with firmware; only on a system on a USB stick) and
-        usb-bluetooth (a USB Bluetooth adapter next to the Hub's own radio, docs/API.md 6.10).
+        usb-wifi6 (USB Wi-Fi 6/7 adapters, with firmware; only on a system on a USB stick),
+        usb-bluetooth (a USB Bluetooth adapter next to the Hub's own radio, docs/API.md 6.10) and
+        nbd (a disk over the network; a prototype, nothing uses it by itself yet).
         build is the system's kernel build (empty, and no packages, when the root file system
         has every driver). needed: the Hub uses the package and it is missing, reason usb-data
         (the data are on a USB stick), adapter (a USB Wi-Fi adapter at boot, driver its driver) or

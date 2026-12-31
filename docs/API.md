@@ -396,8 +396,8 @@ checked against the signed release manifest. `usb-storage` (USB sticks, with `mk
 old data-on-stick mode needs until the Hub converts it to a stick system), `usb-wifi` (USB Wi-Fi 5
 adapters, with their firmware), `usb-wifi6` (USB Wi-Fi 6/7 adapters: MT7921AU, MT7925, RTL8851BU,
 RTL8852BU, with their firmware; only listed and installed on a system on a USB stick, as the flash
-has no room for it) and `usb-bluetooth` (a USB Bluetooth adapter next to the Hub's own radio,
-6.10). A package fits only the system build it came from: the update source or an official branch must hold the release
+has no room for it), `usb-bluetooth` (a USB Bluetooth adapter next to the Hub's own radio,
+6.10) and `nbd` (a disk over the network; a prototype, nothing uses it by itself yet). A package fits only the system build it came from: the update source or an official branch must hold the release
 the Hub runs (else update first), and an update replaces the installed packages with its own.
 - **Response `200 OK`**:
   ```json

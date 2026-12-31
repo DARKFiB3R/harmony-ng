@@ -128,9 +128,14 @@ for t in wpa_supplicant wpa_cli bluez; do cp "$DYN/$t" usr/lib/kernel6/bin/; don
 # bccmd, hciattach and hciconfig are one multi-call binary (build/build_bluez_tools.sh): links
 # under the tool names, which rc.sh links from /usr/sbin (pidof and killall see the link's name)
 for t in bccmd hciattach hciconfig; do ln -s bluez usr/lib/kernel6/bin/$t; done
-# mke2fs (only setting up a USB stick formats one): in the usb-storage package
-d=$(pkgdir usb-storage bin usr/lib/kernel6/bin)
-mkdir -p "$d" && cp "$DYN/mke2fs" "$d/mke2fs"
+# mke2fs (only setting up a USB stick or a network disk formats one): in both packages
+for p in usb-storage nbd; do
+    d=$(pkgdir $p bin usr/lib/kernel6/bin)
+    mkdir -p "$d" && cp "$DYN/mke2fs" "$d/mke2fs"
+done
+# the client of a network disk, in the nbd package
+"${CROSS}gcc" -Os -Wall -Wextra -ffunction-sections -Wl,--gc-sections -s -o "$(pkgdir nbd bin usr/lib/kernel6/bin)/nbd_client" \
+    "$SRC/nbd_client.c"
 [ -f usr/lib/kernel6/bin/mke2fs ] && ln -s ../lib/kernel6/bin/mke2fs usr/sbin/mkfs.ext4   # ext4 with a journal (BusyBox: ext2)
 cp "$HNG/hub_util" usr/lib/kernel6/bin/
 printf '#!/bin/sh\nexec /usr/lib/kernel6/bin/wpa_supplicant -D nl80211 "$@"\n' > usr/sbin/wpa_supplicant
