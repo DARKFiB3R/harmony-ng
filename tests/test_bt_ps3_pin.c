@@ -13,6 +13,7 @@
  *   - the HCI side (bt_pin_hci.c): what the controller is told for each PIN request, a typed code,
  *     a cancel, the timeout and the end of pairing mode, on the test's own clock */
 #define TEST_DIR "/tmp/hng_bt_ps3_pin_test"
+#define ACTIVITIES_FILE TEST_DIR "/activities.json"
 #define BT_FAKE_PIN_HCI
 #include "bt_fake_btstack.h"
 
