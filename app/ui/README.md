@@ -56,9 +56,10 @@ client. Each answer is type-checked by the TypeScript compiler against the type 
 and compared with its fixture: missing, extra and differently typed members. It sends no `POST`,
 no command and no WebSocket action other than the client's keep-alive `ping`. Two GETs are left
 out (`src/test/contract/routes.ts`): `/api/rf/sync` makes the remotes redraw, and
-`/api/custom-icons/proxy-fetch` would need an outside URL to fetch. Two GETs it sends make the Hub
-work without changing anything: `/api/wifi-scan` starts a radio scan, and
-`/api/plugins/marketplace` downloads the plugin repositories when its 10-minute cache has expired.
+`/api/custom-icons/proxy-fetch` would need an outside URL to fetch. Three GETs it sends make the Hub
+work without changing anything: `/api/wifi-scan` starts a radio scan, `/api/hubs` asks the network
+for the other Hubs, and `/api/plugins/marketplace` downloads the plugin repositories when its
+10-minute cache has expired.
 
 ```sh
 HNG_CONTRACT_HUB=192.168.1.20:8089 npm run contract:hub

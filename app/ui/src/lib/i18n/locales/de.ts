@@ -644,7 +644,7 @@ const de: Catalog = {
     token_kept:
       'Der Hub konnte das vorherige Zugriffstoken dieser App nicht löschen: Ein Administrator kann es unter Benutzer und Zugriff widerrufen.',
     web_only:
-      'Diese Seite spricht nur mit dem Hub, der sie bereitstellt. Für einen anderen Hub öffnen Sie dessen eigene Adresse oder die Harmony-NG-App.',
+      'Diese Seite spricht nur mit dem Hub, der sie bereitstellt. Wenn Sie einen anderen Hub wählen, öffnet sich dessen eigene Seite.',
   },
   scan: {
     title: 'In diesem Netzwerk',
@@ -657,6 +657,9 @@ const de: Catalog = {
       other: '{checked} von {total} Adressen geprüft · {count} Hubs gefunden',
     },
     none: 'Kein Hub gefunden. Prüfen Sie, ob er eingeschaltet ist, oder geben Sie seine Adresse ein.',
+    none_other:
+      'Kein anderer Hub gefunden. Prüfen Sie, ob er eingeschaltet und im selben Netzwerk ist und ob seine Erkennung eingeschaltet ist.',
+    failed: 'Der Hub konnte das Netzwerk nicht durchsuchen.',
     cancelled: 'Suche angehalten.',
     add: 'Hinzufügen',
     add_named: '{name} hinzufügen',

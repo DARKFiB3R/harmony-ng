@@ -1,4 +1,4 @@
-import type { NetworkStatus, WifiScanResponse } from '../../lib/services/types';
+import type { NetworkStatus, OtherHubsResponse, WifiScanResponse } from '../../lib/services/types';
 
 /** `GET /api/network-status`, docs/API.md 1.5: a Hub on Wi-Fi, no Ethernet adapter. */
 export const networkStatusFixture = {
@@ -65,3 +65,12 @@ export const wifiScanFixture = {
     },
   ],
 } satisfies WifiScanResponse;
+
+/** `GET /api/hubs`, docs/API.md 1.11: two other Hubs on the network. */
+export const otherHubsFixture = {
+  ok: true,
+  hubs: [
+    { name: 'Bedroom', address: '192.0.2.21', port: 8089, version: '4.1.1' },
+    { name: 'Study', address: '192.0.2.23', port: 8089, version: '4.1.3' },
+  ],
+} satisfies OtherHubsResponse;

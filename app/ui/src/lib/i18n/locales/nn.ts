@@ -636,7 +636,7 @@ const nn: Catalog = {
     token_kept:
       'Huben kunne ikkje slette det førre tilgangstokenet til denne appen: ein administrator kan trekkje det tilbake under Brukarar og tilgang.',
     web_only:
-      'Denne sida kommuniserer berre med huben som leverer ho. For å bruke ein annan hub, opne adressa til den huben eller Harmony-NG-appen.',
+      'Denne sida kommuniserer berre med huben som leverer ho. Når du vel ein annan hub, opnar sida til den huben seg.',
   },
   scan: {
     title: 'På dette nettverket',
@@ -649,6 +649,9 @@ const nn: Catalog = {
       other: '{checked} av {total} adresser sjekka · {count} hubar funne',
     },
     none: 'Fann ingen hub. Sjekk at han er på, eller skriv inn adressa.',
+    none_other:
+      'Fann ingen annan hub. Sjekk at han er på, på same nettverk, og at oppdaging er på.',
+    failed: 'Huben kunne ikkje søkje i nettverket.',
     cancelled: 'Søket er stoppa.',
     add: 'Legg til',
     add_named: 'Legg til {name}',

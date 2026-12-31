@@ -635,7 +635,7 @@ const en = {
     token_kept:
       'The Hub could not delete the previous access token of this app: an admin can revoke it in Users and access.',
     web_only:
-      'This page talks only to the Hub that serves it. To use another Hub, open its own address or the Harmony-NG app.',
+      'This page talks only to the Hub that serves it. Choosing another Hub opens its own page.',
   },
   scan: {
     title: 'On this network',
@@ -648,6 +648,9 @@ const en = {
       other: '{checked} of {total} addresses checked · {count} Hubs found',
     },
     none: 'No Hub found. Check that it is on, or enter its address.',
+    none_other:
+      'No other Hub found. Check that it is on, on the same network, and that its Discovery is on.',
+    failed: 'The Hub could not search the network.',
     cancelled: 'Search stopped.',
     add: 'Add',
     add_named: 'Add {name}',

@@ -1,8 +1,9 @@
 /**
  * The network scan of docs/UI_INVENTORY.md 17.02: every address of the local /24 subnets is
  * asked for `/health` on port 8089, a few at a time, with progress and cancel. A wrapped app that
- * finds the Hubs itself (`NativeShell.findHubs`) lists those instead. A Hub found is only listed:
- * nothing is saved until the user adds it.
+ * finds the Hubs itself (`NativeShell.findHubs`) lists those instead, and a page a Hub serves the
+ * ones that Hub finds (`findOtherHubs`). A Hub found is only listed: nothing is saved until the
+ * user adds it.
  */
 import { hubClient } from './app-hub';
 import { HUB_PORT } from './hubUrl';
@@ -67,7 +68,7 @@ export interface HubScanOptions {
 
 export class HubScan {
   running = $state(false);
-  /** Addresses asked so far, of {@link total}; both stay 0 while the wrapped app finds the Hubs. */
+  /** Addresses asked so far, of {@link total}; both stay 0 while `find` finds the Hubs. */
   checked = $state(0);
   total = $state(0);
   /** A search was started, and is under way or over. */
@@ -75,6 +76,8 @@ export class HubScan {
   found = $state<readonly FoundHub[]>([]);
   /** The last scan was stopped before it asked every address. */
   cancelled = $state(false);
+  /** The last `find` gave no answer: that nothing is listed does not mean there is no Hub. */
+  failed = $state(false);
   private controller: AbortController | null = null;
   private readonly clientFor: (url: string) => ScanClient;
   private readonly concurrency: number;
@@ -134,9 +137,11 @@ export class HubScan {
     this.cancelled = false;
     this.checked = 0;
     this.total = 0;
-    const found = await find(controller.signal).catch(() => []);
+    this.failed = false;
+    const found = await find(controller.signal).catch(() => null);
     if (this.controller !== controller) return;
-    this.found = found;
+    this.failed = found === null;
+    this.found = found ?? [];
     this.controller = null;
     this.running = false;
   }

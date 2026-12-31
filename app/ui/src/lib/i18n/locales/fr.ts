@@ -641,7 +641,7 @@ const fr: Catalog = {
     token_kept:
       'Le Hub n’a pas pu supprimer l’ancien jeton d’accès de cette app : un administrateur peut le révoquer dans Utilisateurs et accès.',
     web_only:
-      'Cette page ne communique qu’avec le Hub qui la sert. Pour utiliser un autre Hub, ouvrez sa propre adresse ou l’app Harmony-NG.',
+      'Cette page ne communique qu’avec le Hub qui la sert. Choisir un autre Hub ouvre sa propre page.',
   },
   scan: {
     title: 'Sur ce réseau',
@@ -654,6 +654,9 @@ const fr: Catalog = {
       other: '{checked} adresses sur {total} vérifiées · {count} Hubs trouvés',
     },
     none: 'Aucun Hub trouvé. Vérifiez qu’il est allumé, ou saisissez son adresse.',
+    none_other:
+      'Aucun autre Hub trouvé. Vérifiez qu’il est allumé, sur le même réseau et que sa découverte est activée.',
+    failed: 'Le Hub n’a pas pu rechercher sur le réseau.',
     cancelled: 'Recherche arrêtée.',
     add: 'Ajouter',
     add_named: 'Ajouter {name}',

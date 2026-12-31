@@ -16,6 +16,7 @@
 #include <unistd.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <sys/stat.h>
 #include <time.h>
 #include <pthread.h>
@@ -296,6 +297,222 @@ int mdns_parse_query(const uint8_t *pkt, size_t len, mdns_query_t *q) {
 }
 
 /* ------------------------------------------------------------------------------------------ */
+/* The other Hubs: question and answers                                                        */
+
+int mdns_build_find(uint8_t *out, size_t cap) {
+    if (!out || cap < 12) return -1;
+    pkt_t p = { out, cap, 0, {{{0}, 0}}, 0 };
+    if (put_u16(&p, 0x4E47) || put_u16(&p, 0) || put_u16(&p, 1) || put_u16(&p, 0) || put_u16(&p, 0) || put_u16(&p, 0)) return -1;
+    if (put_name(&p, MDNS_SERVICE) || put_u16(&p, 12) || put_u16(&p, 0x0001)) return -1;
+    return (int)p.len;
+}
+
+/* The character at s[0..n): its length in bytes, 0 when it is not valid UTF-8; *cp: its number */
+static size_t utf8_char(const uint8_t *s, size_t n, uint32_t *cp) {
+    static const uint32_t k_min[] = { 0, 0, 0x80, 0x800, 0x10000 };
+    uint8_t c = s[0];
+    size_t len = c < 0x80 ? 1 : (c & 0xE0) == 0xC0 ? 2 : (c & 0xF0) == 0xE0 ? 3 : (c & 0xF8) == 0xF0 ? 4 : 0;
+    if (len == 0 || len > n) return 0;
+    uint32_t v = len == 1 ? c : c & (0x7Fu >> len);
+    for (size_t i = 1; i < len; i++) {
+        if ((s[i] & 0xC0) != 0x80) return 0;
+        v = (v << 6) | (s[i] & 0x3F);
+    }
+    if (v < k_min[len] || v > 0x10FFFF || (v >= 0xD800 && v <= 0xDFFF)) return 0;
+    *cp = v;
+    return len;
+}
+
+/* Control characters, line separators and direction marks: they would change how a name shows */
+static int is_hidden_char(uint32_t c) {
+    return c < 0x20 || (c >= 0x7F && c < 0xA0) || c == 0x061C || c == 0x200E || c == 0x200F ||
+           (c >= 0x2028 && c <= 0x202E) || (c >= 0x2066 && c <= 0x2069);
+}
+
+/* A text of an answer: what is not valid UTF-8 or a hidden character becomes U+FFFD, no blanks
+ * around it, cut between two characters */
+static void copy_text(const uint8_t *s, size_t n, char *out, size_t cap) {
+    size_t o = 0;
+    while (n > 0) {
+        uint32_t cp = 0;
+        size_t len = utf8_char(s, n, &cp), used = len ? len : 1;
+        const uint8_t *from = s;
+        if (len == 0 || is_hidden_char(cp)) {
+            from = (const uint8_t *)"\xEF\xBF\xBD";
+            len = 3;
+        }
+        if (o + len + 1 > cap) break;
+        if (o > 0 || *from != ' ') {
+            memcpy(out + o, from, len);
+            o += len;
+        }
+        s += used;
+        n -= used;
+    }
+    while (o > 0 && out[o - 1] == ' ') o--;
+    out[o] = '\0';
+}
+
+/* One resource record: its data is pkt[data .. data + len) */
+typedef struct {
+    uint16_t type;
+    size_t data;
+    size_t len;
+    char target[256]; /* the name a PTR or SRV record gives */
+} rr_pos_t;
+
+/* Reads the record at *pos and moves *pos past it; -1 when it is malformed: cut, or, for the types the
+ * search uses, with data that does not fill it. A name may point out of its record, but ends in it. */
+static int read_rr(const uint8_t *pkt, size_t len, size_t *pos, char *name, size_t cap, rr_pos_t *rr) {
+    if (read_name(pkt, len, pos, name, cap) || *pos + 10 > len) return -1;
+    rr->type = (uint16_t)((pkt[*pos] << 8) | pkt[*pos + 1]);
+    rr->len = ((size_t)pkt[*pos + 8] << 8) | pkt[*pos + 9];
+    rr->data = *pos + 10;
+    if (rr->data + rr->len > len) return -1;
+    *pos = rr->data + rr->len;
+    rr->target[0] = '\0';
+    size_t end = rr->data;
+    switch (rr->type) {
+        case 1: /* A */
+            return rr->len == 4 ? 0 : -1;
+        case 16: /* TXT */
+            while (end < *pos) end += 1 + (size_t)pkt[end];
+            return end == *pos ? 0 : -1;
+        case 33: /* SRV: priority, weight and port, then the name */
+            end += 6;
+            /* fall through */
+        case 12: /* PTR */
+            return read_name(pkt, len, &end, rr->target, sizeof(rr->target)) || end != *pos ? -1 : 0;
+        default:
+            return 0;
+    }
+}
+
+/* The value of a TXT key, in a record read_rr() took; the first of two equal keys counts (RFC 6763 6.4) */
+static void txt_value(const uint8_t *txt, size_t len, const char *key, char *out, size_t cap) {
+    size_t kl = strlen(key);
+    out[0] = '\0';
+    for (size_t pos = 0; pos < len; pos += 1 + (size_t)txt[pos]) {
+        size_t l = txt[pos];
+        const uint8_t *item = txt + pos + 1;
+        if (l > kl && item[kl] == '=' && strncasecmp((const char *)item, key, kl) == 0) {
+            copy_text(item + kl + 1, l - kl - 1, out, cap);
+            return;
+        }
+    }
+}
+
+#define FIND_WAIT_MS   2000  /* the answers are read for this long */
+#define FIND_AGAIN_MS  500   /* asked once more after this: Wi-Fi can lose a multicast packet */
+#define FIND_ADDRESSES 8     /* addresses of one Hub that are looked at: each reads this Hub's interfaces */
+
+/* How well this Hub's network reaches an address, 0 best: one on a link of this Hub, a private one of
+ * another network, any other, a link-local one of another link; -1: not the address of a host, or
+ * only of its own */
+static int address_rank(const uint8_t ip[4]) {
+    if (ip[0] == 0 || ip[0] == 127 || ip[0] >= 224) return -1;
+    struct sockaddr_in a;
+    memset(&a, 0, sizeof(a));
+    a.sin_family = AF_INET;
+    memcpy(&a.sin_addr.s_addr, ip, 4);
+    if (net_source_is_local(&a)) return 0;
+    if (ip[0] == 169 && ip[1] == 254) return 3;
+    return net_source_is_private(&a) ? 1 : 2;
+}
+
+/* The Hub of one instance name, from the rrs records at first; 0 when they do not say where it is,
+ * or when any of them is malformed */
+static int read_hub(const uint8_t *pkt, size_t len, size_t first, int rrs, const char *instance,
+                    const uint8_t from[4], mdns_hub_t *hub) {
+    char name[256], host[256] = "";
+    rr_pos_t rr;
+    size_t il = strlen(instance), sl = strlen(MDNS_SERVICE);
+    memset(hub, 0, sizeof(*hub));
+    if (il < sl + 2 || instance[il - sl - 1] != '.' || !mdns_name_eq(instance + il - sl, MDNS_SERVICE)) return 0;
+    int have_srv = 0, have_txt = 0;
+    size_t pos = first;
+    for (int i = 0; i < rrs; i++) {
+        if (read_rr(pkt, len, &pos, name, sizeof(name), &rr)) return 0;
+        if (!mdns_name_eq(name, instance)) continue;
+        if (rr.type == 33 && !have_srv) {
+            have_srv = 1;
+            snprintf(host, sizeof(host), "%s", rr.target);
+            hub->port = (uint16_t)((pkt[rr.data + 4] << 8) | pkt[rr.data + 5]);
+        } else if (rr.type == 16 && !have_txt) {
+            have_txt = 1;
+            txt_value(pkt + rr.data, rr.len, "id", hub->id, sizeof(hub->id));
+            txt_value(pkt + rr.data, rr.len, "ver", hub->version, sizeof(hub->version));
+            txt_value(pkt + rr.data, rr.len, "name", hub->name, sizeof(hub->name));
+        }
+    }
+    if (!hub->port) return 0;
+    if (!hub->name[0]) copy_text((const uint8_t *)instance, il - sl - 1, hub->name, sizeof(hub->name));
+    int best = -1, tried = 0;
+    pos = first;
+    for (int i = 0; i < rrs && best != 0 && tried < FIND_ADDRESSES; i++) {
+        if (read_rr(pkt, len, &pos, name, sizeof(name), &rr)) return 0;
+        if (rr.type != 1 || !mdns_name_eq(name, host)) continue;
+        tried++;
+        int rank = address_rank(pkt + rr.data);
+        if (rank < 0 || (best >= 0 && rank >= best)) continue;
+        best = rank;
+        memcpy(hub->ip, pkt + rr.data, 4);
+    }
+    /* A private address of another network stands: a router can pass on the answer of a Hub there, and
+     * the sender is that router then. Otherwise the sender's, which is on a link of this Hub
+     * (search_network): an answer must not lead to a public address. */
+    if (best < 0 || best > 1) {
+        if (address_rank(from) >= 0) memcpy(hub->ip, from, 4);
+        else if (best < 0) return 0;
+    }
+    return 1;
+}
+
+/* A Hub whose unit id cannot be read says "unknown" (hub_info.c): that names no Hub */
+static int id_known(const char *id) {
+    return id[0] && strcmp(id, "unknown") != 0;
+}
+
+/* The same Hub: one id, or one place, as a Hub may have no id */
+static int same_hub(const mdns_hub_t *a, const mdns_hub_t *b) {
+    if (id_known(a->id) && strcmp(a->id, b->id) == 0) return 1;
+    return memcmp(a->ip, b->ip, 4) == 0 && a->port == b->port;
+}
+
+int mdns_find_wait(int asked, uint64_t spent) {
+    uint64_t until = asked < 2 ? FIND_AGAIN_MS : FIND_WAIT_MS;
+    return spent < until ? (int)(until - spent) : 0;
+}
+
+int mdns_parse_hubs(const uint8_t *pkt, size_t len, const uint8_t from[4], const mdns_hub_t *self,
+                    mdns_hub_t *hubs, int count, int cap) {
+    if (!pkt || !from || !self || !hubs || len < 12 || !(pkt[2] & 0x80)) return count;
+    int qd = (pkt[4] << 8) | pkt[5];
+    int rrs = ((pkt[6] << 8) | pkt[7]) + ((pkt[8] << 8) | pkt[9]) + ((pkt[10] << 8) | pkt[11]);
+    char name[256];
+    rr_pos_t rr;
+    size_t pos = 12;
+    for (int i = 0; i < qd; i++) {
+        if (read_name(pkt, len, &pos, name, sizeof(name)) || pos + 4 > len) return count;
+        pos += 4;
+    }
+    size_t first = pos;
+    /* at most as many names as Hubs are kept: for each one read_hub() reads the whole packet again */
+    int names = 0;
+    for (int i = 0; i < rrs && names < MDNS_FIND_MAX && count < cap; i++) {
+        if (read_rr(pkt, len, &pos, name, sizeof(name), &rr)) return count;
+        if (rr.type != 12 || !mdns_name_eq(name, MDNS_SERVICE)) continue;
+        names++;
+        mdns_hub_t hub;
+        if (!read_hub(pkt, len, first, rrs, rr.target, from, &hub)) continue;
+        int known = same_hub(self, &hub);
+        for (int k = 0; k < count; k++) known |= same_hub(&hubs[k], &hub);
+        if (!known) hubs[count++] = hub;
+    }
+    return count;
+}
+
+/* ------------------------------------------------------------------------------------------ */
 /* Info                                                                                        */
 
 static void label_safe(const char *in, char *out, size_t cap) {
@@ -372,7 +589,7 @@ void mdns_make_info(mdns_info_t *info, const struct hub_settings *settings, cons
         snprintf(info->instance, sizeof(info->instance), "%s.%s", safe, MDNS_SERVICE);
     }
     snprintf(info->hostname, sizeof(info->hostname), "harmony-ng-%s.local", hub_info_id());
-    info->port = 8089;
+    info->port = MDNS_HUB_PORT;
     active_ip(info->ip);
     int auth_on = mdns_auth_enabled();
     char mhost[128] = {0}, mbase[128] = {0};
@@ -759,4 +976,113 @@ void hub_mdns_tick(void) {
         g_last_poll_ms = now;
         hub_mdns_notify_change();
     }
+}
+
+/* ------------------------------------------------------------------------------------------ */
+/* The other Hubs: search                                                                      */
+
+#define FIND_WAITERS   2     /* callers that wait for a running search: each holds an HTTP worker */
+
+static int find_socket(const uint8_t if_ip[4]) {
+    int fd = socket(AF_INET, SOCK_DGRAM, 0);
+    if (fd < 0) return -1;
+    fcntl(fd, F_SETFD, FD_CLOEXEC); /* not for a helper started meanwhile */
+    struct in_addr ifaddr;
+    memcpy(&ifaddr.s_addr, if_ip, 4);
+    /* the test build stays on this host, as its responder does; elsewhere this Hub does not ask itself */
+    unsigned char ttl = MDNS_LOOPBACK_ONLY ? 0 : 255, loop = MDNS_LOOPBACK_ONLY ? 1 : 0;
+    if (setsockopt(fd, IPPROTO_IP, IP_MULTICAST_IF, &ifaddr, sizeof(ifaddr)) != 0 ||
+        setsockopt(fd, IPPROTO_IP, IP_MULTICAST_TTL, &ttl, sizeof(ttl)) != 0 ||
+        setsockopt(fd, IPPROTO_IP, IP_MULTICAST_LOOP, &loop, sizeof(loop)) != 0) {
+        close(fd);
+        return -1;
+    }
+    return fd;
+}
+
+static int by_name(const void *a, const void *b) {
+    const mdns_hub_t *x = a, *y = b;
+    int c = strcasecmp(x->name, y->name);
+    return c ? c : memcmp(x->ip, y->ip, 4);
+}
+
+static int search_network(mdns_hub_t *hubs, int cap) {
+    if (MDNS_LOOPBACK_ONLY && g_port == MDNS_PORT) return 0; /* test build without a test port: no packet */
+    static const uint8_t k_loopback[4] = { 127, 0, 0, 1 };
+    mdns_hub_t self;
+    memset(&self, 0, sizeof(self));
+    snprintf(self.id, sizeof(self.id), "%s", hub_info_id());
+    self.port = MDNS_HUB_PORT;
+    active_ip(self.ip);
+    if (!MDNS_LOOPBACK_ONLY && !has_lan_address(self.ip)) return MDNS_FIND_FAILED;
+    int fd = find_socket(MDNS_LOOPBACK_ONLY ? k_loopback : self.ip);
+    if (fd < 0) return MDNS_FIND_FAILED;
+    uint8_t pkt[MDNS_MAX_PACKET + 1];
+    struct sockaddr_in to;
+    memset(&to, 0, sizeof(to));
+    to.sin_family = AF_INET;
+    to.sin_port = htons((uint16_t)g_port);
+    inet_aton(MDNS_GROUP, &to.sin_addr);
+
+    int count = 0, asked = 0, sent = 0;
+    uint64_t start = now_ms(), spent;
+    while ((spent = now_ms() - start) < FIND_WAIT_MS) {
+        if (asked == 0 || (asked == 1 && spent >= FIND_AGAIN_MS)) {
+            int n = mdns_build_find(pkt, sizeof(pkt));
+            if (n > 0 && sendto(fd, pkt, (size_t)n, MSG_NOSIGNAL, (const struct sockaddr *)&to, sizeof(to)) == n) sent = 1;
+            asked++;
+        }
+        if (asked == 2 && !sent) break;
+        struct pollfd pfd = { .fd = fd, .events = POLLIN };
+        if (poll(&pfd, 1, mdns_find_wait(asked, spent)) <= 0) continue;
+        struct sockaddr_in from;
+        socklen_t flen = sizeof(from);
+        ssize_t n = recvfrom(fd, pkt, sizeof(pkt), MSG_DONTWAIT, (struct sockaddr *)&from, &flen);
+        /* only from a link of this Hub, as the responder answers (RFC 6762 section 11) */
+        if (n <= 0 || n > MDNS_MAX_PACKET || !net_source_is_local(&from)) continue;
+        uint8_t ip[4];
+        memcpy(ip, &from.sin_addr.s_addr, 4);
+        count = mdns_parse_hubs(pkt, (size_t)n, ip, &self, hubs, count, cap);
+    }
+    close(fd);
+    if (!sent) return MDNS_FIND_FAILED;
+    qsort(hubs, (size_t)count, sizeof(hubs[0]), by_name);
+    return count;
+}
+
+static pthread_mutex_t g_find_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t g_find_done = PTHREAD_COND_INITIALIZER;
+static int g_find_running;
+static int g_find_waiting;
+static unsigned g_find_round;               /* searches finished */
+static mdns_hub_t g_find_hubs[MDNS_FIND_MAX]; /* the result of the last one */
+static int g_find_count;
+
+int hub_mdns_find(mdns_hub_t *out, int cap) {
+    pthread_mutex_lock(&g_find_lock);
+    if (g_find_running) {
+        if (g_find_waiting >= FIND_WAITERS) {
+            pthread_mutex_unlock(&g_find_lock);
+            return MDNS_FIND_BUSY;
+        }
+        unsigned round = g_find_round;
+        g_find_waiting++;
+        while (g_find_round == round) pthread_cond_wait(&g_find_done, &g_find_lock);
+        g_find_waiting--;
+    } else {
+        mdns_hub_t hubs[MDNS_FIND_MAX];
+        g_find_running = 1;
+        pthread_mutex_unlock(&g_find_lock);
+        int count = search_network(hubs, MDNS_FIND_MAX);
+        pthread_mutex_lock(&g_find_lock);
+        g_find_count = count;
+        if (count > 0) memcpy(g_find_hubs, hubs, (size_t)count * sizeof(hubs[0]));
+        g_find_running = 0;
+        g_find_round++;
+        pthread_cond_broadcast(&g_find_done);
+    }
+    int n = g_find_count > cap ? cap : g_find_count;
+    if (n > 0) memcpy(out, g_find_hubs, (size_t)n * sizeof(out[0]));
+    pthread_mutex_unlock(&g_find_lock);
+    return n;
 }

@@ -638,7 +638,7 @@ const it: Catalog = {
     token_kept:
       'L’Hub non ha potuto eliminare il precedente token di accesso di questa app: un amministratore può revocarlo in Utenti e accesso.',
     web_only:
-      'Questa pagina comunica solo con l’Hub che la serve. Per usare un altro Hub, apri il suo indirizzo o l’app Harmony-NG.',
+      'Questa pagina comunica solo con l’Hub che la serve. Scegliendo un altro Hub si apre la sua pagina.',
   },
   scan: {
     title: 'Su questa rete',
@@ -651,6 +651,9 @@ const it: Catalog = {
       other: '{checked} indirizzi su {total} controllati · {count} Hub trovati',
     },
     none: 'Nessun Hub trovato. Controlla che sia acceso o inserisci il suo indirizzo.',
+    none_other:
+      'Nessun altro Hub trovato. Controlla che sia acceso, sulla stessa rete e con il rilevamento attivo.',
+    failed: 'L’Hub non ha potuto cercare nella rete.',
     cancelled: 'Ricerca interrotta.',
     add: 'Aggiungi',
     add_named: 'Aggiungi {name}',

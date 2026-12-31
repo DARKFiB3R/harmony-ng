@@ -6004,6 +6004,26 @@ paths:
                     security: WPA2
                     flags: "[WPA2-PSK-CCMP][ESS]"
 
+  /api/hubs:
+    get:
+      tags:
+        - Network & MQTT
+      summary: The other Harmony-NG Hubs of the network
+      description: |
+        The Hub asks its network over mDNS (docs/API.md 1.11) and reads the answers for 2 s. At most
+        16 Hubs, sorted by name, without this one. A request during a search gets the result of that
+        search.
+      responses:
+        '200':
+          description: The Hubs found, none for an empty list
+          content:
+            application/json:
+              example: {ok: true, hubs: [{name: Bedroom, address: 192.168.1.21, port: 8089, version: 4.1.1}]}
+        '500':
+          description: The question could not be sent (no network address)
+        '503':
+          description: A search is running and enough requests wait for it already
+
   /api/wifi-test:
     post:
       tags:

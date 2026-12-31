@@ -779,6 +779,31 @@ and sends a goodbye (TTL 0) on a clean stop.
   | `name` | raw `hub_name`, for display |
   | `ram_mb` | optional, last: exactly `32` or `64`, the class of `mem_total_kb` (1.2); left out when the total is unknown or outside both bands. Like every field here it goes to everyone on the network, without a login |
 
+#### `GET /api/hubs`
+The other Harmony-NG Hubs of the network. The page a Hub serves cannot search for them itself, as they
+refuse its requests ("Requests from web pages" at the top), so its Hub asks. Open to the `user` role
+(11.5): each Hub tells everyone on the network the same.
+- **Response**:
+  ```json
+  {
+    "ok": true,
+    "hubs": [
+      {"name": "Bedroom", "address": "192.168.1.21", "port": 8089, "version": "4.1.1"}
+    ]
+  }
+  ```
+- The Hub sends the mDNS question for `_harmony-ng._tcp.local` on its active interface, twice, and
+  reads the answers for 2 s: the reply takes that long. It asks only then, never by itself, and also
+  with `mdns_enabled` off. It finds Hubs on the same network segment whose own `mdns_enabled` is on.
+- `hubs`: at most 16, sorted by name, without this Hub; empty when none answers. `name` is the TXT
+  `name`, else the instance name, with control characters replaced by U+FFFD; `version` is empty when
+  the Hub gives none. `address` is one the Hub names: on a network of this Hub, else a private one of
+  another network (a router can pass on mDNS). A Hub that names neither is listed with the address
+  its answer came from.
+- One search runs at a time. A request during a search gets the result of that search; with two of
+  them waiting already, `503` `{"ok": false, "error": "A search is already running"}`.
+- `500` when the question could not be sent, for example without a network address.
+
 ### 1.12 Logitech protocol compatibility (port 8088, SSDP)
 With `legacy_enabled` on (capability flag `legacy`), `hub_daemon` speaks the stock Logitech Hub
 protocol on port 8088, as Home Assistant's core `harmony` integration (aioharmony 1.0.8) and other
@@ -7462,7 +7487,7 @@ With authentication on, each request is checked before its route runs:
 
   | Method | Paths |
   | --- | --- |
-  | `GET`, `HEAD` | `/api/status`, `/api/auth/me`, `/api/auth/tokens` (11.6, own tokens only), `/api/activities`, `/api/sequences` (`GET` only), `/api/activity`, `/api/current_activity`, `/api/devices`, `/api/inventory`, `/api/ha-bridge`, `/api/ha-bridge/icons`, `/api/device-state` (13.5), `/api/activity/help` (4.11), `/api/icons`, `/api/icons/...`, `/api/icons/archive`, `/api/custom-icons`, `/api/plugins/app-themes` (PLUGINS.md), `/api/ui-remote-layout`, `/api/sleep-timer` (4.4a), `/api/rf/layer` (`GET` only), `/api/activity-keys` (`GET` only), `/api/favorites` (`GET` only), `/assets/...` |
+  | `GET`, `HEAD` | `/api/status`, `/api/auth/me`, `/api/auth/tokens` (11.6, own tokens only), `/api/activities`, `/api/sequences` (`GET` only), `/api/activity`, `/api/current_activity`, `/api/devices`, `/api/inventory`, `/api/ha-bridge`, `/api/ha-bridge/icons`, `/api/device-state` (13.5), `/api/activity/help` (4.11), `/api/icons`, `/api/icons/...`, `/api/icons/archive`, `/api/custom-icons`, `/api/plugins/app-themes` (PLUGINS.md), `/api/ui-remote-layout`, `/api/sleep-timer` (4.4a), `/api/rf/layer` (`GET` only), `/api/activity-keys` (`GET` only), `/api/favorites` (`GET` only), `/api/hubs` (`GET` only), `/assets/...` |
   | `POST` | `/api/auth/logout`, `/api/auth/tokens` (11.6, own tokens only), `/api/activity`, `/api/activity-start`, `/api/activity-stop`, `/api/activity-restart` (4.3b), `/api/poweroff`, `/api/activity-cancel`, `/api/activity/step-answer` (4.3a), `/api/device-power` (4.4b), `/api/activity/help/fix` (4.11), `/api/sleep-timer` (4.4a), `/api/sequences/run`, `/api/ir-send`, `/ir/send`, `/api/ir-raw`, `/api/button-press`, `/api/mqtt-publish`, `/api/bt-key`, `/api/bt-text`, `/api/bt-mouse`, `/api/v1/bt/mouse`, `/api/rf/layer`, `/api/activity-key`, `/api/favorite` |
   | `DELETE` | `/api/auth/tokens` (11.6, own tokens only), `/api/sleep-timer` (4.4a) |
 

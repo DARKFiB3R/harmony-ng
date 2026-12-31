@@ -21,6 +21,8 @@ python3 "$SCRIPT_DIR/test_activity_help_fix.py"
 # If steps in a sequence: save, import, start, Help, a restart, what a condition names (tests/test_orch_if.c has the machine's cases)
 python3 "$SCRIPT_DIR/test_activity_conditions.py"
 python3 "$SCRIPT_DIR/test_mdns.py"
+# GET /api/hubs: the other Hubs of the network, simulated on loopback
+python3 "$SCRIPT_DIR/test_hub_search.py"
 # tools/hub_discovery.py against the daemon's own mDNS and SSDP responders
 python3 "$SCRIPT_DIR/test_hub_discovery_daemon.py"
 python3 "$SCRIPT_DIR/test_import_validate.py"

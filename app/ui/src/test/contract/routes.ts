@@ -11,7 +11,7 @@ import { getHubSettings } from '../../lib/services/hubSettings';
 import { getCustomIcons, getIconNames } from '../../lib/services/icons';
 import { getKernelPackages } from '../../lib/services/kernelPackages';
 import { getMqttStatus } from '../../lib/services/mqtt';
-import { getNetworkStatus, scanWifi } from '../../lib/services/network';
+import { getNetworkStatus, getOtherHubs, scanWifi } from '../../lib/services/network';
 import { getMarketplace, getPlugins, getRepositories } from '../../lib/services/plugins';
 import { getRemoteLayouts } from '../../lib/services/remote-layouts';
 import { getRemoteConfig, getRfStatus } from '../../lib/services/rf';
@@ -40,7 +40,7 @@ import { customIconsFixture, iconNamesFixture } from '../fixtures/icons';
 import { inventoryFixture } from '../fixtures/inventory';
 import { irCaptureFixture, irReceivedFixture } from '../fixtures/ir';
 import { mqttStatusFixture, mqttStatusResponseFixture } from '../fixtures/mqttStatus';
-import { networkStatusFixture, wifiScanFixture } from '../fixtures/network';
+import { networkStatusFixture, otherHubsFixture, wifiScanFixture } from '../fixtures/network';
 import { marketplaceFixture, pluginsFixture } from '../fixtures/plugins';
 import { remoteDevicesFixture } from '../fixtures/remote';
 import { remoteConfigFixture } from '../fixtures/rfRemoteConfig';
@@ -115,6 +115,12 @@ export const CONTRACT_ROUTES: readonly ContractRoute[] = [
     call: scanWifi,
     type: resultOf('network', 'scanWifi'),
     fixture: wifiScanFixture,
+  },
+  {
+    route: 'GET /api/hubs',
+    call: (http) => getOtherHubs(http),
+    type: resultOf('network', 'getOtherHubs'),
+    fixture: otherHubsFixture,
   },
   // Also read by features/settings/system/overview.ts with the same type.
   {
@@ -249,9 +255,9 @@ export const CONTRACT_ROUTES: readonly ContractRoute[] = [
 ];
 
 /**
- * GETs the app sends that the check leaves out. `/api/wifi-scan` (a radio scan) and
- * `/api/plugins/marketplace` (a download of the repositories once its cache expired) are read:
- * they make the Hub work, but change nothing.
+ * GETs the app sends that the check leaves out. `/api/wifi-scan` (a radio scan), `/api/hubs` (a
+ * search of the network) and `/api/plugins/marketplace` (a download of the repositories once its
+ * cache expired) are read: they make the Hub work, but change nothing.
  */
 export const SKIPPED_ROUTES: readonly { route: string; reason: string }[] = [
   { route: 'GET /api/rf/sync', reason: 'makes the remotes redraw their activity display' },

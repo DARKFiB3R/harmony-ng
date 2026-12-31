@@ -635,7 +635,7 @@ const nl: Catalog = {
     token_kept:
       'De Hub kon het vorige toegangstoken van deze app niet verwijderen: een beheerder kan het intrekken bij Gebruikers en toegang.',
     web_only:
-      'Deze pagina praat alleen met de Hub die haar levert. Open voor een andere Hub zijn eigen adres of de Harmony-NG-app.',
+      'Deze pagina praat alleen met de Hub die haar levert. Een andere Hub kiezen opent zijn eigen pagina.',
   },
   scan: {
     title: 'Op dit netwerk',
@@ -648,6 +648,9 @@ const nl: Catalog = {
       other: '{checked} van {total} adressen gecontroleerd · {count} Hubs gevonden',
     },
     none: 'Geen Hub gevonden. Controleer of hij aan staat, of voer zijn adres in.',
+    none_other:
+      'Geen andere Hub gevonden. Controleer of hij aan staat, op hetzelfde netwerk zit en of zijn detectie aan staat.',
+    failed: 'De Hub kon het netwerk niet doorzoeken.',
     cancelled: 'Zoeken gestopt.',
     add: 'Toevoegen',
     add_named: '{name} toevoegen',

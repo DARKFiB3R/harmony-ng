@@ -136,3 +136,49 @@ describe('HubScan with Hubs found by the wrapped app', () => {
     expect(scan.found).toEqual([den]);
   });
 });
+
+describe('HubScan on a page a Hub serves', () => {
+  const den = { url: 'http://192.168.4.20:8089', host: '192.168.4.20', name: 'Den' };
+
+  it('tells a search that failed from one that found nothing, until the next one', async () => {
+    const find = vi.fn().mockRejectedValueOnce(new Error('503')).mockResolvedValueOnce([]);
+    const scan = new HubScan({ find });
+
+    await scan.start([]);
+    expect([scan.failed, scan.found, scan.running]).toEqual([true, [], false]);
+
+    const again = scan.start([]);
+    expect([scan.failed, scan.running]).toEqual([false, true]);
+    await again;
+    expect([scan.failed, scan.found]).toEqual([false, []]);
+  });
+
+  it('does not count a search that was stopped as failed', async () => {
+    const scan = new HubScan({
+      find: (signal) =>
+        new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason))),
+    });
+
+    const done = scan.start([]);
+    scan.cancel();
+    await done;
+
+    expect([scan.failed, scan.cancelled, scan.running]).toEqual([false, true, false]);
+  });
+
+  it('drops the late answer of a stopped search while the next one runs', async () => {
+    const answers: ((hubs: (typeof den)[]) => void)[] = [];
+    const scan = new HubScan({ find: () => new Promise((resolve) => answers.push(resolve)) });
+
+    const first = scan.start([]);
+    scan.cancel();
+    const second = scan.start([]);
+    answers[0]([den]);
+    await first;
+    expect([scan.found, scan.running, scan.cancelled]).toEqual([[], true, false]);
+
+    answers[1]([{ ...den, name: 'Study' }]);
+    await second;
+    expect([scan.found.map((hub) => hub.name), scan.running]).toEqual([['Study'], false]);
+  });
+});

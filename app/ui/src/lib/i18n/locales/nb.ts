@@ -633,7 +633,7 @@ const nb: Catalog = {
     token_kept:
       'Huben kunne ikke slette det forrige tilgangstokenet til denne appen: en administrator kan tilbakekalle det under Brukere og tilgang.',
     web_only:
-      'Denne siden kommuniserer bare med huben som leverer den. For å bruke en annen hub, åpne dens egen adresse eller Harmony-NG-appen.',
+      'Denne siden kommuniserer bare med huben som leverer den. Når du velger en annen hub, åpnes dens egen side.',
   },
   scan: {
     title: 'På dette nettverket',
@@ -646,6 +646,9 @@ const nb: Catalog = {
       other: '{checked} av {total} adresser sjekket · {count} huber funnet',
     },
     none: 'Fant ingen hub. Sjekk at den er på, eller skriv inn adressen.',
+    none_other:
+      'Fant ingen annen hub. Sjekk at den er på, på samme nettverk, og at oppdaging er på.',
+    failed: 'Huben kunne ikke søke i nettverket.',
     cancelled: 'Søket er stoppet.',
     add: 'Legg til',
     add_named: 'Legg til {name}',
