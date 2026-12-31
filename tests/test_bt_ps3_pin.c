@@ -707,25 +707,26 @@ static void test_pages(void) {
     printf("[-] btAutoReconnect=0 applies uniformly to every host on close\n");
     setup_hosts();
     g_hosts[1].connected = false;
+    g_hosts[1].manual_disconnect = false;
     g_hosts[1].profile = BT_PROFILE_KEYBOARD;
+    g_active_host_idx = 1;
     f = fopen(DEVICES_FILE, "w");
-    if (f) { fputs("{\"devices\":[{\"id\":\"2\",\"name\":\"Host B\",\"type\":\"BT\",\"bdaddr\":\"AA:BB:CC:DD:EE:02\",\"btAutoReconnect\":0}]}", f); fclose(f); }
+    if (f) { fputs("{\"devices\":[{\"id\":\"2\",\"name\":\"Host B\",\"type\":\"BT\",\"bdaddr\":\"00:11:22:33:44:02\",\"btAutoReconnect\":0}]}", f); fclose(f); }
     f = fopen(ACTIVITIES_FILE, "w");
     if (f) { fputs("{\"activities\":[{\"id\":\"10\",\"deviceIds\":[\"2\"]}]}", f); fclose(f); }
-    f = fopen(ACTIVITY_TARGET_FILE, "w");
-    if (f) { fputs("10\n", f); fclose(f); }
+    snprintf(s_activity, sizeof(s_activity), "10");
     g_host_reconnect_active = false;
     CHECK(host_auto_reconnect_disabled(ADDR_B), "host_auto_reconnect_disabled reports true for btAutoReconnect: 0");
     host_closed_reconnect();
     CHECK(!g_host_reconnect_active, "host_closed_reconnect skips keyboard host with btAutoReconnect: 0");
     f = fopen(DEVICES_FILE, "w");
-    if (f) { fputs("{\"devices\":[{\"id\":\"2\",\"name\":\"Host B\",\"type\":\"BT\",\"bdaddr\":\"AA:BB:CC:DD:EE:02\",\"btAutoReconnect\":1}]}", f); fclose(f); }
+    if (f) { fputs("{\"devices\":[{\"id\":\"2\",\"name\":\"Host B\",\"type\":\"BT\",\"bdaddr\":\"00:11:22:33:44:02\",\"btAutoReconnect\":1}]}", f); fclose(f); }
     CHECK(!host_auto_reconnect_disabled(ADDR_B), "host_auto_reconnect_disabled reports false for btAutoReconnect: 1");
     host_closed_reconnect();
     CHECK(g_host_reconnect_active, "host_closed_reconnect reconnects keyboard host with btAutoReconnect: 1");
-    g_host_reconnect_active = false;
+    stop_host_reconnect();
+    snprintf(s_activity, sizeof(s_activity), "1");
     unlink(ACTIVITIES_FILE);
-    unlink(ACTIVITY_TARGET_FILE);
     unlink(DEVICES_FILE);
 
     printf("[-] the status file lists the pages\n");
