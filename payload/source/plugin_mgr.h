@@ -181,9 +181,10 @@ cJSON *plugin_mgr_get_device_definition(const char *plugin_id);
 cJSON *plugin_mgr_get_manifest_item(const char *plugin_id, const char *key);
 
 /* The value for a command of a plugin device, checked against the slider or select its manifest
- * describes under this keyCode (cmd_control.h). From memory, so also for the key path. */
+ * describes under this keyCode (cmd_control.h). by: given instead of the value, how much a slider
+ * changes. From memory, so also for the key path. */
 cmd_value_result_t plugin_mgr_control_value(const char *plugin_id, const char *key_code, const cJSON *value,
-                                            int at_save, cmd_control_value_t *out);
+                                            const cJSON *by, int at_save, cmd_control_value_t *out);
 /* A copy of that slider's or select's fields (cmd_control_field_name()), those the manifest has.
  * NULL for a plain command or a plugin that is not installed; the caller deletes it */
 cJSON *plugin_mgr_control_fields(const char *plugin_id, const char *key_code);

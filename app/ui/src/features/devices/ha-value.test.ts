@@ -7,6 +7,7 @@ import {
   boundText,
   boundValue,
   changeOf,
+  changeRepeats,
   formValue,
   haValueSpec,
   heldWith,
@@ -318,11 +319,31 @@ describe('a plugin’s slider and select (docs/PLUGINS.md)', () => {
     expect(valueFromText(tenths, '21.3')).toBe(21.3);
   });
 
-  it('keeps a stored value it still shows, and takes no step yet', () => {
+  it('keeps a stored value it still shows', () => {
     expect(formValue(temperature, 99, '99')).toEqual({ value: 99 });
     expect(stepUnit(temperature)).toBe('°C');
-    expect(boundText(temperature, { by: 1 })).toBe('');
     expect(boundValue(temperature, { value: 20 }, '22')).toEqual({ value: 22 });
+  });
+
+  it('takes a step only where the manifest says so, once per press', () => {
+    const marked = (fields: object): HaValueSpec | null =>
+      haValueSpec(aircon, { name: 'S', kind: 'slider', by: true, ...fields } as DeviceCommand, []);
+    const target = marked({ range: [16, 30], step: 0.5, unit: '°C' });
+    const white = marked({ stateField: 'color_temp', range: [2000, 6500] });
+    expect(target).toMatchObject({ by: { unit: '°C', step: 0.5, max: 14 } });
+    expect(marked({})).toMatchObject({ by: { unit: '%', step: 1, max: 100 } });
+    expect(white).toMatchObject({ by: { unit: 'K', step: 1, max: 4500 } });
+
+    expect(boundText(target, { by: -1 })).toBe('by -1');
+    expect(boundValue(target, {}, 'by +1.3')).toEqual({ by: 1.5 });
+    expect(boundValue(target, {}, 'by -0.1')).toEqual({ by: -0.5 });
+    expect(boundProblem(target, 'by +15')).toBe('by_range');
+    expect(changeRepeats(target)).toBe(false);
+    expect(changeRepeats(marked({}))).toBe(false);
+
+    // Not marked, or not any more after an update: the stored step shows, and the Hub sends nothing.
+    expect(boundText(temperature, { by: 1 })).toBe('by +1');
+    expect(boundProblem(temperature, 'by +1', { by: 1 })).toBe('no_by');
   });
 });
 

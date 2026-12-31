@@ -173,7 +173,7 @@ Not in API.md:
 | Configuration files on a full flash or cut | `test_config_safe_writes.py`, `test_config_unreadable.py`, `test_atomic_file.c`, `test_config_snap.c` | asserted | |
 | Macros, command classes, timed holds | `test_hw_macro_and_classes.c`, `test_hw_hold.c`, `test_orch_holds.c`, `test_step_hold.py` | asserted | |
 | Plugins: install, signature, run, stop | `test_plugin_mgr.c`, `test_cmd_control.c`, `test_plugin_controls.py`, `test_plugin_datagrams.py`, `test_plugin_device_save.py`, `test_plugin_pair_listen.py` | asserted | |
-| Plugins: sliders and selects (`plugin_controls`, `plugin_light_color`) | `test_cmd_control.c`, `test_plugin_mgr.c`, `test_plugin_controls.py`, `test_rf_plugin_controls.c`, `test_rf_push_ha.c`, `test_rf_pending.c`, `test_remote_ha.c`, `test_device_state.c` (`assumed`) | asserted | |
+| Plugins: sliders and selects (`plugin_controls`, `plugin_light_color`, `plugin_value_by`) | `test_cmd_control.c`, `test_plugin_mgr.c`, `test_plugin_controls.py`, `test_rf_plugin_controls.c`, `test_rf_push_ha.c`, `test_rf_pending.c`, `test_remote_ha.c`, `test_device_state.c` (`assumed`) | asserted | |
 | Plugins: setup pages (`setup-page`, `setup`) | `test_plugin_setup.py` | asserted | |
 | Plugins: events from the Hub (`plugin_events`) | `test_plugin_events.py`, `test_plugin_events.c`, `test_device_command.c`, `test_device_state.c`, `test_ha_command.c`, `test_hub_events.c`, `test_plugin_mgr.c` | asserted | |
 

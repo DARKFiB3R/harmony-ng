@@ -279,8 +279,6 @@ void hw_bt_events_init(void);
 #define HW_ERR_VALUE_NOT_INT (-1021)
 #define HW_ERR_HA_BY_RANGE (-1022)       /* 400: "by" is no number other than 0, or came with a value */
 #define HW_ERR_HA_NO_BY (-1023)          /* 400: "by" for a slider the catalog does not mark, or a select */
-/* The largest "by" either way: the whole range of the widest slider, a white's kelvins (12.2) */
-#define HA_BY_MAX 65535
 #define HW_ERR_HA_NOT_EXPORTED_TEXT "not exported by Home Assistant"
 #define HW_ERR_HA_NO_BRIDGE_TEXT "Home Assistant not connected"
 #define HW_ERR_HA_AUTH_OFF_TEXT "Home Assistant devices need authentication"

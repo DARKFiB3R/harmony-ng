@@ -406,6 +406,7 @@ When a user triggers an action (via WebUI, touchscreen remote, Companion remote,
 | `action` | `string` | Action lifecycle verb: `"tap"`, `"press"`, `"repeat"`, or `"release"`. |
 | `value` | `number` | Numeric argument of the command, 0 when none was given. Set by `POST /api/ir-send` (`"value"`) and by an MQTT `command/<device>/<command>` payload that is a plain integer. A command with `"range": [min, max]` only receives values in that range: the Hub refuses others. For a [slider](#sliders-and-selects-kind) it is a number in its own unit, which can have a fraction, also from an MQTT payload such as `21.5`. |
 | `option` | `string` | The chosen text of a [select](#sliders-and-selects-kind), also from an MQTT payload such as `Cool`. Left out for every other command. |
+| `by` | `number` | Instead of `value`: how much a [slider](#changed-by-a-step-by) changes, only for one the manifest marks with `by`. Left out otherwise. |
 | `ts` | `number` | When `hub_daemon` queued the datagram: `CLOCK_MONOTONIC` in milliseconds (same clock in the plugin). A plugin may drop a `repeat` that waited too long. |
 | `config` | `object` | Configuration dictionary defined by the user in Device Studio. A device without a `config` object sends its own fields here, except `commands` and `inputs`. |
 
@@ -673,7 +674,7 @@ A command of `default_commands` or `optional_commands` may describe a control in
   { "name": "TempUp", "keyCode": "PLUGIN:my-aircon:TempUp" },
   { "name": "TempDown", "keyCode": "PLUGIN:my-aircon:TempDown" },
   { "name": "Temperature", "keyCode": "PLUGIN:my-aircon:Temperature",
-    "kind": "slider", "stateField": "level", "range": [16, 30], "step": 0.5, "unit": "°C" },
+    "kind": "slider", "stateField": "level", "range": [16, 30], "step": 0.5, "unit": "°C", "by": true },
   { "name": "Mode", "keyCode": "PLUGIN:my-aircon:Mode",
     "kind": "select", "stateField": "mode", "options": ["Auto", "Heat", "Cool", "Dry"] },
   { "name": "Vane", "keyCode": "PLUGIN:my-aircon:Vane",
@@ -695,6 +696,7 @@ A light can also have its white and its colour as sliders (capability `plugin_li
 | `stateField` | both | The field of the [state datagram](#optional-device-state-datagram-to-harmony_hub_socket) the control shows. `slider`: `level` (default), `volume`, `color_temp` (a light's white), `hue` (its colour) or `none`. `select`: `mode`, `fan_mode` or `none` (default). A control with `none` is drawn without a state, like `Vane` above. Each field other than `none` may appear only once in `default_commands` and `optional_commands` together, else the install is refused: give a second slider, such as a timer or the bass, `"stateField": "none"`. |
 | `range`, `step`, `unit` | `slider` | All three or none. `range` is two numbers from -999 to 9999, the lower one first; `step` is what one press of "+" adds, from a thousandth of the range to all of it; `unit` is 1 to 15 bytes of text. Fractions are allowed in `range` and `step`. A slider without them is a percentage: whole numbers from 0 to 100. A percentage, with `level`, `volume` or `none`, may have exactly `"range": [0, 100]` without `step` and `unit`. It means the same, and an older Hub then still checks the value. Any other `range`, and every `step` or `unit`, is refused on a slider with `volume`. With `color_temp` the `range` is required and stands alone: the warmest and the coldest white in kelvin, two whole numbers from 1 to 65535. It is the same for every device of the plugin, so for lights that differ take one that all of them reach: with a wider one, a key on a touchscreen remote stops at the coldest white of a light that ends earlier, instead of starting again at the warmest. With `hue` all three are refused: a colour is always 0 to 360 degrees. |
 | `options` | `select` | **Required.** 1 to 16 distinct texts of 1 to 31 bytes. |
+| `by` | `slider` | Optional (capability `plugin_value_by`): `true` when the plugin can change the slider by a step, see [Changed by a step](#changed-by-a-step-by). Refused on a select and with `stateField` `hue`. |
 
 Texts have no `<`, `>` or control characters. The Hub refuses the install of a manifest that breaks one of these rules. It also refuses a `kind` on a sequence (`macroSteps`) and together with `irKeyCode`, since an infrared code cannot carry the value.
 
@@ -716,6 +718,20 @@ A slider sends `value`, a select sends `option`:
 - `option` is the text exactly as in `options`.
 - `action` is always `tap`: a command with a `kind` arrives once, without a `release`, also from a key that is held.
 - The Hub refuses a value outside the range, an option that is not in the list, and a send without a value. The plugin gets no datagram then.
+
+##### Changed by a step (`by`)
+A key can change a slider instead of setting it, "2 °C warmer". The Hub sends such a key only for a slider whose entry has `"by": true`, because the plugin has to do the sum:
+
+```json
+{ "command": "Temperature", "action": "tap", "value": 0, "by": -0.5, "...": "..." }
+```
+
+- **Look for `by` first.** `value` is 0 then and means nothing. A datagram without `by` sets the slider to `value`, as before.
+- `by` is in the slider's own unit, below 0 for less, never 0. The Hub has moved it to whole steps, at least one: with the `step` 0.5, 1.3 arrives as 1.5 and 0.1 as 0.5. More than the whole `range` counts as the range.
+- Add it to the value the plugin sent or read last, and stop at the ends of the `range`. The Hub does no sum and does not check the result: the state it knows can be old, or there is none.
+- When the plugin knows no value, it should change nothing. An on-demand plugin has to keep the value itself, in `HARMONY_PLUGIN_DATA`.
+- A held key changes the slider once, a percentage too. The same `by` twice within 90 ms is one press.
+- Activity steps and power sequences set a value: they take no `by`. Neither does the MQTT topic `command/<device>/<command>`.
 
 ##### `range` with and without `kind`
 In both cases the Hub refuses a value outside the `range`. What differs:
@@ -755,10 +771,10 @@ An infrared device tells nobody what it did. Its plugin may still report what it
   - "+" stops at the last whole step. With the `range` `[16, 30]` and the `step` 4 that is 28: the 30 can only be sent from a key, an activity step or the web app. Choose a `step` that divides the range evenly to avoid this.
   - The remote shows at most two decimals. With a `step` below 0.01 the number can look the same after a press, although the value changed.
   - The remote shows a light's white to the nearest 10 K within its `range`, but sends the exact number: with `[2000, 6500]` one position shows 3130 K and sends 3134.
-- **Keys, screen buttons and activity steps** send a fixed value, chosen in the web app (`docs/API.md` 12.4, "Fixed values in bindings"). A held key sends it once. When an update of the plugin no longer allows a saved value, the binding keeps it, but a press sends nothing.
+- **Keys, screen buttons and activity steps** send a fixed value, chosen in the web app (`docs/API.md` 12.4, "Fixed values in bindings"). A held key sends it once. When an update of the plugin no longer allows a saved value, the binding keeps it, but a press sends nothing. A key or screen button can also change a slider by a step (`by`), when its entry has the mark.
 - **Web app:** its fields for that value and its web remote take the number in the slider's unit or one of the options.
 - **On a remote with older firmware,** the device page shows plain buttons. It has no value to send, so a slider or a select does nothing there. Keep plain commands for what matters most, such as `TempUp` and `TempDown` above.
-- **An older Hub** refuses a manifest whose `range` has fractions, and treats other controls as plain commands. One with `plugin_controls` but without `plugin_light_color` refuses a manifest with `color_temp` or `hue`. Set `min_harmony_version` when the plugin needs its controls.
+- **An older Hub** refuses a manifest whose `range` has fractions, and treats other controls as plain commands. One with `plugin_controls` but without `plugin_light_color` refuses a manifest with `color_temp` or `hue`. One without `plugin_value_by` ignores the mark `by`, and its keys only set a value. Set `min_harmony_version` when the plugin needs its controls.
 
 ---
 

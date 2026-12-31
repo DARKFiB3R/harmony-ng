@@ -209,8 +209,7 @@ const nl: Catalog = {
       'In stappen van {step}, tot {max} {unit}, vanaf de waarde die het apparaat dan heeft.',
     by_range:
       'Een getal tot {max} {unit}, groter dan 0. Tot dan wordt er zonder waarde opgeslagen en verstuurt de Hub niets.',
-    no_by:
-      'Home Assistant biedt nu geen stappen aan voor dit commando. De Hub verstuurt niets tot dat wel zo is.',
+    no_by: 'Dit commando biedt nu geen stappen aan. De Hub verstuurt niets tot dat wel zo is.',
   },
   device_new: {
     add: 'Apparaat toevoegen',

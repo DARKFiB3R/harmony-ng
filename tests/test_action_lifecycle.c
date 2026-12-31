@@ -47,7 +47,7 @@ static unsigned note_sent(const char *device, const char *ha_device, sr_kind_t k
     (void)device; (void)ha_device; (void)kind; (void)input; (void)macro;
     return 42;
 }
-cmd_value_result_t plugin_mgr_control_value(const char *plugin_id, const char *key_code, const cJSON *value, int at_save, cmd_control_value_t *out) { (void)plugin_id; (void)key_code; (void)value; (void)at_save; (void)out; return CMD_VALUE_PLAIN; }
+cmd_value_result_t plugin_mgr_control_value(const char *plugin_id, const char *key_code, const cJSON *value, const cJSON *by, int at_save, cmd_control_value_t *out) { (void)by; (void)plugin_id; (void)key_code; (void)value; (void)at_save; (void)out; return CMD_VALUE_PLAIN; }
 int plugin_mgr_is_on_demand(const char *plugin_id) { return plugin_id && strcmp(plugin_id, "ps5-wake") == 0; }
 int plugin_mgr_send_on_demand(const char *plugin_id, const char *json_payload, plugin_drop_fn drop, const char *req_id, unsigned seq) {
     (void)plugin_id;

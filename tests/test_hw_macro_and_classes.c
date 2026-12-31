@@ -73,7 +73,7 @@ int device_state_report(const cJSON *obj, int sender, cJSON **answer) {
     if (answer) *answer = NULL;
     return 200;
 }
-cmd_value_result_t plugin_mgr_control_value(const char *plugin_id, const char *key_code, const cJSON *value, int at_save, cmd_control_value_t *out) { (void)plugin_id; (void)key_code; (void)value; (void)at_save; (void)out; return CMD_VALUE_PLAIN; }
+cmd_value_result_t plugin_mgr_control_value(const char *plugin_id, const char *key_code, const cJSON *value, const cJSON *by, int at_save, cmd_control_value_t *out) { (void)by; (void)plugin_id; (void)key_code; (void)value; (void)at_save; (void)out; return CMD_VALUE_PLAIN; }
 int plugin_mgr_is_on_demand(const char *plugin_id) { (void)plugin_id; return 0; }
 int plugin_mgr_send_on_demand(const char *plugin_id, const char *json_payload, plugin_drop_fn drop, const char *req_id, unsigned seq) { (void)plugin_id; (void)json_payload; (void)drop; (void)req_id; (void)seq; return -1; }
 

@@ -65,12 +65,12 @@ export function savedKey(button: LayoutButton, devices: readonly Device[]): Remo
   // The fixed value of a Home Assistant slider or select (docs/API.md 12.4) goes with a Home
   // Assistant command only, as the legacy remote sends it (engine_views.js
   // `isHomeAssistantCommand`): another command would refuse a text or pass a number to a plugin. A
-  // plugin's own slider or select takes one too.
+  // plugin's own slider or select takes one, or a step, too.
   const homeAssistant =
     String(device.type).toLowerCase() === 'homeassistant' || command.transport === 'ha';
   const takesFixed = homeAssistant || pluginControl(device, command) !== null;
   const { value } = button;
-  const by = homeAssistant && typeof button.by === 'number' ? button.by : undefined;
+  const by = takesFixed && typeof button.by === 'number' ? button.by : undefined;
   const unit = by === undefined ? undefined : stepUnit(haValueSpec(device, command, devices));
   const fixed = typeof value === 'number' || typeof value === 'string' ? value : undefined;
   const binding: KeyBinding = {

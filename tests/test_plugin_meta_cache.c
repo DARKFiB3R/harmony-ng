@@ -35,10 +35,10 @@ int main(void) {
     /* the sliders of each too, also of the one without room in the cache */
     cmd_control_value_t taken;
     cJSON *half = cJSON_CreateNumber(50);
-    assert(plugin_mgr_control_value("od-a", "PLUGIN:od-a:L", half, 0, &taken) == CMD_VALUE_OK && taken.number == 50);
-    assert(plugin_mgr_control_value("od-b", "PLUGIN:od-b:L", half, 0, &taken) == CMD_VALUE_OK);
-    assert(plugin_mgr_control_value("od-c", "PLUGIN:od-c:L", half, 0, &taken) == CMD_VALUE_OK);
-    assert(plugin_mgr_control_value("od-none", "PLUGIN:od-none:L", half, 0, &taken) == CMD_VALUE_NOT_INSTALLED);
+    assert(plugin_mgr_control_value("od-a", "PLUGIN:od-a:L", half, NULL, 0, &taken) == CMD_VALUE_OK && taken.number == 50);
+    assert(plugin_mgr_control_value("od-b", "PLUGIN:od-b:L", half, NULL, 0, &taken) == CMD_VALUE_OK);
+    assert(plugin_mgr_control_value("od-c", "PLUGIN:od-c:L", half, NULL, 0, &taken) == CMD_VALUE_OK);
+    assert(plugin_mgr_control_value("od-none", "PLUGIN:od-none:L", half, NULL, 0, &taken) == CMD_VALUE_NOT_INSTALLED);
     cJSON_Delete(half);
     plugin_mgr_shutdown();
     assert(system("rm -rf '" HARMONY_PLUGIN_ROOT "' '" HARMONY_PLUGINS_RUN_DIR "'") == 0);
