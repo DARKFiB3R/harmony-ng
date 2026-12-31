@@ -3455,6 +3455,15 @@ const es: Catalog = {
     fail_cert_name: 'El certificado del broker es para otra dirección que la de arriba.',
     fail_clock:
       'El reloj del Hub aún no está en hora y no puede comprobar el certificado. Lo vuelve a intentar solo.',
+    command_role: 'Los comandos por MQTT pueden',
+    command_role_admin: 'Hacer todo',
+    command_role_user: 'Hacer solo lo que puede un usuario',
+    command_role_hint:
+      'Un usuario controla los dispositivos y las actividades, no los ajustes del Hub. Las entidades de Home Assistant que necesitan más se eliminan.',
+    trust_hint_user:
+      'Quien pueda publicar en el broker puede usar los dispositivos y las actividades, y la conexión no está cifrada: usa un broker en una red de confianza.',
+    trust_hint_user_tls:
+      'Quien pueda publicar en el broker puede usar los dispositivos y las actividades: da cuentas solo a personas y dispositivos de confianza.',
   },
   ha: {
     title: 'Home Assistant',

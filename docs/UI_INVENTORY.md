@@ -418,7 +418,7 @@ Legacy: `#view-mqtt`, `app/app_settings_system.js`. Retired v3 UI: `views/setup/
 
 | ID | Function | Legacy source | the retired v3 UI | Target | New app |
 |---|---|---|---|---|---|
-| 12.01 | Broker: enabled, host, port, user, password (blank keeps it), base topic, client id, discovery prefix, HA discovery, TLS with its certificate check and own certificate (new app only); status badge, and why the Hub cannot connect (new app only) | `#mqttForm`, `saveMqttSettings` | 🟡 no enabled switch, no client id | 7.6 Integrations | ☑ #515 |
+| 12.01 | Broker: enabled, host, port, user, password (blank keeps it), base topic, client id, discovery prefix, HA discovery, TLS with its certificate check and own certificate (new app only), what commands from MQTT may do (new app only); status badge, and why the Hub cannot connect (new app only) | `#mqttForm`, `saveMqttSettings` | 🟡 no enabled switch, no client id | 7.6 Integrations | ☑ #515 |
 | 12.02 | Supported topics reference (send command, channel, sync, activity, config, state) | `#mqttTopicsGuide` | ❌ | ? 7.6 Integrations | ☑ #515 |
 | 12.03 | `scripts.yaml` example for `harmony_send_command` | `index.html` | ✅ | ? 7.6 Integrations | ☑ #515 |
 | 12.04 | Action builder: device, commands queue (move, remove, clear), delay, hold, repeats, indent, device id; YAML preview, copy, test on the Hub | `#haActionBuilderCard` | ✅ | ? 7.6 Integrations | ☑ #515 |

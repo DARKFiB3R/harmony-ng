@@ -20,7 +20,12 @@
   import type { InventoryStore } from '../../../lib/services/inventory.svelte';
   import { getMqttStatus, saveMqtt } from '../../../lib/services/mqtt';
   import type { SessionStore } from '../../../lib/services/session.svelte';
-  import type { MqttStatus, MqttStatusResponse, MqttTlsVerify } from '../../../lib/services/types';
+  import type {
+    MqttCommandRole,
+    MqttStatus,
+    MqttStatusResponse,
+    MqttTlsVerify,
+  } from '../../../lib/services/types';
   import ActionBuilder from './ActionBuilder.svelte';
   import HaBridgeSection from './HaBridgeSection.svelte';
   import HomeAssistantSection from './HomeAssistantSection.svelte';
@@ -30,6 +35,7 @@
     mqttFailure,
     mqttForm,
     mqttStatusOf,
+    mqttTrustHint,
     setTls,
     type MqttForm,
   } from './mqtt-form';
@@ -134,7 +140,7 @@
   {#if failure}
     <div class="failure"><Banner tone="warning" message={failure} /></div>
   {/if}
-  <p class="hint">{t(savedForm.tls ? 'mqtt.trust_hint_tls' : 'mqtt.trust_hint')}</p>
+  <p class="hint">{mqttTrustHint(savedForm)}</p>
 
   <div class="switches">
     <SwitchRow label={t('mqtt.enabled')} bind:checked={form.enabled} />
@@ -201,6 +207,17 @@
       hidePasswordLabel={t('actions.hide_password')}
       bind:value={form.password}
     />
+    {#if saved.commandRole !== undefined}
+      <SelectField
+        label={t('mqtt.command_role')}
+        options={[
+          { value: 'admin', label: t('mqtt.command_role_admin') },
+          { value: 'user', label: t('mqtt.command_role_user') },
+        ]}
+        hint={t('mqtt.command_role_hint')}
+        bind:value={() => form.commandRole, (role) => (form.commandRole = role as MqttCommandRole)}
+      />
+    {/if}
     <TextField
       label={t('mqtt.base_topic')}
       autocomplete="off"
@@ -239,6 +256,7 @@
   <HomeAssistantSection
     {http}
     {baseTopic}
+    commandRole={live?.commandRole}
     canRediscover={live?.connected === true && live.haDiscovery}
   />
 

@@ -54,6 +54,7 @@ async function fakeHub(page: Page) {
     baseTopic: hub.mqtt.baseTopic,
     v2: true,
     tls: hub.mqtt.tls === true,
+    commandRole: hub.mqtt.commandRole ?? 'admin',
   });
   // The snapshot's `mqtt_status` carries the two switches (docs/API.md 10.13a)...
   const mqttStatus = () => ({
@@ -376,6 +377,19 @@ test.describe('Integrations page', () => {
       );
     }
     await expect(page.getByText(/certificate is for another address/).first()).toBeVisible();
+  });
+
+  test('limits what commands from MQTT may do', async ({ page }) => {
+    const hub = await fakeHub(page);
+    await page.goto('/#/settings/integrations');
+    const role = page.getByRole('combobox', { name: 'Commands from MQTT may' });
+    await expect(role).toHaveValue('admin');
+    await role.selectOption('user');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByText('MQTT settings saved: the Hub connects again.')).toBeVisible();
+    expect(hub.posts).toEqual([{ path: '/api/mqtt-save', body: { commandRole: 'user' } }]);
+    await expect(role).toHaveValue('user');
+    await expect(page.getByText(/^Anyone who can publish/)).toContainText('devices and activities');
   });
 
   test('builds a Home Assistant action, tests it on the Hub, and asks for rediscovery', async ({

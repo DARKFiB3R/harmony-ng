@@ -5658,9 +5658,11 @@ payload once, so brokers drop them (marker `/data/harmony/mqtt_v2_migrated`). Th
 discovery entities, the inbound command topics of the first MQTT layer and the pulse of MQTT-type
 devices are kept (below).
 
-**The broker is trusted as admin.** Commands that arrive over MQTT run with the admin role, including
-`update_apply`, and without `tls` the connection is plain TCP (user name and password in clear text).
-Anyone who can publish to the broker, or read the credentials on the way to it, controls the Hub. Use a broker
+**The broker is trusted as admin, unless `commandRole` says `user`.** By default commands that arrive over
+MQTT run with the admin role, including `update_apply`: anyone who can publish to the broker controls the
+Hub. With `commandRole` `user` they may do what the `user` role may (Roles below), which is still every
+device and activity. Without `tls` the connection is plain TCP (user name and password in clear text), so
+the credentials can be read on the way to the broker. Use a broker
 account and ACLs that only the Hub and trusted clients have, on a trusted network. The global topic
 `harmony/ir/pronto` sends any Pronto code it receives. When built with `HARMONY_NOW_PLAYING_V2=1`
 (capability `now_playing`), `<base>/cmd` also accepts action `media_control` (`docs/NOW_PLAYING_DESIGN.md` 3).
@@ -5678,6 +5680,7 @@ account and ACLs that only the Hub and trusted clients have, on a trusted networ
     "clientId": "harmony_hub_35959123456",
     "discoveryPrefix": "homeassistant",
     "haDiscovery": true,
+    "commandRole": "admin",
     "tls": true,
     "tlsVerify": "ca",
     "tlsCa": "-----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----"
@@ -5685,6 +5688,8 @@ account and ACLs that only the Hub and trusted clients have, on a trusted networ
   ```
   - `enabled`: when neither the request nor the stored file has it, the save turns MQTT on.
   - `port`: a value of 0 or less is stored as 1883, also with `tls` (brokers mostly use 8883 for it: send it).
+  - `commandRole`: `admin` (default) or `user`, what commands from the broker may do: see Roles below.
+    `400` for anything else. A stored file without it, or with another value, means `admin`.
   - `tls` (default false), `tlsVerify` and `tlsCa`: see TLS below. `400` when `tlsVerify` is unknown,
     when `tlsCa` is no PEM certificate, holds a private key or is over 16 KB, and for `tlsVerify` `ca`
     without a `tlsCa`. An empty `tlsCa` removes the stored one.
@@ -5730,9 +5735,36 @@ supported. The Hub tries again after 5, 10, 20, 40, then every 60 s, as without 
 An older firmware does not know `tls`: after going back to one, it connects to the same port in clear.
 Turn MQTT off first if that matters.
 
+#### Roles
+With `commandRole` `user`, a command from the broker may do what a `user` account may (11.5, the same
+table), whatever the Hub's own accounts are:
+
+| Topic | Checked as | `user` |
+| --- | --- | --- |
+| `<base>/cmd` | the action, as on the WebSocket (11.5) | the actions a `user` token may send; the others are answered `403` "Forbidden: Admin access required" |
+| `<base>/ir/raw` | the action `ir_raw` | yes |
+| `<base>/activity/set` | `POST /api/activity` | yes |
+| `<base>/send_command`, `<base>/command/<device>/<command>`, `harmony/ir/pronto` | `POST /api/ir-send` | yes |
+| `<base>/sleep_timer/set` | `POST /api/sleep-timer` | yes |
+| `<base>/led/set` | `POST /api/settings` | no |
+| `<base>/sync` | `POST /api/sync` | no |
+| `<base>/remote/<n>/sleep`, `<base>/remote/sleep` | `POST /api/rf/sleep` | no |
+| `<base>/device_state/report` | `POST /api/device-state` | no |
+| `<discoveryPrefix>/status` | no command: Home Assistant's birth message | yes |
+
+A refused topic other than `<base>/cmd` has no answer: the Hub logs it, as a warning at most once a minute.
+What the Hub publishes is not limited: the state topics, MQTT-type devices, `mqtt_publish` (1.10) and the
+messages of plugins. A message the Hub itself publishes to one of the topics above comes back from the
+broker as anyone's does, and has this role. The discovery entities whose command needs admin are left out
+(Home Assistant discovery below). A save applies at once.
+
+An older firmware does not know `commandRole`: after going back to one, commands run as admin again. It
+keeps the stored value, which counts again after the next update.
+
 #### `GET /api/mqtt-status`
-`{"ok": true, "connected": true, "broker": "...", "port": 1883, "baseTopic": "harmony/hub", "v2": true, "tls": false, "defaultClientId": "harmony_hub_35959123456", "config": {...}}`. `config` is the stored MQTT settings without the password (`has_password` tells whether one is stored; saving with an empty password keeps it); its `clientId` is `harmony-local-mqtt` when the file has none. `defaultClientId` is the id a first save stores when it sends none. `tls` says whether the connection
-uses TLS (false while MQTT is off; missing on a Hub without this feature). `tlsCa` is in `config`: a
+`{"ok": true, "connected": true, "broker": "...", "port": 1883, "baseTopic": "harmony/hub", "v2": true, "commandRole": "admin", "tls": false, "defaultClientId": "harmony_hub_35959123456", "config": {...}}`. `config` is the stored MQTT settings without the password (`has_password` tells whether one is stored; saving with an empty password keeps it); its `clientId` is `harmony-local-mqtt` when the file has none. `defaultClientId` is the id a first save stores when it sends none. `tls` says whether the connection
+uses TLS (false while MQTT is off; missing on a Hub without this feature). `commandRole` is the role commands from
+the broker run with now (missing on a Hub without the setting, which always uses admin; in `config` only once saved). `tlsCa` is in `config`: a
 certificate is not secret.
 
 While the Hub cannot connect, `error` is the reason of the last attempt and `errorMessage` says it in
@@ -5770,7 +5802,7 @@ The Hub pings the broker every 30 s. When a ping stays without an answer until t
 | `<base>/rf` | yes | 1 | `rf_status` (10.12) |
 | `<base>/sleep_timer` | yes | 1 | `sleep_timer` (10.13e): the sleep timer's state (4.4a), `active` false when none runs; published with the current state at every connect and `sync`, so a restart replaces an old `active: true` |
 | `<base>/device_state` | yes | 1 | `{"type":"device_state_list","ts","devices":[...]}`: every device state entry (13.5), rebuilt from the Hub's list each time; published at most once a second after a change, at every connect and `sync`, and once the Hub clock is set or steps (`since` was `null` before) |
-| `<base>/device_state/report` | in | 0 or 1 | a device state report (13.4), the object of `POST /api/device-state`; the broker is trusted as admin, there is no reply: a refusal is logged on the Hub. A packet over 8 KiB is dropped. Publish without retain: a retained report, which the broker replays at every subscribe, is ignored |
+| `<base>/device_state/report` | in | 0 or 1 | a device state report (13.4), the object of `POST /api/device-state`; for `commandRole` `admin` only, there is no reply: a refusal is logged on the Hub. A packet over 8 KiB is dropped. Publish without retain: a retained report, which the broker replays at every subscribe, is ignored |
 | `<base>/config` | yes | 1 | `{"type":"config","files":{mtimes},"inventory_version":"<8 hex>","ts"}` |
 | `<base>/led` | yes | 1 | `{"type":"led","mode":"green","night":false,"value":4}`: the front light ([HUB_LED.md](HUB_LED.md)): `mode` the `led_mode` setting (1.9) as `green`, `amber`, `red` or `off`, `night` whether the night window keeps it off now, `value` the light it shows when nothing else uses it (`hub_led.h`); published on connect, on `<base>/sync` and when one of them changes |
 | `<base>/ha_bridge` | yes | 1 | `ha_bridge` (12.6): the Home Assistant bridge's status; published on connect, on `<base>/sync` and with every `ha_bridge` event |
@@ -5882,9 +5914,13 @@ before v2 are kept. All entities belong to one device (identifiers: `ident` and
 | sensor `Firmware` (diagnostic) | `hub.version` | |
 | sensor `IR Devices`, `IR Commands` (diagnostic) | `hub.device_count`, `hub.command_count` | |
 | button `Power Off` | | `<base>/activity/set` = `PowerOff` |
-| button `Sync` (config) | | `<base>/sync` |
-| button `Remote 1 Sleep`, `Remote 2 Sleep` (config) | | `<base>/remote/<n>/sleep` |
-| select `Front light` (config; options `green`, `amber`, `red`, `off`) | `led.mode` | `<base>/led/set` |
+| button `Sync` (config), admin | | `<base>/sync` |
+| button `Remote 1 Sleep` to `Remote 6 Sleep` (config), admin | | `<base>/remote/<n>/sleep` |
+| select `Front light` (config; options `green`, `amber`, `red`, `off`), admin | `led.mode` | `<base>/led/set` |
+
+With `commandRole` `user` the entities marked admin are not announced, as their commands would be
+refused: the Hub publishes empty payloads to their topics, so Home Assistant removes those it had. They
+come back when `commandRole` is `admin` again.
 
 The harmony-ng Home Assistant integration does not use these entities; they are for installations
 that drive the Hub through the MQTT integration only.
@@ -6662,7 +6698,7 @@ fields:
 `branch`, or a value such as `pr:317`) and answers with its fields (`channel`, `channel_value`,
 `channel_pr`, `channel_branch`), or its error code: admin only (a user-role token gets `403`), a
 development channel refused while authentication is off (`403`) or without a development key
-(`400`), `409` while an update runs. MQTT commands run as admin (the broker is trusted, the
+(`400`), `409` while an update runs. MQTT commands run with the role `commandRole` gives (8.1; admin by default, the
 Hub's accounts do not count there), and the authentication rule applies to them too. Over MQTT a
 development channel is also refused (`403`) unless the Hub logs in to the broker with a user name
 and a password (MQTT settings): a broker without accounts lets every device on the network
@@ -7154,11 +7190,11 @@ One event per command the Hub sends to a device, whatever started it, with its o
 #### 10.13a MQTT Status
 The broker connection state, pushed when hub_daemon starts, when the client connects or loses the
 broker, after `POST /api/mqtt-save`, and when the reason it cannot connect changes (`error` and
-`errorMessage`, 8.1; missing otherwise). `broker` is empty while MQTT is disabled. Both web UIs
+`errorMessage`, 8.1; missing otherwise). `commandRole` is what commands from the broker may do (8.1). `broker` is empty while MQTT is disabled. Both web UIs
 update the MQTT page's badge from it.
 ```json
 {"type": "mqtt_status", "seq": 23, "ts": 1762387200, "enabled": true, "connected": true,
- "broker": "192.168.1.50", "port": 1883, "baseTopic": "harmony/hub", "haDiscovery": true, "tls": false}
+ "broker": "192.168.1.50", "port": 1883, "baseTopic": "harmony/hub", "haDiscovery": true, "commandRole": "admin", "tls": false}
 ```
 
 #### 10.14 Snapshot
@@ -8635,7 +8671,7 @@ Ways in, all with the same object:
 - WebSocket action `device_state` (admin), with `msgId`; the reply is an `ack` with the fields
   of the REST answer;
 - `POST /api/device-state` (admin);
-- MQTT `<base>/device_state/report` (the broker is trusted as admin, 8.1; no reply). A report
+- MQTT `<base>/device_state/report` (refused with `commandRole` `user`, 8.1; no reply). A report
   that comes with the retain flag is ignored, here and as the `device_state` action on `<base>/cmd`: the broker replays it at every subscribe, and after a
   Hub restart it would show an old state as fresh (rules 3 and 5);
 - for `plugin`, the plugin's state datagram sent to `HARMONY_HUB_SOCKET` (`/tmp/plugins/hub.sock`, roadmap 1.5).

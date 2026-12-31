@@ -3446,6 +3446,15 @@ const nn: Catalog = {
     fail_cert_name: 'Sertifikatet til meklaren gjeld ei anna adresse enn den over.',
     fail_clock:
       'Klokka til huben er ikkje stilt enno, så ho kan ikkje sjekke sertifikatet. Huben prøver igjen av seg sjølv.',
+    command_role: 'Kommandoar frå MQTT kan',
+    command_role_admin: 'Gjere alt',
+    command_role_user: 'Berre gjere det ein brukar kan',
+    command_role_hint:
+      'Ein brukar styrer einingar og aktivitetar, ikkje innstillingane til huben. Home Assistant-entitetane som treng meir, blir fjerna.',
+    trust_hint_user:
+      'Alle som kan publisere til meklaren, kan bruke einingane og aktivitetane, og tilkoplinga er ikkje kryptert: bruk ein meklar på eit klarert nettverk.',
+    trust_hint_user_tls:
+      'Alle som kan publisere til meklaren, kan bruke einingane og aktivitetane: gi berre konto til personar og einingar du stoler på.',
   },
   ha: {
     title: 'Home Assistant',

@@ -3501,6 +3501,15 @@ const fr: Catalog = {
     fail_cert_name: 'Le certificat du broker est fait pour une autre adresse que celle ci-dessus.',
     fail_clock:
       'L’horloge du Hub n’est pas encore à l’heure, il ne peut pas vérifier le certificat. Il réessaie tout seul.',
+    command_role: 'Les commandes MQTT peuvent',
+    command_role_admin: 'Tout faire',
+    command_role_user: 'Faire seulement ce que peut un utilisateur',
+    command_role_hint:
+      'Un utilisateur contrôle les appareils et les activités, pas les réglages du Hub. Les entités Home Assistant qui demandent plus sont retirées.',
+    trust_hint_user:
+      'Quiconque peut publier sur le broker peut utiliser les appareils et les activités, et la connexion n’est pas chiffrée : utilisez un broker sur un réseau de confiance.',
+    trust_hint_user_tls:
+      'Quiconque peut publier sur le broker peut utiliser les appareils et les activités : ne donnez de compte qu’aux personnes et aux appareils de confiance.',
   },
   ha: {
     title: 'Home Assistant',

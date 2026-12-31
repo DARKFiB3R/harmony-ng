@@ -24,11 +24,13 @@ void get_local_ip(const char *mqtt_host, char *buf, size_t buflen);
 void get_device_and_command_counts(int *dev_count, int *cmd_count);
 /* Home Assistant MQTT discovery on the v2 topics: the entities read <base>/activity_state and
  * <base>/hub and write the alias command topics (<base>/activity/set, sync, remote/<n>/sleep).
- * The object ids are those of the first MQTT layer, so entities created before v2 are kept. */
+ * The object ids are those of the first MQTT layer, so entities created before v2 are kept.
+ * admin_commands 0: the broker's commands run as a user, so the entities whose command needs the
+ * admin role are cleared instead. */
 void publish_ha_discovery(const char *cid, const char *name, const char *hub_id,
                           const char *base_topic, const char *discovery_prefix,
                           const char *status_topic, const char *mqtt_host,
-                          int ha_discovery_enabled);
+                          int ha_discovery_enabled, int admin_commands);
 /* Empty retained payloads on every discovery topic (discovery turned off) */
 void clear_ha_discovery(const char *cid, const char *discovery_prefix);
 
