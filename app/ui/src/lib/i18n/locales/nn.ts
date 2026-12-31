@@ -2516,6 +2516,9 @@ const nn: Catalog = {
     bt_key_hold_hint:
       'Kor lenge kvart Bluetooth-trykk blir halde inne før det blir sleppt (10–1000 ms, standard 40 ms). Verkar ikkje på eksplisitte lange trykk.',
     bt_key_hold_invalid: 'Skriv inn eit heiltal mellom 10 og 1000 ms.',
+    bt_keep_bond: 'Behald binding når verten ikkje ber om det',
+    bt_keep_bond_detail:
+      'Held på SSP-bindingsflagget til Hub-en dersom denne verten sender inga binding under paring, slik at begge sider lagrar koplingsnøkkelen.',
     calibrate: 'Mål forseinkinga',
     calibrate_intro:
       'Slå av eininga, og start så: huben sender kommandoen nedanfor og måler kor lang tid verten brukar på å kople til.',
@@ -3683,6 +3686,9 @@ const nn: Catalog = {
     pages: 'Det huben sender til verten',
     pages_hint:
       'Tastatur, fjernkontroll- og medietastar (piler, volum, avspeling) og mus. La tastaturet vere av for ein TV som skjuler skjermtastaturet sitt medan eit tastatur er tilkopla.',
+    keep_bond: 'Behald binding når verten ikkje ber om det',
+    keep_bond_detail:
+      'Held på SSP-bindingsflagget til Hub-en dersom verten sender inga binding under denne paringa, slik at begge sider lagrar koplingsnøkkelen.',
     page_keyboard: 'Tastatur',
     page_media: 'Fjernkontroll- og medietastar',
     page_mouse: 'Mus',

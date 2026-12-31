@@ -121,20 +121,40 @@ def main():
         cfg["devices"] += [
             {"id": "91", "name": "Good", "type": "BT", "bdaddr": "AA:BB:CC:DD:EE:91",
              "btVendorId": "0x000D", "btProductId": 4660, "btName": "  Good TV  ", "btKeyHoldMs": 120,
+             "btKeepBond": True,
              "commands": [{"name": "Home", "keyCode": "HID:0C:0223"}]},
             {"id": "92", "name": "Bad", "type": "BT", "bdaddr": "AA:BB:CC:DD:EE:92",
              "btVendorId": "0x10000", "btProductId": 70000, "btName": "a\nb", "btKeyHoldMs": 5000,
+             "btKeepBond": "maybe",
              "commands": [{"name": "Home", "keyCode": "HID:0C:0223"}]},
         ]
         with HubHarness(port=PORT_LOAD, extra_config_files={"devices.json": cfg}) as hub:
             good = find_dev(hub, "91") or {}
             bad = find_dev(hub, "92") or {}
             check(good.get("btVendorId") == 13 and good.get("btProductId") == 4660
-                  and good.get("btName") == "Good TV" and good.get("btKeyHoldMs") == 120,
+                  and good.get("btName") == "Good TV" and good.get("btKeyHoldMs") == 120
+                  and good.get("btKeepBond") is True,
                   "valid fields kept, the name trimmed", good)
             check("btVendorId" not in bad and "btProductId" not in bad and "btName" not in bad
-                  and "btKeyHoldMs" not in bad,
+                  and "btKeyHoldMs" not in bad and "btKeepBond" not in bad,
                   "invalid fields left out, so the Hub defaults apply", bad)
+            print("[-] btKeepBond save validation and removal")
+            st, r = hub.http_post("/api/device-save", {"id": "92", "btKeepBond": True})
+            check(st == 200 and (find_dev(hub, "92") or {}).get("btKeepBond") is True,
+                  "btKeepBond=true saved", (st, r))
+            st, r = hub.http_post("/api/device-save", {"id": "92", "btKeepBond": 0})
+            check(st == 200 and "btKeepBond" not in (find_dev(hub, "92") or {}),
+                  "btKeepBond=0 clears field", (st, r))
+            st, r = hub.http_post("/api/device-save", {"id": "92", "btKeepBond": 1})
+            check(st == 200 and (find_dev(hub, "92") or {}).get("btKeepBond") is True,
+                  "btKeepBond=1 saved as true", (st, r))
+            for bad_kb in ("maybe", 2, []):
+                st, r = hub.http_post("/api/device-save", {"id": "92", "btKeepBond": bad_kb})
+                check(st == 400 and (find_dev(hub, "92") or {}).get("btKeepBond") is True,
+                      "btKeepBond=%r: 400 and old value kept" % (bad_kb,), (st, r))
+            st, r = hub.http_post("/api/device-save", {"id": "92", "btKeepBond": None})
+            check(st == 200 and "btKeepBond" not in (find_dev(hub, "92") or {}),
+                  "btKeepBond=null clears field", (st, r))
     except Exception as e:  # noqa: BLE001
         print("[-] FAIL: test_bt_identity_api: %s: %s" % (type(e).__name__, e))
         failed += 1

@@ -1078,6 +1078,33 @@ cJSON *device_combine_build(const cJSON *devices, const cJSON *sources, const cJ
         }
     }
     if (combine_inputs(out, src, ids, n, map, inputs, err, err_sz) != 0) goto fail;
+    /* Preserve a paired Bluetooth host address and its bt* host settings when exactly one distinct
+     * address is present across sources (e.g. a plugin device linked to a Bluetooth host). Copy
+     * from every source carrying that address without overwriting a value set by an earlier one. */
+    if (!cJSON_GetObjectItemCaseSensitive(out, "bdaddr")) {
+        const char *found_bd = NULL;
+        int bd_count = 0;
+        for (int i = 0; i < n; i++) {
+            const char *bd = str_of(src[i], "bdaddr");
+            if (bd && bd[0]) {
+                if (!found_bd || strcasecmp(found_bd, bd) != 0) bd_count++;
+                found_bd = bd;
+            }
+        }
+        if (bd_count == 1 && found_bd) {
+            for (int i = 0; i < n; i++) {
+                const char *bd = str_of(src[i], "bdaddr");
+                if (!bd || strcasecmp(bd, found_bd) != 0) continue;
+                const cJSON *e;
+                cJSON_ArrayForEach(e, src[i]) {
+                    if (!e->string) continue;
+                    if (strncmp(e->string, "bt", 2) != 0 && strcmp(e->string, "bdaddr") != 0) continue;
+                    if (cJSON_GetObjectItemCaseSensitive(out, e->string)) continue;
+                    cJSON_AddItemToObject(out, e->string, cJSON_Duplicate(e, 1));
+                }
+            }
+        }
+    }
     for (int i = 0; i < n; i++) cJSON_Delete(src[i]);
     *remap = map;
     return out;

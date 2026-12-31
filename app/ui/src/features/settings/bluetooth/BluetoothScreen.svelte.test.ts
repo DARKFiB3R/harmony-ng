@@ -175,6 +175,29 @@ describe('BluetoothScreen', () => {
     ]);
   });
 
+  it('sends keepBond when enabled in the pairing form', async () => {
+    const { http } = setup();
+    await screen.findByText('Television');
+    const form = within(screen.getByRole('form', { name: 'Pairing' }));
+    await userEvent.selectOptions(form.getByLabelText('Device to link the host to'), '2002');
+    await userEvent.click(form.getByRole('switch', { name: /Keep bond when host asks for none/ }));
+    await userEvent.click(form.getByRole('button', { name: 'Start pairing' }));
+
+    expect(posts(http)).toEqual([
+      [
+        '/api/bt-pairing',
+        {
+          enable: true,
+          name: 'Harmony Keyboard',
+          deviceId: '2002',
+          profile: 'keyboard',
+          pages: ['keyboard', 'media', 'mouse'],
+          keepBond: true,
+        },
+      ],
+    ]);
+  });
+
   it('disconnects every host', async () => {
     const { http } = setup();
     await userEvent.click(await screen.findByRole('button', { name: 'Disconnect all' }));

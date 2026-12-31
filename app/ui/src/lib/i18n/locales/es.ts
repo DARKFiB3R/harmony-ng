@@ -2520,6 +2520,9 @@ const es: Catalog = {
     bt_key_hold_hint:
       'Cuánto tiempo se mantiene pulsada cada tecla Bluetooth antes de soltarla (10–1000 ms, 40 ms por defecto). No afecta a pulsaciones prolongadas explícitas.',
     bt_key_hold_invalid: 'Introduce un número entero entre 10 y 1000 ms.',
+    bt_keep_bond: 'Mantener vinculación aunque el host no la pida',
+    bt_keep_bond_detail:
+      'Mantiene el indicador de vinculación SSP del Hub si este host envía sin vinculación al emparejar, para que ambos lados guarden la clave.',
     calibrate: 'Medir la espera',
     calibrate_intro:
       'Apaga el dispositivo e inicia: el Hub envía el comando de abajo y mide cuánto tarda el host en conectarse.',
@@ -3697,6 +3700,9 @@ const es: Catalog = {
     pages: 'Lo que el Hub envía al host',
     pages_hint:
       'Teclado, teclas de mando y multimedia (flechas, volumen, reproducción) y ratón. Deja el teclado desactivado para un televisor que oculta su teclado en pantalla mientras hay un teclado conectado.',
+    keep_bond: 'Mantener vinculación aunque el host no la pida',
+    keep_bond_detail:
+      'Mantiene el indicador de vinculación SSP del Hub si el host envía sin vinculación durante este emparejamiento, para que ambos lados guarden la clave.',
     page_keyboard: 'Teclado',
     page_media: 'Teclas de mando y multimedia',
     page_mouse: 'Ratón',

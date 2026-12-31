@@ -3,6 +3,7 @@
   import Button from '../../../lib/components/Button.svelte';
   import RadioGroup from '../../../lib/components/RadioGroup.svelte';
   import SelectField from '../../../lib/components/SelectField.svelte';
+  import SwitchRow from '../../../lib/components/SwitchRow.svelte';
   import TextField from '../../../lib/components/TextField.svelte';
   import { t } from '../../../lib/i18n/index.svelte';
   import {
@@ -42,6 +43,7 @@
   const deviceId = $derived(device?.id ?? chosen);
   let profile = $state<BtProfile>('keyboard');
   let pages = $state<BtPage[]>([...BT_PAGES]);
+  let keepBond = $state(false);
   let tried = $state(false);
 
   const targets = $derived(pairingTargets(devices));
@@ -69,6 +71,7 @@
       deviceId,
       profile,
       ...(profile === 'keyboard' && { pages }),
+      ...(keepBond && { keepBond: true }),
     });
   }
 </script>
@@ -117,6 +120,14 @@
         onchange={(next) => (pages = next)}
       />
     {/if}
+    <div class="keep-bond">
+      <SwitchRow
+        label={t('bt.keep_bond')}
+        description={t('bt.keep_bond_detail')}
+        bind:checked={keepBond}
+        {disabled}
+      />
+    </div>
     <div>
       <Button type="submit" {disabled}>{t('bt.start_pairing')}</Button>
     </div>
@@ -142,5 +153,11 @@
     margin: 0;
     font-size: var(--size-body);
     line-height: 1.5;
+  }
+
+  .keep-bond {
+    border-top: 1px solid var(--outline-variant);
+    padding-top: var(--space-1);
+    margin-inline: calc(var(--space-4) * -1);
   }
 </style>

@@ -659,6 +659,56 @@ int main(void) {
     cJSON_Delete(remap);
     cJSON_Delete(src);
     cJSON_Delete(more);
+
+    printf("[-] bdaddr preservation on combine\n");
+    cJSON *bt_devs = cJSON_Parse(
+        "[{\"id\":\"1\",\"name\":\"Wake\",\"type\":\"HTTP\",\"netHost\":\"h\",\"commands\":[{\"name\":\"PowerOn\"}]},"
+        "{\"id\":\"2\",\"name\":\"Pad\",\"type\":\"plugin:pad\",\"plugin\":\"pad\",\"bdaddr\":\"AA:BB:CC:DD:EE:11\","
+        "\"btKeepBond\":true,\"btAutoReconnect\":0,\"btKeyHoldMs\":120,\"btName\":\"Pad\",\"btVendorId\":13,\"btProductId\":4660,"
+        "\"commands\":[{\"name\":\"A\"}]},"
+        "{\"id\":\"3\",\"name\":\"IrSame\",\"type\":\"IR\",\"controlPort\":1,\"bdaddr\":\"aa:bb:cc:dd:ee:11\","
+        "\"btAutoReconnect\":1,\"btAdapter\":\"usb1\",\"commands\":[{\"name\":\"Mute\"}]},"
+        "{\"id\":\"4\",\"name\":\"IrDiff\",\"type\":\"IR\",\"controlPort\":1,\"bdaddr\":\"AA:BB:CC:DD:EE:22\",\"commands\":[{\"name\":\"Mute\"}]}]");
+    cJSON *s_one = cJSON_Parse("[\"1\",\"2\"]");
+    cJSON *s_same = cJSON_Parse("[\"1\",\"2\",\"3\"]");
+    cJSON *s_diff = cJSON_Parse("[\"1\",\"2\",\"4\"]");
+    cJSON *in_out = NULL;
+    dev = device_combine_build(bt_devs, s_one, NULL, "10", "One", single, &remap, &in_out, err, sizeof(err));
+    cJSON_Delete(in_out);
+    CHECK(dev && strcmp(s(dev, "bdaddr"), "AA:BB:CC:DD:EE:11") == 0 &&
+          cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(dev, "btKeepBond")) &&
+          cJSON_IsNumber(cJSON_GetObjectItemCaseSensitive(dev, "btAutoReconnect")) &&
+          cJSON_GetObjectItemCaseSensitive(dev, "btAutoReconnect")->valueint == 0 &&
+          cJSON_GetObjectItemCaseSensitive(dev, "btKeyHoldMs")->valueint == 120 &&
+          strcmp(s(dev, "btName"), "Pad") == 0 &&
+          cJSON_GetObjectItemCaseSensitive(dev, "btVendorId")->valueint == 13 &&
+          cJSON_GetObjectItemCaseSensitive(dev, "btProductId")->valueint == 4660,
+          "plugin source bdaddr and bt* host settings preserved");
+    cJSON_Delete(dev);
+    cJSON_Delete(remap);
+    dev = device_combine_build(bt_devs, s_same, NULL, "11", "Same", single, &remap, &in_out, err, sizeof(err));
+    cJSON_Delete(in_out);
+    CHECK(dev && strcmp(s(dev, "bdaddr"), "AA:BB:CC:DD:EE:11") == 0 &&
+          cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(dev, "btKeepBond")) &&
+          cJSON_IsNumber(cJSON_GetObjectItemCaseSensitive(dev, "btAutoReconnect")) &&
+          cJSON_GetObjectItemCaseSensitive(dev, "btAutoReconnect")->valueint == 0 &&
+          cJSON_GetObjectItemCaseSensitive(dev, "btKeyHoldMs")->valueint == 120 &&
+          strcmp(s(dev, "btName"), "Pad") == 0 &&
+          cJSON_GetObjectItemCaseSensitive(dev, "btVendorId")->valueint == 13 &&
+          cJSON_GetObjectItemCaseSensitive(dev, "btProductId")->valueint == 4660 &&
+          strcmp(s(dev, "btAdapter"), "usb1") == 0,
+          "matching bdaddr merges bt* settings from every source without overwriting earlier values");
+    cJSON_Delete(dev);
+    cJSON_Delete(remap);
+    dev = device_combine_build(bt_devs, s_diff, NULL, "12", "Diff", single, &remap, &in_out, err, sizeof(err));
+    cJSON_Delete(in_out);
+    CHECK(dev && !cJSON_GetObjectItemCaseSensitive(dev, "bdaddr"), "conflicting bdaddrs omitted");
+    cJSON_Delete(dev);
+    cJSON_Delete(remap);
+    cJSON_Delete(s_one);
+    cJSON_Delete(s_same);
+    cJSON_Delete(s_diff);
+    cJSON_Delete(bt_devs);
     cJSON_Delete(root);
     review_cases();
 

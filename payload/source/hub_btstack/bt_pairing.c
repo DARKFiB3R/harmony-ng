@@ -1269,10 +1269,53 @@ static bool auto_reconnect_allowed(char *act, size_t len) {
     return !g_host_pairing && act[0] && strcmp(act, "-1") != 0 && strcasecmp(act, "poweroff") != 0;
 }
 
+/* True when btAutoReconnect is disabled (0/false) for host on this BT instance.
+ * When the running activity has Bluetooth device(s) for host, activity_find_host() and
+ * activity_reconnects_host() decide (so non-BT linked devices sharing that bdaddr without
+ * btAutoReconnect cannot override a BT device set to 0, and an inactive BT device set to 0
+ * does not block the active activity). Otherwise falls back to checking all devices on this
+ * instance with that bdaddr (covering standalone plugin devices and no running activity). */
+bool host_auto_reconnect_disabled(const bd_addr_t host) {
+    if (!host || is_null_bd_addr(host)) return false;
+    char cur_act[64] = "-1";
+    read_current_activity(cur_act, sizeof(cur_act));
+    if (cur_act[0] && strcmp(cur_act, "-1") != 0 && strcasecmp(cur_act, "poweroff") != 0) {
+        bd_addr_t found;
+        if (activity_find_host(cur_act, NULL, host, false, found))
+            return !activity_reconnects_host(cur_act, host);
+    }
+    cJSON *devs = load_json_file(DEVICES_FILE, harmony_effective_config_max());
+    cJSON *dlist = devs ? cJSON_GetObjectItemCaseSensitive(devs, "devices") : NULL;
+    bool disabled = false;
+    if (dlist && cJSON_IsArray(dlist)) {
+        cJSON *dev = NULL;
+        cJSON_ArrayForEach(dev, dlist) {
+            cJSON *jaddr = cJSON_GetObjectItemCaseSensitive(dev, "bdaddr");
+            if (!jaddr) jaddr = cJSON_GetObjectItemCaseSensitive(dev, "btHost");
+            bd_addr_t da;
+            if (!jaddr || !cJSON_IsString(jaddr) || !parse_bd_addr(jaddr->valuestring, da)) continue;
+            if (memcmp(da, host, 6) != 0 || !bt_instance_owns_device(dev)) continue;
+            if (!device_auto_reconnect(dev)) {
+                disabled = true;
+                break;
+            }
+        }
+    }
+    if (devs) cJSON_Delete(devs);
+    return disabled;
+}
+
 void host_closed_reconnect(void) {
     char cur_act[64] = "-1";
     bd_addr_t tgt;
     if (!auto_reconnect_allowed(cur_act, sizeof(cur_act)) || !get_reconnect_target(tgt) || host_manual_disconnect(tgt)) return;
+    if (host_auto_reconnect_disabled(tgt)) {
+        char msg[128];
+        snprintf(msg, sizeof(msg), "Host link closed; %s has btAutoReconnect disabled, waiting for a button press",
+                 bd_addr_to_str(tgt));
+        log_msg(msg);
+        return;
+    }
     /* a loop for another host gives way: the keys go to this one */
     if (is_host_connected(tgt) || (g_host_reconnect_active && memcmp(g_host_reconnect_target, tgt, 6) == 0)) return;
     char msg[128];
@@ -1517,6 +1560,13 @@ void bt_hosts_restore_after_start(void) {
     for (int i = 0; i < s_hosts_before_n; i++) {
         register_host_target(s_hosts_before[i], NULL);
         if (g_host_reconnect_active && memcmp(g_host_reconnect_target, s_hosts_before[i], 6) == 0) continue;
+        if (host_auto_reconnect_disabled(s_hosts_before[i])) {
+            char msg[128];
+            snprintf(msg, sizeof(msg), "Host restore: %s has btAutoReconnect disabled, waiting for a button press",
+                     bd_addr_to_str(s_hosts_before[i]));
+            log_msg(msg);
+            continue;
+        }
         if (host_waits(s_hosts_before[i], 0)) queued++;
     }
     if (queued) {

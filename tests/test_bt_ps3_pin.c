@@ -13,6 +13,7 @@
  *   - the HCI side (bt_pin_hci.c): what the controller is told for each PIN request, a typed code,
  *     a cancel, the timeout and the end of pairing mode, on the test's own clock */
 #define TEST_DIR "/tmp/hng_bt_ps3_pin_test"
+#define ACTIVITIES_FILE TEST_DIR "/activities.json"
 #define BT_FAKE_PIN_HCI
 #include "bt_fake_btstack.h"
 
@@ -691,6 +692,110 @@ static void test_pages(void) {
     execute_btstack_cmd("pair_host_on profile=keyboard pages=kbd+media+mouse pages=x TV");
     CHECK(g_pairing_pages == BT_PAGES_ALL && strcmp(g_host_name, "pages=x TV") == 0, "each option once: the name 'pages=x TV' stays whole");
     execute_btstack_cmd("pair_host_off");
+
+    printf("[-] pair_host_on keep_bond=\n");
+    setup_hosts();
+    execute_btstack_cmd("pair_host_on keep_bond=1 Bonded Pad");
+    CHECK(g_host_pairing && g_pairing_keep_bond && strcmp(g_host_name, "Bonded Pad") == 0,
+          "keep_bond=1 sets g_pairing_keep_bond");
+    execute_btstack_cmd("pair_host_off");
+    CHECK(!g_pairing_keep_bond, "pair_host_off clears g_pairing_keep_bond");
+    execute_btstack_cmd("pair_host_on profile=keyboard pages=kbd+media+mouse keep_bond=0 keep_bond=x Pad");
+    CHECK(!g_pairing_keep_bond && strcmp(g_host_name, "keep_bond=x Pad") == 0,
+          "each option once: the name 'keep_bond=x Pad' stays whole");
+    execute_btstack_cmd("pair_host_off");
+
+    printf("[-] btAutoReconnect=0 applies uniformly to every host on close\n");
+    setup_hosts();
+    g_hosts[1].connected = false;
+    g_hosts[1].manual_disconnect = false;
+    g_hosts[1].profile = BT_PROFILE_KEYBOARD;
+    g_active_host_idx = 1;
+    f = fopen(DEVICES_FILE, "w");
+    if (f) { fputs("{\"devices\":[{\"id\":\"2\",\"name\":\"Host B\",\"type\":\"BT\",\"bdaddr\":\"00:11:22:33:44:02\",\"btAutoReconnect\":0}]}", f); fclose(f); }
+    f = fopen(ACTIVITIES_FILE, "w");
+    if (f) { fputs("{\"activities\":[{\"id\":\"10\",\"deviceIds\":[\"2\"]}]}", f); fclose(f); }
+    snprintf(s_activity, sizeof(s_activity), "10");
+    g_host_reconnect_active = false;
+    CHECK(host_auto_reconnect_disabled(ADDR_B), "host_auto_reconnect_disabled reports true for btAutoReconnect: 0");
+    host_closed_reconnect();
+    CHECK(!g_host_reconnect_active, "host_closed_reconnect skips keyboard host with btAutoReconnect: 0");
+    f = fopen(DEVICES_FILE, "w");
+    if (f) { fputs("{\"devices\":[{\"id\":\"2\",\"name\":\"Host B\",\"type\":\"BT\",\"bdaddr\":\"00:11:22:33:44:02\",\"btAutoReconnect\":1}]}", f); fclose(f); }
+    CHECK(!host_auto_reconnect_disabled(ADDR_B), "host_auto_reconnect_disabled reports false for btAutoReconnect: 1");
+    host_closed_reconnect();
+    CHECK(g_host_reconnect_active, "host_closed_reconnect reconnects keyboard host with btAutoReconnect: 1");
+    stop_host_reconnect();
+
+    printf("[-] active activity decides when two devices share a host, and restore honors btAutoReconnect=0\n");
+    f = fopen(DEVICES_FILE, "w");
+    if (f) {
+        fputs("{\"devices\":["
+              "{\"id\":\"2\",\"name\":\"Host B On\",\"type\":\"BT\",\"bdaddr\":\"00:11:22:33:44:02\",\"btAutoReconnect\":1},"
+              "{\"id\":\"3\",\"name\":\"Host B Off\",\"type\":\"BT\",\"bdaddr\":\"00:11:22:33:44:02\",\"btAutoReconnect\":0},"
+              "{\"id\":\"4\",\"name\":\"Host C On\",\"type\":\"BT\",\"bdaddr\":\"00:11:22:33:44:03\",\"btAutoReconnect\":1}]}",
+              f);
+        fclose(f);
+    }
+    f = fopen(ACTIVITIES_FILE, "w");
+    if (f) {
+        fputs("{\"activities\":[{\"id\":\"10\",\"deviceIds\":[\"2\"]},{\"id\":\"11\",\"deviceIds\":[\"3\"]}]}", f);
+        fclose(f);
+    }
+    snprintf(s_activity, sizeof(s_activity), "10");
+    CHECK(!host_auto_reconnect_disabled(ADDR_B),
+          "inactive device with btAutoReconnect: 0 does not block active activity's device");
+    snprintf(s_activity, sizeof(s_activity), "11");
+    CHECK(host_auto_reconnect_disabled(ADDR_B),
+          "active activity's device with btAutoReconnect: 0 disables auto-reconnect");
+    /* Linked non-BT IR device (no btAutoReconnect field) sharing ADDR_B must not override BT device's 0 */
+    f = fopen(DEVICES_FILE, "w");
+    if (f) {
+        fputs("{\"devices\":["
+              "{\"id\":\"2\",\"name\":\"Host B Off\",\"type\":\"BT\",\"bdaddr\":\"00:11:22:33:44:02\",\"btAutoReconnect\":0},"
+              "{\"id\":\"3\",\"name\":\"IR TV\",\"type\":\"IR\",\"controlPort\":1,\"bdaddr\":\"00:11:22:33:44:02\"},"
+              "{\"id\":\"4\",\"name\":\"Host C On\",\"type\":\"BT\",\"bdaddr\":\"00:11:22:33:44:03\",\"btAutoReconnect\":1}]}",
+              f);
+        fclose(f);
+    }
+    f = fopen(ACTIVITIES_FILE, "w");
+    if (f) {
+        fputs("{\"activities\":[{\"id\":\"12\",\"deviceIds\":[\"2\",\"3\"]}]}", f);
+        fclose(f);
+    }
+    snprintf(s_activity, sizeof(s_activity), "12");
+    CHECK(host_auto_reconnect_disabled(ADDR_B),
+          "linked IR device without btAutoReconnect does not override BT device set to 0");
+    /* Restore DEVICES_FILE for bt_hosts_restore_after_start() check */
+    f = fopen(DEVICES_FILE, "w");
+    if (f) {
+        fputs("{\"devices\":["
+              "{\"id\":\"2\",\"name\":\"Host B On\",\"type\":\"BT\",\"bdaddr\":\"00:11:22:33:44:02\",\"btAutoReconnect\":1},"
+              "{\"id\":\"3\",\"name\":\"Host B Off\",\"type\":\"BT\",\"bdaddr\":\"00:11:22:33:44:02\",\"btAutoReconnect\":0},"
+              "{\"id\":\"4\",\"name\":\"Host C On\",\"type\":\"BT\",\"bdaddr\":\"00:11:22:33:44:03\",\"btAutoReconnect\":1}]}",
+              f);
+        fclose(f);
+    }
+    f = fopen(ACTIVITIES_FILE, "w");
+    if (f) {
+        fputs("{\"activities\":[{\"id\":\"10\",\"deviceIds\":[\"2\"]},{\"id\":\"11\",\"deviceIds\":[\"3\"]}]}", f);
+        fclose(f);
+    }
+    snprintf(s_activity, sizeof(s_activity), "11");
+    f = fopen(BT_HOSTS_UP_FILE, "w");
+    if (f) { fputs("00:11:22:33:44:02\n00:11:22:33:44:03\n", f); fclose(f); }
+    rq_clear();
+    g_host_reconnect_active = false;
+    bt_hosts_load_before_restart();
+    bt_hosts_restore_after_start();
+    CHECK(g_host_reconnect_active && memcmp(g_host_reconnect_target, ADDR_C, 6) == 0,
+          "bt_hosts_restore_after_start skips host with btAutoReconnect: 0 and restores host with 1");
+    stop_host_reconnect();
+    rq_clear();
+    unlink(BT_HOSTS_UP_FILE);
+    snprintf(s_activity, sizeof(s_activity), "1");
+    unlink(ACTIVITIES_FILE);
+    unlink(DEVICES_FILE);
 
     printf("[-] the status file lists the pages\n");
     setup_hosts();

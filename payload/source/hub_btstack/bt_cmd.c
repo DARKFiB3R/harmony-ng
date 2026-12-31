@@ -111,6 +111,7 @@ void pairing_mode_off(const char *reason) {
     gap_discoverable_control(0);
     bt_pin_pairing_end();
     g_pairing_pages = BT_PAGES_ALL;
+    g_pairing_keep_bond = false;
     bt_set_pairing_profile(BT_PROFILE_KEYBOARD);
     /* A pairing that never happened must not link its device to the next host that connects */
     unlink(BT_PENDING_PAIR_FILE);
@@ -124,7 +125,14 @@ void pairing_mode_off(const char *reason) {
     bd_addr_t tgt;
     if (cur_act[0] && strcmp(cur_act, "-1") != 0 && strcasecmp(cur_act, "poweroff") != 0 &&
         get_reconnect_target(tgt) && !is_host_connected(tgt)) {
-        start_host_reconnect(tgt, MAX_HOST_RECONNECT_ATTEMPTS);
+        if (host_auto_reconnect_disabled(tgt)) {
+            char bmsg[128];
+            snprintf(bmsg, sizeof(bmsg), "Pairing ended: %s has btAutoReconnect disabled, waiting for a button press",
+                     bd_addr_to_str(tgt));
+            log_msg(bmsg);
+        } else {
+            start_host_reconnect(tgt, MAX_HOST_RECONNECT_ATTEMPTS);
+        }
     }
 }
 
@@ -766,34 +774,40 @@ void execute_btstack_cmd(const char *cmd_in) {
         }
         char *name = cmd + 12;
         while (*name == ' ') name++;
-        /* "pair_host_on [profile=ps3] [pages=kbd+media] <name>": what the Hub pairs as (default
-         * the keyboard with every page) */
+        /* "pair_host_on [profile=ps3] [pages=kbd+media] [keep_bond=1] <name>": what the Hub pairs as
+         * (default the keyboard with every page, keep_bond=0) */
         uint8_t profile = BT_PROFILE_KEYBOARD;
         uint8_t pages = BT_PAGES_ALL;
-        bool seen_profile = false, seen_pages = false;
+        bool keep_bond = false;
+        bool seen_profile = false, seen_pages = false, seen_keep_bond = false;
         for (;;) {
-            /* each option once: a second "pages=" or "profile=" starts the name (hub_daemon
-             * names both when the name itself starts with one) */
+            /* each option once: a second occurrence starts the name (hub_daemon names options
+             * first when the name itself starts with one) */
             bool is_profile = !seen_profile && strncasecmp(name, "profile=", 8) == 0;
             bool is_pages = !seen_pages && strncasecmp(name, "pages=", 6) == 0;
-            if (!is_profile && !is_pages) break;
+            bool is_keep_bond = !seen_keep_bond && strncasecmp(name, "keep_bond=", 10) == 0;
+            if (!is_profile && !is_pages && !is_keep_bond) break;
             seen_profile |= is_profile;
             seen_pages |= is_pages;
-            const char *val = name + (is_profile ? 8 : 6);
+            seen_keep_bond |= is_keep_bond;
+            const char *val = name + (is_profile ? 8 : is_pages ? 6 : 10);
             char vbuf[24] = "";
             size_t n = strcspn(val, " ");
             if (n < sizeof(vbuf)) memcpy(vbuf, val, n);
             if (is_profile) {
                 int p = bt_profile_from_name(vbuf);
                 if (p >= 0) profile = (uint8_t)p;
-            } else {
+            } else if (is_pages) {
                 int p = bt_pages_from_str(vbuf);
                 if (p > 0) pages = (uint8_t)p;
+            } else {
+                keep_bond = (strcmp(vbuf, "1") == 0 || strcasecmp(vbuf, "true") == 0);
             }
             name = (char *)val + n;
             while (*name == ' ') name++;
         }
         g_pairing_pages = profile == BT_PROFILE_PS3 ? BT_PAGES_ALL : pages;
+        g_pairing_keep_bond = keep_bond;
         if (name[0]) {
             /* set on the controller by bt_set_pairing_profile below */
             strncpy(g_host_name, name, sizeof(g_host_name) - 1);

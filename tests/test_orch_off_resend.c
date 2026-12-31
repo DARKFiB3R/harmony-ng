@@ -78,9 +78,17 @@ int hw_device_bt_host(const char *device_id, char *out, size_t outlen) {
     snprintf(out, outlen, "host");
     return 1;
 }
+static const char *s_mock_cmd_dev;
+static const char *s_mock_cmd_keycode;
+
 cJSON *hw_device_command_copy_ref(const char *target, int match_mode, const char *command_id, const char *command,
                                   const char *transport, const char *plugin_id) {
-    (void)target; (void)match_mode; (void)command_id; (void)command; (void)transport; (void)plugin_id;
+    (void)match_mode; (void)command_id; (void)command; (void)transport; (void)plugin_id;
+    if (s_mock_cmd_dev && target && strcmp(target, s_mock_cmd_dev) == 0 && s_mock_cmd_keycode) {
+        cJSON *obj = cJSON_CreateObject();
+        cJSON_AddStringToObject(obj, "keyCode", s_mock_cmd_keycode);
+        return obj;
+    }
     return NULL;
 }
 int hw_macro_parse_steps(const cJSON *macro_cmd, hw_macro_step_t *out, int max) {
@@ -240,6 +248,26 @@ int main(void) {
     s_no_devices = 1;
     check(orch_build_off_resend(steps, ORCH_MAX_STEPS, &n) == -1 && n == 0, "7. no device list: an error, no steps");
     check(s_acts_held == 0, "7. the activities are freed then too");
+
+    printf("[-] power_steps_use_bt keeps BT link open for BT power-off steps\n");
+    struct ir_device bt_dev;
+    memset(&bt_dev, 0, sizeof(bt_dev));
+    snprintf(bt_dev.id, sizeof(bt_dev.id), "combo1");
+    orch_step_t ps[1];
+    memset(ps, 0, sizeof(ps));
+    ps[0].type = STEP_ACT_DEVICE_CMD;
+    snprintf(ps[0].device_id, sizeof(ps[0].device_id), "0");
+    snprintf(ps[0].command_name, sizeof(ps[0].command_name), "PowerOff");
+    s_mock_cmd_dev = "combo1";
+    const char *bt_codes[] = { "BT:SCRIPT:sleep", "HID:0C:0030", "G:HID01", "PS3:43" };
+    for (size_t i = 0; i < sizeof(bt_codes) / sizeof(bt_codes[0]); i++) {
+        s_mock_cmd_keycode = bt_codes[i];
+        check(power_steps_use_bt(ps, 0, 1, &bt_dev) == 1, bt_codes[i]);
+    }
+    s_mock_cmd_keycode = "HTTP:GET:/off";
+    check(power_steps_use_bt(ps, 0, 1, &bt_dev) == 0, "non-BT command does not force link open");
+    s_mock_cmd_dev = NULL;
+    s_mock_cmd_keycode = NULL;
 
     if (g_fails) {
         printf("[!] %d check(s) failed\n", g_fails);

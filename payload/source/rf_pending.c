@@ -64,7 +64,7 @@ static const struct { const char *key, *def; } k_settings[] = {
 static const char *const k_hub_only[] = {
     "netHost", "netPort", "netTls", "netTlsVerify", "netTimeoutMs", "tcpCloseDelayMs",
     "httpHeaders", "httpAuthType", "httpUser", "httpPassword", "httpToken", "stateSource", "stateProbe",
-    "btAutoReconnect", "btReconnectDurationSec", "btReconnectDelaySec", "btKeyHoldMs", "inputs", "inputSwitching",
+    "btAutoReconnect", "btReconnectDurationSec", "btReconnectDelaySec", "btKeyHoldMs", "btKeepBond", "inputs", "inputSwitching",
     "linkedDevices", NULL
 };
 

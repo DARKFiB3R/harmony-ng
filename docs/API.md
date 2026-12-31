@@ -1556,7 +1556,10 @@ again for the time that is set, else without a limit), `btReconnectDelaySec`, `b
 `mqttPulseMs` (milliseconds, default 1000); only `POST /api/device-mqtt-test` also takes `mqttPulse`.
 With `btAutoReconnect` on, the Hub connects the host when an activity that uses the device becomes
 the current one, and after a command to the device. Help, a restart of the activity and asking for
-the running activity again connect a host that is not connected as well. A device with a
+the running activity again connect a host that is not connected as well. With `btAutoReconnect` set
+to `0`/`false`, the Hub does not reconnect the host automatically on Hub restart, when the host's
+link closes, or when pairing mode ends — it connects on demand when a command or button press is sent
+to the device. A device with a
 `btTriggerCommandName` waits for that command instead, which may be a step of the start itself; a
 step counts only in an activity that uses the device. A power off during `btReconnectDelaySec` ends the
 wait, and the host is not connected. A command to the device itself connects its host too.
@@ -1576,9 +1579,16 @@ A Bluetooth host can also carry its own advertised identity (6.2, `hub_btstack` 
   `40` ms. `hub_btstack` reads it from `devices.json` on file change (no restart needed). Explicit
   holds (`KEYDOWN`, `KBD_DOWN`, `CONSUMER_DOWN`, `PS3_DOWN`) still stay down up to `10 s`. A value
   outside `10` to `1000` or of the wrong type answers `400`.
+- `btKeepBond`: boolean (also accepts `0`/`1` or `"true"`/`"false"`/`"0"`/`"1"`). When `true`,
+  `hub_btstack` keeps the local SSP bonding flag even if this host sends `auth_req=0x00` (No
+  Bonding) during Secure Simple Pairing, so both sides persist the link key for reconnects.
+  Default when absent, `null`, `""`, or `false` is off (`false` is not stored). Invalid values
+  answer `400`. `hub_btstack` reads it from `devices.json` on file change (no restart needed).
+  For initial pairing before the host's `bdaddr` is known, pass `"keepBond": true` to
+  `POST /api/bt-pairing` (6.2).
 
 `null` or `""` on `btName` removes it, so the default applies again; `null` or `""` on
-`btVendorId`, `btProductId` or `btKeyHoldMs` does the same for its default. A value that cannot be used answers
+`btVendorId`, `btProductId`, `btKeyHoldMs` or `btKeepBond` does the same for its default. A value that cannot be used answers
 `400`. A device template sends these fields through its `bt.settings` (`vendor_id`, `product_id`,
 `name`, harmony-ng-plugins `devices/README.md`); the Hub checks them like any save. A host usually keeps the SDP records it
 read while pairing: after changing them, pair the host again (or make it read the records again).
@@ -4253,7 +4263,8 @@ Puts hub HID keyboard emulator into pairing/discoverable mode for target device.
     "name": "Harmony Keyboard",
     "deviceId": "70321456",
     "profile": "keyboard",
-    "pages": ["keyboard", "media", "mouse"]
+    "pages": ["keyboard", "media", "mouse"],
+    "keepBond": false
   }
   ```
   - `deviceId` (read from `targetDev` first, when the body has it): the device the new host is
@@ -4281,13 +4292,18 @@ Puts hub HID keyboard emulator into pairing/discoverable mode for target device.
     (`hosts[].paired_pages`, the report IDs of its descriptor) and the pages switched on
     (`hosts[].pages`, within those), in `/data/harmony/bt_host_profiles`; `POST /api/bt-connect`
     changes the pages switched on.
+  - `keepBond` (optional boolean, default `false`): when `true`, `hub_btstack` keeps the local SSP
+    bonding flag for this pairing session even if the host sends `auth_req=0x00` (No Bonding), so
+    both sides persist the link key. Useful during initial pairing before the host's `bdaddr` is
+    stored in `devices.json` (pair with `btKeepBond: true` on the device for later re-pairings).
   - Turning pairing mode on disconnects the connected hosts (their link keys are kept). It ends by
     itself after 180 s, or with `"enable": false`.
 - **Response `200 OK`**: `{"ok": true, "pairing": true, "profile": "keyboard", "pages": ["keyboard", "media"]}`
-  (`pages` for the `keyboard` profile, in the shape of the request and of `hosts[].pages`)
+  (`pages` for the `keyboard` profile, in the shape of the request and of `hosts[].pages`; `keepBond: true` when enabled)
 - **Error `400`**: `"enable": true` without a target device
   (`"Target device is required for Bluetooth pairing"`), a `profile` other than `keyboard`
-  and `ps3`, or `pages` that is not a non-empty array of `keyboard`, `media`, `mouse`.
+  and `ps3`, `pages` that is not a non-empty array of `keyboard`, `media`, `mouse`, or a
+  non-boolean `keepBond`.
 
 ### 6.2a Pairing PIN
 #### `POST /api/bt-pairing-pin`

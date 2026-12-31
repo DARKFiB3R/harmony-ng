@@ -253,7 +253,7 @@ static int device_key_reserved(const char *key) {
         "commands", "controlPort", "interDeviceDelay", "interKeyDelay", "holdInterKeyDelay",
         "defaultInterDeviceDelay", "powerOnDelay", "pressMinRepeats", "repeatPerHold", "isPowerAlwaysOn", "mqttEnabled", "mqttTopic", "mqttPulseMs",
         "bdaddr", "btHost", "btAutoReconnect", "btReconnectDurationSec", "btReconnectDelaySec",
-        "btTriggerDeviceId", "btTriggerCommandName", "btVendorId", "btProductId", "btName", "btAdapter", "btKeyHoldMs",
+        "btTriggerDeviceId", "btTriggerCommandName", "btVendorId", "btProductId", "btName", "btAdapter", "btKeyHoldMs", "btKeepBond",
         "powerOnSequence", "powerOffSequence",
         "netHost", "netPort", "netTls", "netTlsVerify", "netTimeoutMs", "tcpCloseDelayMs", "httpHeaders",
         "httpAuthType", "httpUser", "httpPassword", "httpToken", "stateSource", "stateProbe", "inputs",
@@ -329,6 +329,8 @@ static int device_bt_identity_fields_valid(const cJSON *p) {
     if (hub_bt_identity_json_name(cJSON_GetObjectItemCaseSensitive(p, "btName"), name, sizeof(name)) < 0) return 0;
     uint16_t hold_ms = 0;
     if (hub_bt_key_hold_json(cJSON_GetObjectItemCaseSensitive(p, "btKeyHoldMs"), &hold_ms) < 0) return 0;
+    bool keep_bond = false;
+    if (hub_bt_keep_bond_json(cJSON_GetObjectItemCaseSensitive(p, "btKeepBond"), &keep_bond) < 0) return 0;
     return 1;
 }
 
@@ -2647,6 +2649,13 @@ int http_api_devices_handle(int client_fd, const char *method, const char *clean
                     int rc = hub_bt_key_hold_json(j_bthold, &val);
                     cJSON_DeleteItemFromObjectCaseSensitive(found_dev, "btKeyHoldMs");
                     if (rc > 0) cJSON_AddNumberToObject(found_dev, "btKeyHoldMs", val);
+                }
+                cJSON *j_btkeep = cJSON_GetObjectItemCaseSensitive(p, "btKeepBond");
+                if (j_btkeep) {
+                    bool val = false;
+                    int rc = hub_bt_keep_bond_json(j_btkeep, &val);
+                    cJSON_DeleteItemFromObjectCaseSensitive(found_dev, "btKeepBond");
+                    if (rc > 0 && val) cJSON_AddBoolToObject(found_dev, "btKeepBond", 1);
                 }
 
                 /* The adapter of the device (docs/API.md 6.10): null or "" goes back to the role's.

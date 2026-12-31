@@ -2556,6 +2556,9 @@ const de: Catalog = {
     bt_key_hold_hint:
       'Wie lange jeder Bluetooth-Tastendruck vor dem Loslassen gehalten wird (10–1000 ms, Standard 40 ms). Betrifft keine expliziten Haltevorgänge.',
     bt_key_hold_invalid: 'Geben Sie eine ganze Zahl zwischen 10 und 1000 ms ein.',
+    bt_keep_bond: 'Bindung beibehalten, wenn der Host keine anfordert',
+    bt_keep_bond_detail:
+      'Behält das SSP-Bonding-Flag des Hubs bei, wenn dieser Host beim Koppeln keine Bindung meldet, sodass beide Seiten den Verbindungsschlüssel speichern.',
     calibrate: 'Verzögerung messen',
     calibrate_intro:
       'Schalten Sie das Gerät aus und starten Sie: Der Hub sendet den Befehl unten und misst, wie lange der Host zum Verbinden braucht.',
@@ -3754,6 +3757,9 @@ const de: Catalog = {
     pages: 'Was der Hub dem Host sendet',
     pages_hint:
       'Tastatur, Fernbedienungs- und Medientasten (Pfeile, Lautstärke, Wiedergabe) und Maus. Lassen Sie die Tastatur aus für einen Fernseher, der seine Bildschirmtastatur ausblendet, solange eine Tastatur verbunden ist.',
+    keep_bond: 'Bindung beibehalten, wenn der Host keine anfordert',
+    keep_bond_detail:
+      'Behält das SSP-Bonding-Flag des Hubs bei, wenn der Host bei dieser Kopplung keine Bindung meldet, sodass beide Seiten den Verbindungsschlüssel speichern.',
     page_keyboard: 'Tastatur',
     page_media: 'Fernbedienungs- und Medientasten',
     page_mouse: 'Maus',
