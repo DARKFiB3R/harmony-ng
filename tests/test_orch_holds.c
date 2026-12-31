@@ -259,11 +259,12 @@ int main(void) {
      * 100 ms in the past, so a lateness counted twice or not at all shows; a wait of 1500 ms, so a
      * shift capped at 1 s shows. */
     static const int press_waits[] = {500, 1500};
+    if (!g_bg_queue) g_bg_queue = calloc(ORCH_MAX_STEPS, sizeof(*g_bg_queue));
     for (int w = 0; w < 2; w++) {
         hold_release();
         uint64_t now = get_now_ms();
         int wait = press_waits[w];
-        memset(g_bg_queue, 0, sizeof(g_bg_queue));
+        memset(g_bg_queue, 0, ORCH_MAX_STEPS * sizeof(*g_bg_queue));
         g_bg_queue[0].step = held_step("bt1", "Select", 1000);
         g_bg_queue[1].step = held_step("bt1", "Home", 0);
         g_bg_queue[2].step = held_step("bt2", "Home", 0);
@@ -289,7 +290,7 @@ int main(void) {
                           : "a wait of 1500 ms moves the steps after it by all of it");
         check(g_bg_queue[3].target_time_ms == now + 1300, "a step of the other anchor stays");
         hold_release();
-        memset(g_bg_queue, 0, sizeof(g_bg_queue));
+        memset(g_bg_queue, 0, ORCH_MAX_STEPS * sizeof(*g_bg_queue));
         g_bg_len = 0;
     }
 
@@ -297,7 +298,7 @@ int main(void) {
      * after them keep their times */
     for (int c = 0; c < 2; c++) {
         uint64_t now = get_now_ms();
-        memset(g_bg_queue, 0, sizeof(g_bg_queue));
+        memset(g_bg_queue, 0, ORCH_MAX_STEPS * sizeof(*g_bg_queue));
         g_bg_queue[0].step = c == 0 ? held_step("bt1", "Select", 0) : held_step("bt1", "Missing", 1000);
         g_bg_queue[1].step = held_step("bt1", "Home", 0);
         g_bg_queue[0].target_time_ms = now - 100;
@@ -312,13 +313,13 @@ int main(void) {
               c == 0 ? "a tap that waited does not move the steps after it"
                      : "a held step whose press failed does not move the steps after it");
         hold_release();
-        memset(g_bg_queue, 0, sizeof(g_bg_queue));
+        memset(g_bg_queue, 0, ORCH_MAX_STEPS * sizeof(*g_bg_queue));
         g_bg_len = 0;
     }
 
     /* background steps due together: 16 per pass, so their device_command events leave the bus'
      * ring before the next ones (docs/API.md 14.6) */
-    memset(g_bg_queue, 0, sizeof(g_bg_queue));
+    memset(g_bg_queue, 0, ORCH_MAX_STEPS * sizeof(*g_bg_queue));
     for (int i = 0; i < 40; i++) {
         g_bg_queue[i].step = held_step("7", "Ok", 0);
         g_bg_queue[i].target_time_ms = get_now_ms() - 1;
