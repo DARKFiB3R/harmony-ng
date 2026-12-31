@@ -314,6 +314,7 @@ struct HashWriter<'a> {
     part: String,
     expected: u64,
     written: u64,
+    overflowed: &'a mut bool,
     md5: Md5,
     sha256: Sha256,
 }
@@ -322,6 +323,7 @@ impl Write for HashWriter<'_> {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         let next = self.written.saturating_add(buf.len() as u64);
         if next > self.expected {
+            *self.overflowed = true;
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
                 format!(
@@ -435,11 +437,13 @@ pub fn pull_partition(
     let mut guard = PartGuard::new(part_path.clone());
 
     let cmd = format!("cat {}", quote(&part.dev));
+    let mut overflowed = false;
     let mut writer = HashWriter {
         file: &mut file,
         part: part.name.clone(),
         expected: part.size,
         written: 0,
+        overflowed: &mut overflowed,
         md5: Md5::new(),
         sha256: Sha256::new(),
     };
@@ -457,15 +461,16 @@ pub fn pull_partition(
     let local_md5 = hex_lower(&writer.md5.finalize());
     let local_sha256 = hex_lower(&writer.sha256.finalize());
 
+    if overflowed {
+        return Err(BackupError::SizeMismatch {
+            part: part.name.clone(),
+            expected: part.size,
+            got: written.saturating_add(1),
+        });
+    }
+
     let (status, _stderr) = match stream_res {
         Ok(res) => res,
-        Err(SshError::Local(err)) if err.kind() == io::ErrorKind::InvalidData => {
-            return Err(BackupError::SizeMismatch {
-                part: part.name.clone(),
-                expected: part.size,
-                got: written.saturating_add(1),
-            });
-        }
         Err(err) => return Err(BackupError::Ssh(err)),
     };
 
@@ -605,6 +610,44 @@ fn load_reused_backup(
     dir: PathBuf,
     parts: &[(MtdPartition, u64)],
 ) -> Result<Option<PartitionBackup>, BackupError> {
+    let manifest_path = dir.join(SHA256SUMS_FILE);
+    if fs::symlink_metadata(&manifest_path).is_ok() {
+        let records = match verify_manifest(&dir) {
+            Ok(recs) => recs,
+            Err(
+                BackupError::InvalidManifest(_)
+                | BackupError::ManifestMismatch { .. }
+                | BackupError::Local { .. },
+            ) => return Ok(None),
+            Err(err) => return Err(err),
+        };
+        let mut ordered = Vec::with_capacity(parts.len());
+        for (part, expected_size) in parts {
+            let Some(rec) = records.iter().find(|r| r.part == part.name) else {
+                return Ok(None);
+            };
+            if rec.bytes != *expected_size {
+                return Ok(None);
+            }
+            ordered.push(PartitionRecord {
+                part: part.name.clone(),
+                dev: part.dev.clone(),
+                bytes: rec.bytes,
+                md5: rec.md5.clone(),
+                sha256: rec.sha256.clone(),
+            });
+        }
+        return Ok(Some(PartitionBackup {
+            dir,
+            folder_name: name,
+            reused: true,
+            marked: true,
+            partitions: ordered,
+        }));
+    }
+
+    // Backups created by tools/install_kernel6.py have no SHA256SUMS file:
+    // require every partition file to match the expected /proc/mtd size.
     let mut records = Vec::with_capacity(parts.len());
     for (part, expected_size) in parts {
         let path = dir.join(format!("{}.bin", part.name));
@@ -652,35 +695,38 @@ pub fn backup_partitions(
         }
     }
 
-    if options.reuse_marked {
-        if let Some((name, dir)) = existing_backup(remote, backups_dir, limits)? {
-            if let Some(reused) = load_reused_backup(name, dir, &parts)? {
-                return Ok(reused);
-            }
-        }
-    }
-
-    let folder_name = match options.dir_name {
-        Some(explicit) => explicit.to_owned(),
-        None => make_folder_name(options.label, SystemTime::now()),
-    };
-
-    fs::create_dir_all(backups_dir).map_err(|error| BackupError::Local {
-        path: backups_dir.to_path_buf(),
-        error,
-    })?;
-    let dest_dir = backups_dir.join(&folder_name);
-    fs::create_dir(&dest_dir).map_err(|error| BackupError::Local {
-        path: dest_dir.clone(),
-        error,
-    })?;
-
     let mut stopped = false;
     let result = (|| {
         if options.stop_services {
-            stop_services(remote, limits)?;
+            // Set before sending STOP_SERVICES_CMD: a timeout, cancel, or drop
+            // mid-stop may already have written /tmp/harmony_stop or killed daemons.
             stopped = true;
+            stop_services(remote, limits)?;
         }
+
+        if options.reuse_marked {
+            if let Some((name, dir)) = existing_backup(remote, backups_dir, limits)? {
+                if let Some(reused) = load_reused_backup(name, dir, &parts)? {
+                    return Ok(reused);
+                }
+            }
+        }
+
+        let folder_name = match options.dir_name {
+            Some(explicit) => explicit.to_owned(),
+            None => make_folder_name(options.label, SystemTime::now()),
+        };
+
+        fs::create_dir_all(backups_dir).map_err(|error| BackupError::Local {
+            path: backups_dir.to_path_buf(),
+            error,
+        })?;
+        let dest_dir = backups_dir.join(&folder_name);
+        fs::create_dir(&dest_dir).map_err(|error| BackupError::Local {
+            path: dest_dir.clone(),
+            error,
+        })?;
+
         let mut records = Vec::with_capacity(parts.len());
         for (part, _size) in &parts {
             records.push(pull_partition(remote, part, &dest_dir, limits, progress)?);
@@ -759,6 +805,8 @@ mtd4: 00002000 00010000 \"data\"
         parts: BTreeMap<String, Vec<u8>>,
         mark: Option<String>,
         hub_daemon_present: bool,
+        fail_stop_services: bool,
+        wrap_writer_err_as_transport: bool,
         corrupt_md5_for: Option<String>,
         fail_read_for: Option<String>,
         truncate_for: Option<String>,
@@ -779,6 +827,8 @@ mtd4: 00002000 00010000 \"data\"
                 parts,
                 mark: None,
                 hub_daemon_present: false,
+                fail_stop_services: false,
+                wrap_writer_err_as_transport: false,
                 corrupt_md5_for: None,
                 fail_read_for: None,
                 truncate_for: None,
@@ -802,7 +852,13 @@ mtd4: 00002000 00010000 \"data\"
                 }
                 return Ok(ok(self.mark.as_deref().unwrap_or("")));
             }
-            if command == STOP_SERVICES_CMD || command == START_SERVICES_CMD {
+            if command == STOP_SERVICES_CMD {
+                if self.fail_stop_services {
+                    return Err(SshError::Transport("connection dropped".to_owned()));
+                }
+                return Ok(ok(""));
+            }
+            if command == START_SERVICES_CMD {
                 return Ok(ok(""));
             }
             if command.contains("/sys/class/input/input0/led") {
@@ -860,7 +916,14 @@ mtd4: 00002000 00010000 \"data\"
             } else {
                 bytes.clone()
             };
-            out.write_all(&payload).map_err(SshError::Local)?;
+            let write_res = out.write_all(&payload);
+            if let Err(err) = write_res {
+                return Err(if self.wrap_writer_err_as_transport {
+                    SshError::Transport(err.to_string())
+                } else {
+                    SshError::Local(err)
+                });
+            }
             progress(payload.len() as u64);
             Ok((Some(0), Vec::new()))
         }
@@ -909,7 +972,7 @@ mtd4: 00002000 00010000 \"data\"
     }
 
     #[test]
-    fn reuses_complete_marked_backup_without_stopping_services() {
+    fn reuses_complete_marked_backup_and_still_stops_services() {
         let dir = TempDir::new().unwrap();
         let mut hub = FakeHub::new();
         let state = stock_state(false, false);
@@ -943,8 +1006,150 @@ mtd4: 00002000 00010000 \"data\"
         .unwrap();
         assert!(second.reused);
         assert_eq!(second.dir, first.dir);
-        assert!(!hub.commands.iter().any(|c| c == STOP_SERVICES_CMD));
+        assert!(hub.commands.iter().any(|c| c == STOP_SERVICES_CMD));
+        assert!(!hub.commands.iter().any(|c| c.starts_with("cat '/dev/mtd")));
         assert!(!dir.path().join("hub-second").exists());
+    }
+
+    #[test]
+    fn reuses_legacy_backup_without_manifest_by_size() {
+        let dir = TempDir::new().unwrap();
+        let mut hub = FakeHub::new();
+        let state = stock_state(false, false);
+        let opts = BackupOptions {
+            dir_name: Some("hub-legacy"),
+            ..BackupOptions::new("hub")
+        };
+        let first = backup_partitions(
+            &mut hub,
+            dir.path(),
+            &state,
+            &opts,
+            &default_limits(),
+            &mut |_, _, _| {},
+        )
+        .unwrap();
+        fs::remove_file(first.dir.join(SHA256SUMS_FILE)).unwrap();
+        hub.commands.clear();
+
+        let second_opts = BackupOptions {
+            dir_name: Some("hub-second"),
+            ..BackupOptions::new("hub")
+        };
+        let second = backup_partitions(
+            &mut hub,
+            dir.path(),
+            &state,
+            &second_opts,
+            &default_limits(),
+            &mut |_, _, _| {},
+        )
+        .unwrap();
+        assert!(second.reused);
+        assert_eq!(second.dir, first.dir);
+        assert!(hub.commands.iter().any(|c| c == STOP_SERVICES_CMD));
+        assert!(!hub.commands.iter().any(|c| c.starts_with("cat '/dev/mtd")));
+    }
+
+    #[test]
+    fn rejects_reused_backup_when_byte_flipped_and_takes_fresh_backup() {
+        let dir = TempDir::new().unwrap();
+        let mut hub = FakeHub::new();
+        let state = stock_state(false, false);
+        let opts = BackupOptions {
+            dir_name: Some("hub-first"),
+            ..BackupOptions::new("hub")
+        };
+        let first = backup_partitions(
+            &mut hub,
+            dir.path(),
+            &state,
+            &opts,
+            &default_limits(),
+            &mut |_, _, _| {},
+        )
+        .unwrap();
+
+        // Flip one byte while keeping the exact partition size.
+        let root_path = first.dir.join("root.bin");
+        let mut bytes = fs::read(&root_path).unwrap();
+        bytes[0] ^= 0x01;
+        fs::write(&root_path, &bytes).unwrap();
+        hub.commands.clear();
+
+        let second_opts = BackupOptions {
+            dir_name: Some("hub-second"),
+            ..BackupOptions::new("hub")
+        };
+        let second = backup_partitions(
+            &mut hub,
+            dir.path(),
+            &state,
+            &second_opts,
+            &default_limits(),
+            &mut |_, _, _| {},
+        )
+        .unwrap();
+        assert!(!second.reused);
+        assert_eq!(second.folder_name, "hub-second");
+        assert_eq!(hub.mark.as_deref(), Some("hub-second"));
+        assert!(hub.commands.iter().any(|c| c == STOP_SERVICES_CMD));
+        assert_eq!(
+            verify_manifest(&second.dir).unwrap().len(),
+            BACKUP_PARTS.len()
+        );
+    }
+
+    #[test]
+    fn restarts_services_when_stop_services_itself_fails() {
+        let dir = TempDir::new().unwrap();
+        let mut hub = FakeHub::new();
+        hub.fail_stop_services = true;
+        let state = stock_state(false, false);
+        let opts = BackupOptions {
+            dir_name: Some("hub-stop-fail"),
+            ..BackupOptions::new("hub")
+        };
+        let err = backup_partitions(
+            &mut hub,
+            dir.path(),
+            &state,
+            &opts,
+            &default_limits(),
+            &mut |_, _, _| {},
+        )
+        .unwrap_err();
+        assert!(matches!(err, BackupError::Ssh(SshError::Transport(_))));
+        assert!(hub.commands.iter().any(|c| c == STOP_SERVICES_CMD));
+        assert!(hub.commands.iter().any(|c| c == START_SERVICES_CMD));
+        assert!(!dir.path().join("hub-stop-fail").exists());
+    }
+
+    #[test]
+    fn classifies_oversized_partition_as_size_mismatch_when_exec_to_wraps_error() {
+        let dir = TempDir::new().unwrap();
+        let mut hub = FakeHub::new();
+        hub.oversize_for = Some("/dev/mtd3".to_owned());
+        hub.wrap_writer_err_as_transport = true;
+        let state = stock_state(false, false);
+        let opts = BackupOptions {
+            dir_name: Some("hub-oversize-wrap"),
+            ..BackupOptions::new("hub")
+        };
+        let err = backup_partitions(
+            &mut hub,
+            dir.path(),
+            &state,
+            &opts,
+            &default_limits(),
+            &mut |_, _, _| {},
+        )
+        .unwrap_err();
+        assert!(matches!(
+            err,
+            BackupError::SizeMismatch { ref part, .. } if part == "root"
+        ));
+        assert!(hub.commands.iter().any(|c| c == START_SERVICES_CMD));
     }
 
     #[test]
