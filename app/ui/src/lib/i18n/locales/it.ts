@@ -1151,7 +1151,7 @@ const it: Catalog = {
     swipe_order: 'Ordine delle pagine',
     swipe_order_hint: 'Le pagine non disponibili vengono saltate.',
     start_page_hint:
-      "La pagina da cui parte l’attività. Una pagina disattivata o vuota apre i comandi.",
+      'La pagina da cui parte l’attività. Una pagina disattivata o vuota apre i comandi.',
     start_page_commands: 'Comandi',
     start_page_numpad: 'Tastierino numerico',
     start_page_favorites: 'Preferiti',
