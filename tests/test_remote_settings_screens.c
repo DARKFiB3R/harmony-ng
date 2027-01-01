@@ -366,10 +366,14 @@ static void check_grid_pickers(void) {
         int item, choice, grid;
         settings_subview_t view;
     } cases[] = {
-        {SETTINGS_HOME_GRID, 3, RF_GRID_3X5, SETTINGS_VIEW_HOME_GRID}
+        {SETTINGS_HOME_GRID, 3, RF_GRID_3X5, SETTINGS_VIEW_HOME_GRID},
+        {SETTINGS_ACTIVITY_GRID, 2, RF_GRID_2X3, SETTINGS_VIEW_ACTIVITY_GRID},
+        {SETTINGS_ACTIVITY_GRID, 3, RF_GRID_2X4, SETTINGS_VIEW_ACTIVITY_GRID},
+        {SETTINGS_ACTIVITY_GRID, 4, RF_GRID_2X5, SETTINGS_VIEW_ACTIVITY_GRID},
+        {SETTINGS_ACTIVITY_GRID, UI_ACTIVITY_GRID_COUNT, RF_GRID_DEFAULT, SETTINGS_VIEW_ACTIVITY_GRID}
     };
     g_current_view = VIEW_SETTINGS;
-    g_home_grid = RF_GRID_DEFAULT;
+    g_home_grid = g_activity_grid = RF_GRID_DEFAULT;
     for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
         g_settings_subview = SETTINGS_VIEW_HOME_LAYOUT;
         __real_execute_settings_action(cases[i].item);
@@ -380,18 +384,55 @@ static void check_grid_pickers(void) {
             if (x < FB_WIDTH) break;
         }
         if (g_settings_subview != cases[i].view || y == FB_HEIGHT ||
-            settings_item_at(FB_WIDTH / 2 - 1, y) >= 0) {
+            (cases[i].item == SETTINGS_HOME_GRID && settings_item_at(FB_WIDTH / 2 - 1, y) >= 0)) {
             fprintf(stderr, "Grid picker did not expose separate preset targets\n");
             s_fail = 1;
             continue;
         }
         __real_execute_settings_action(settings_item_at(x, y));
-        if (g_home_grid != cases[i].grid || g_settings_subview != SETTINGS_VIEW_HOME_LAYOUT ||
-            g_selected_sub_item != cases[i].item) {
+        int applied = cases[i].item == SETTINGS_HOME_GRID ? g_home_grid : g_activity_grid;
+        if (applied != cases[i].grid || g_settings_subview != SETTINGS_VIEW_HOME_LAYOUT ||
+            g_selected_sub_item != cases[i].item || g_home_grid != RF_GRID_3X5) {
             fprintf(stderr, "Grid picker changed the wrong layout or return focus\n");
             s_fail = 1;
         }
     }
+}
+
+static void check_command_grid_overflow(void) {
+    static const int page_sizes[UI_ACTIVITY_GRID_COUNT] = {2, 3, 6, 8, 10, 15};
+    g_has_hub_config = true;
+    g_rf_button_count = 16;
+    snprintf(g_active_activity_id, sizeof(g_active_activity_id), "12");
+    for (int i = 0; i < g_rf_button_count; ++i) {
+        snprintf(g_rf_buttons[i].context_id, sizeof(g_rf_buttons[i].context_id), "12");
+        g_rf_buttons[i].context_type = RF_CTYPE_SCREEN_BTN;
+    }
+    for (int footer = 0; footer <= 1; ++footer) {
+        g_theme.footer_navigation = footer;
+        int view_h = activity_screen_bottom() - UI_CONTENT_Y;
+        for (int i = 0; i < UI_ACTIVITY_GRID_COUNT; ++i) {
+            g_activity_grid = ui_activity_grids[i];
+            int last_visible_bottom, next_top, last_top, last_bottom, total_h;
+            screen_btns_item_y(page_sizes[i] - 1, NULL, &last_visible_bottom, NULL);
+            screen_btns_item_y(page_sizes[i], &next_top, NULL, NULL);
+            screen_btns_item_y(15, &last_top, &last_bottom, &total_h);
+            int scroll = total_h - view_h;
+            int last_y = UI_CONTENT_Y + (last_top + last_bottom) / 2 - scroll;
+            bool reachable = false;
+            for (int x = 0; x < FB_WIDTH; ++x)
+                if (screen_btns_hit(x, last_y, scroll) == 15) reachable = true;
+            if (last_visible_bottom > view_h || next_top < view_h || scroll <= 0 || !reachable) {
+                fprintf(stderr, "Command grid preset %d lost its visible rows or last scroll target\n", i);
+                s_fail = 1;
+            }
+        }
+    }
+    g_theme.footer_navigation = false;
+    g_activity_grid = RF_GRID_DEFAULT;
+    g_has_hub_config = false;
+    g_rf_button_count = 0;
+    snprintf(g_active_activity_id, sizeof(g_active_activity_id), "-1");
 }
 
 static bool drawn(const char *text) {
@@ -460,6 +501,7 @@ int main(void) {
     }
     s_pass_actions = true;
     check_grid_pickers();
+    check_command_grid_overflow();
     snprintf(g_battery_info.powersource, sizeof(g_battery_info.powersource), "%s", "usb");
     for (int paired = 0; paired <= 1; paired++) {
         g_pairing_state = paired ? 2 : 0;

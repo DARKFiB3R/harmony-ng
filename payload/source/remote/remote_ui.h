@@ -196,6 +196,9 @@ int home_grid_rows(void);
 int home_grid_pitch(void);
 /* Columns and rows of an RF_GRID_ size */
 void ui_grid_dims(int grid, int *columns, int *rows);
+/* The grids offered for an activity's buttons, in the picker's order; its last choice is the list */
+#define UI_ACTIVITY_GRID_COUNT 6
+extern const uint8_t ui_activity_grids[UI_ACTIVITY_GRID_COUNT];
 /* The bottom of the home page's content, above the page dots and any footer */
 int home_page_bottom(void);
 /* Shows the running activity's page in the carousel */
@@ -451,7 +454,7 @@ const char *settings_theme_choice(int idx);
 #define SETTINGS_PICKER_PAGE 8
 /* Keep the drawn order, actions and return focus in agreement. */
 enum {
-    SETTINGS_HOME_LAYOUT, SETTINGS_HOME_GRID, SETTINGS_ROW_HEIGHT,
+    SETTINGS_HOME_LAYOUT, SETTINGS_HOME_GRID, SETTINGS_ACTIVITY_GRID, SETTINGS_ROW_HEIGHT,
     SETTINGS_HOME_FOOTER, SETTINGS_HOME_COUNT
 };
 enum {

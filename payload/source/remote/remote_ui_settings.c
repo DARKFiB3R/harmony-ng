@@ -57,6 +57,7 @@ int get_settings_sub_count(void) {
         case SETTINGS_VIEW_HOME_LAYOUT: return SETTINGS_HOME_COUNT;
         case SETTINGS_VIEW_HOME_STYLE: return HOME_LAYOUT_COUNT;
         case SETTINGS_VIEW_HOME_GRID: return 4;
+        case SETTINGS_VIEW_ACTIVITY_GRID: return UI_ACTIVITY_GRID_COUNT + 1;
         case SETTINGS_VIEW_ROW_HEIGHT: return ROW_SIZE_COUNT;
         case SETTINGS_VIEW_DISPLAY:    return SETTINGS_DISPLAY_COUNT;
         case SETTINGS_VIEW_THEME_SCHEDULE: return SETTINGS_THEME_COUNT;
@@ -96,7 +97,7 @@ static int settings_cat_h(int n) {
 #define LAYOUT_GAP 4
 
 static int settings_group(settings_subview_t page, int i) {
-    if (page == SETTINGS_VIEW_HOME_LAYOUT) return i >= SETTINGS_ROW_HEIGHT;
+    if (page == SETTINGS_VIEW_HOME_LAYOUT) return i >= SETTINGS_ACTIVITY_GRID;
     if (page == SETTINGS_VIEW_DISPLAY || page == SETTINGS_VIEW_ACTIVITIES || page == SETTINGS_VIEW_THEME_SCHEDULE ||
         page == SETTINGS_VIEW_SYSTEM) return 0;
     return i / 3;
@@ -104,7 +105,7 @@ static int settings_group(settings_subview_t page, int i) {
 
 static int settings_list_height(settings_subview_t page, int count) {
     if (page == SETTINGS_VIEW_HOME_LAYOUT)
-        return (ui_content_bottom() - SETTINGS_LIST_Y - 9 - 2 * LAYOUT_GROUP_HEADING -
+        return (ui_content_bottom() - SETTINGS_LIST_Y - 8 - 2 * LAYOUT_GROUP_HEADING -
                 (count - 1) * LAYOUT_GAP) / count;
     int gaps = count - 1 + settings_group(page, count - 1) * SETTINGS_GROUP_GAP;
     return (FB_HEIGHT - 5 - (SETTINGS_LIST_Y + 4) - gaps) / count;
@@ -139,13 +140,15 @@ static picker_rect_t picker_rect(int i) {
                             single ? FB_WIDTH - 16 : pair - 12, 54 };
 }
 
-static picker_rect_t grid_picker_rect(int i) {
+static picker_rect_t grid_picker_rect(settings_subview_t page, int i) {
     const int gap = LAYOUT_GAP, margin = LAYOUT_MARGIN;
     const int top = SETTINGS_LIST_Y + 4;
     int bottom = ui_content_bottom() - 5;
-    const int across = 2;
+    bool commands = page == SETTINGS_VIEW_ACTIVITY_GRID;
+    int list_h = commands ? 31 : 0, across = commands ? 3 : 2;
     int w = (FB_WIDTH - 2 * margin - (across - 1) * gap) / across;
-    int h = (bottom - top - gap) / 2;
+    int h = (bottom - top - gap - (list_h ? list_h + gap : 0)) / 2;
+    if (commands && i == UI_ACTIVITY_GRID_COUNT) return (picker_rect_t){margin, bottom - list_h, FB_WIDTH - 2 * margin, list_h};
     int column = remote_lang_is_rtl() ? across - 1 - i % across : i % across;
     return (picker_rect_t){margin + column * (w + gap), top + (i / across) * (h + gap), w, h};
 }
@@ -155,9 +158,9 @@ int settings_item_at(int x, int y) {
     if (!n) return -1;
     if (g_settings_subview == SETTINGS_VIEW_HOME_LAYOUT &&
         (x < LAYOUT_MARGIN || x >= FB_WIDTH - LAYOUT_MARGIN)) return -1;
-    if (g_settings_subview == SETTINGS_VIEW_HOME_GRID) {
+    if (g_settings_subview == SETTINGS_VIEW_HOME_GRID || g_settings_subview == SETTINGS_VIEW_ACTIVITY_GRID) {
         for (int i = 0; i < n; i++) {
-            picker_rect_t r = grid_picker_rect(i);
+            picker_rect_t r = grid_picker_rect(g_settings_subview, i);
             if (x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) return i;
         }
         return -1;
@@ -318,24 +321,29 @@ static void layout_card(picker_rect_t r, bool selected) {
 
 static void render_layout(int selected) {
     static const remote_str_id_t labels[] = {
-        STR_HOME_SCREEN_STYLE, STR_GRID_SIZE, STR_ROW_SIZE, STR_SHOW_FOOTER
+        STR_HOME_SCREEN_STYLE, STR_GRID_SIZE, STR_ACTIVITY_BUTTON_LAYOUT, STR_ROW_SIZE, STR_SHOW_FOOTER
     };
     static const remote_str_id_t heights[] = { STR_FONT_NORMAL, STR_FONT_LARGE, STR_FONT_XLARGE };
     static const setting_icon_t icons[] = {
         { "controls/home", "footer/wiihome" },
         { "settings/keypad", "footer/devices" },
+        { "settings/softkeys", "footer/devices" },
         { "settings/preferences", "footer/settings" },
         { NULL, "footer/menu" }
     };
-    char home_grid[96], row_height[96];
+    char home_grid[96], activity_grid[96], row_height[96];
     snprintf(home_grid, sizeof(home_grid), "%s", g_home_grid ? grid_sizes[g_home_grid] : tr(STR_DETAIL_THEME));
     if (g_home_grid >= RF_GRID_1X2 && g_home_grid <= RF_GRID_3X5)
         snprintf(home_grid, sizeof(home_grid), "%s · %s",
                  grid_sizes[g_home_grid], tr(grid_captions[g_home_grid - RF_GRID_1X2]));
+    snprintf(activity_grid, sizeof(activity_grid), "%s", tr(STR_DETAIL_LIST));
+    if (g_activity_grid)
+        snprintf(activity_grid, sizeof(activity_grid), "%s · %s",
+                 tr(STR_HOME_STYLE_GRAPHIC_TILES), grid_sizes[g_activity_grid]);
     snprintf(row_height, sizeof(row_height), "%s · %s", tr(STR_DETAIL_LIST), tr(heights[g_row_size]));
     const char *const values[] = {
         tr(home_styles[g_home_layout]),
-        home_grid, row_height,
+        home_grid, activity_grid, row_height,
         tr(g_home_footer == RF_FOOTER_THEME ? STR_DETAIL_THEME :
            g_home_footer == RF_FOOTER_SHOW ? STR_DETAIL_ON : STR_DETAIL_OFF)
     };
@@ -349,7 +357,7 @@ static void render_layout(int selected) {
     setting_heading(tr(STR_HOME_LAYOUT));
     for (int i = 0; i < SETTINGS_HOME_COUNT; i++) {
         r.y = settings_list_y(SETTINGS_VIEW_HOME_LAYOUT, i, r.h);
-        if (i == SETTINGS_HOME_LAYOUT || i == SETTINGS_ROW_HEIGHT) {
+        if (i == SETTINGS_HOME_LAYOUT || i == SETTINGS_ACTIVITY_GRID) {
             const char *group = tr(i == SETTINGS_HOME_LAYOUT ? STR_ACTIVITIES : STR_INSIDE_ACTIVITY);
             ui_label(r.x + 4, r.y - LAYOUT_GROUP_HEADING, r.w - 8, LAYOUT_GROUP_HEADING,
                      group, small, RGB_TEAL, false);
@@ -370,17 +378,26 @@ static void render_layout(int selected) {
     }
 }
 
-static void render_grid_picker(int selected) {
-    setting_heading(tr(STR_GRID_SIZE));
-    for (int i = 0; i < 4; ++i) {
-        picker_rect_t r = grid_picker_rect(i);
-        int grid = RF_GRID_1X2 + i;
-        bool applied = g_home_grid == grid;
+static void render_grid_picker(settings_subview_t page, int selected) {
+    const bool commands = page == SETTINGS_VIEW_ACTIVITY_GRID;
+    const int current = commands ? g_activity_grid : g_home_grid;
+    setting_heading(commands ? tr(STR_ACTIVITY_BUTTON_LAYOUT) : tr(STR_GRID_SIZE));
+    for (int i = 0; i < (commands ? UI_ACTIVITY_GRID_COUNT + 1 : 4); ++i) {
+        picker_rect_t r = grid_picker_rect(page, i);
+        bool list = commands && i == UI_ACTIVITY_GRID_COUNT;
+        int grid = list ? RF_GRID_DEFAULT : commands ? ui_activity_grids[i] : RF_GRID_1X2 + i;
+        bool applied = current == grid;
         layout_card(r, applied || (ui_key_focus() && i == selected));
+        if (list) {
+            ui_label(r.x + 4, r.y, r.w - 8, r.h, tr(STR_DETAIL_LIST), &g_font_main, RGB_WHITE, true);
+            continue;
+        }
         const font_aa_t *small = g_theme.font_main_base ? g_theme.font_main_base : &g_font_main;
         int columns, rows;
         ui_grid_dims(grid, &columns, &rows);
-        const char *caption = tr(grid_captions[i]);
+        /* 2 x 4 draws like 2 x 3, 2 x 5 like 1 x 3 */
+        const char *caption = tr(grid == RF_GRID_2X4 ? STR_GRID_BELOW_LABEL : grid == RF_GRID_2X5 ? STR_GRID_SIDE_LABEL :
+                                 grid_captions[grid - RF_GRID_1X2]);
         int caption_h = small->height * (fb_text_width_aa(caption, small) > r.w - 6 ? 2 : 1);
         int diagram_h = r.h - g_font_main.height - caption_h - 14;
         if (diagram_h > 53) diagram_h = 53;
@@ -801,7 +818,8 @@ static void render_settings_view(settings_subview_t page, int selected) {
             render_layout(selected);
             break;
         case SETTINGS_VIEW_HOME_GRID:
-            render_grid_picker(selected);
+        case SETTINGS_VIEW_ACTIVITY_GRID:
+            render_grid_picker(page, selected);
             break;
         case SETTINGS_VIEW_HOME_STYLE:
         case SETTINGS_VIEW_ROW_HEIGHT: {
@@ -1030,6 +1048,7 @@ settings_subview_t settings_parent(int *row) {
             return SETTINGS_VIEW_DISPLAY;
         case SETTINGS_VIEW_HOME_STYLE:
         case SETTINGS_VIEW_HOME_GRID:
+        case SETTINGS_VIEW_ACTIVITY_GRID:
         case SETTINGS_VIEW_ROW_HEIGHT:
             *row = SETTINGS_HOME_LAYOUT + (g_settings_subview - SETTINGS_VIEW_HOME_STYLE);
             return SETTINGS_VIEW_HOME_LAYOUT;

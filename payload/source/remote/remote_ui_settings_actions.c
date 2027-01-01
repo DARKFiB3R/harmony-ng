@@ -199,6 +199,12 @@ void execute_settings_action(int idx) {
                 g_selected_sub_item = g_home_grid >= RF_GRID_1X2 && g_home_grid <= RF_GRID_3X5
                     ? g_home_grid - RF_GRID_1X2 : 0;
                 break;
+            case SETTINGS_ACTIVITY_GRID:
+                g_settings_subview = SETTINGS_VIEW_ACTIVITY_GRID;
+                g_selected_sub_item = UI_ACTIVITY_GRID_COUNT; /* the list */
+                for (int i = 0; i < UI_ACTIVITY_GRID_COUNT; i++)
+                    if (ui_activity_grids[i] == g_activity_grid) g_selected_sub_item = i;
+                break;
             case SETTINGS_ROW_HEIGHT:
                 g_settings_subview = SETTINGS_VIEW_ROW_HEIGHT;
                 g_selected_sub_item = g_row_size;
@@ -213,7 +219,7 @@ void execute_settings_action(int idx) {
     }
 
     if (g_settings_subview == SETTINGS_VIEW_HOME_STYLE || g_settings_subview == SETTINGS_VIEW_HOME_GRID ||
-        g_settings_subview == SETTINGS_VIEW_ROW_HEIGHT) {
+        g_settings_subview == SETTINGS_VIEW_ACTIVITY_GRID || g_settings_subview == SETTINGS_VIEW_ROW_HEIGHT) {
         if (idx < 0 || idx >= get_settings_sub_count()) return;
         switch (g_settings_subview) {
             case SETTINGS_VIEW_HOME_STYLE:
@@ -222,6 +228,10 @@ void execute_settings_action(int idx) {
             case SETTINGS_VIEW_HOME_GRID:
                 g_home_grid = RF_GRID_1X2 + idx;
                 apply_home_layout(HOME_LAYOUT_GRID);
+                break;
+            case SETTINGS_VIEW_ACTIVITY_GRID:
+                g_activity_grid = idx == UI_ACTIVITY_GRID_COUNT ? RF_GRID_DEFAULT : ui_activity_grids[idx];
+                list_scroll_cancel();
                 break;
             case SETTINGS_VIEW_ROW_HEIGHT:
                 g_row_size = idx;

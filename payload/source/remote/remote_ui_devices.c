@@ -48,11 +48,30 @@ bool ui_draw_tile(int x, int y, int w, int h, const char *icon, const char *capt
     return true;
 }
 
+/* The grids of an activity's buttons, in the picker's order (Display > Layout) */
+const uint8_t ui_activity_grids[UI_ACTIVITY_GRID_COUNT] = {
+    RF_GRID_1X2, RF_GRID_1X3, RF_GRID_2X3, RF_GRID_2X4, RF_GRID_2X5, RF_GRID_3X5
+};
+
 static int compute_screen_btn_rects(screen_btn_rect_t *rects, int max, int *out_total_h) {
     int total = get_active_btn_count(RF_CTYPE_SCREEN_BTN);
     int row_h = ui_screen_btn_row_h();
     const int gap = 6;
     const int avail_w = FB_WIDTH - 20; /* 8 px left, 12 px right (clears scrollbar) */
+    if (g_activity_grid != RF_GRID_DEFAULT) {
+        int cols, visible;
+        ui_grid_dims(g_activity_grid, &cols, &visible);
+        int pitch = (activity_screen_bottom() - UI_CONTENT_Y + gap) / visible;
+        int width = (avail_w - (cols - 1) * gap) / cols;
+        for (int i = 0; rects && i < total && i < max; ++i) {
+            int col = i % cols;
+            if (remote_lang_is_rtl()) col = cols - 1 - col;
+            rects[i] = (screen_btn_rect_t){8 + col * (width + gap),
+                UI_CONTENT_Y + (i / cols) * pitch, width, pitch - gap, RF_BTN_WIDTH_FULL};
+        }
+        if (out_total_h) *out_total_h = total ? ((total + cols - 1) / cols) * pitch - gap : 0;
+        return total;
+    }
     int cur_x = 8, cur_y = UI_CONTENT_Y, line_h = 0;
     bool row_has = false;
     int written = 0;
@@ -734,6 +753,29 @@ void render_devices_screen(void) {
                          w_enum == RF_BTN_WIDTH_FULL && !icon_only && !is_sel && !icon_right && !rtl);
         const font_aa_t *f = &g_font_main;
         uint16_t text_col = confirming ? RGB_YELLOW : RGB_WHITE;
+
+        if (g_activity_grid != RF_GRID_DEFAULT) {
+            if (!confirming && has_btn_icon && g_activity_grid == RF_GRID_3X5) {
+                int size = h > 44 ? 36 : h - 8;
+                if (blit_png_file(x + (w - size) / 2, y + (h - size) / 2,
+                                  size, size, btn_icon_path)) continue;
+            }
+            if (!confirming && has_btn_icon) {
+                if ((g_activity_grid == RF_GRID_1X2 || g_activity_grid == RF_GRID_2X3 || g_activity_grid == RF_GRID_2X4) &&
+                    ui_draw_tile(x, y, w, h, btn_icon_path, disp, text_col)) continue;
+                /* The icon at the side of its label: 1 x 3, and 2 x 5 whose tiles are too low for both */
+                bool small = g_activity_grid == RF_GRID_2X5;
+                int size = small ? 24 : 36, inset = small ? 6 : 12, text = inset + size + 6;
+                if ((small || g_activity_grid == RF_GRID_1X3) &&
+                    blit_png_file(rtl ? x + w - inset - size : x + inset, y + (h - size) / 2, size, size, btn_icon_path)) {
+                    ui_label(rtl ? x + 4 : x + text, y, w - text - 4, h, disp, f, text_col, false);
+                    continue;
+                }
+            }
+            if (g_activity_grid == RF_GRID_1X2) f = &g_font_title;
+            ui_label(x + 3, y + 1, w - 6, h - 2, disp, f, text_col, true);
+            continue;
+        }
 
         if((g_theme.flat_rows || g_theme.glass_rows) && w_enum==RF_BTN_WIDTH_FULL && !icon_only) {
             char fit[64];

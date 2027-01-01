@@ -180,6 +180,8 @@ static const char * const g_remote_strings[STR_COUNT][REMOTE_LANG_COUNT] = {
     { "Theme default", "Designstandard", "Selon le thème", "Themastandaard", "Según el tema", "Come da tema", "לפי ערכה" },
     /* STR_HOME_STYLE_GRAPHIC_TILES */
     { "Graphic Tiles", "Grafikkacheln", "Tuiles graphiques", "Grafische tegels", "Mosaicos", "Riquadri grafici", "אריחים גרפיים" },
+    /* STR_ACTIVITY_BUTTON_LAYOUT */
+    { "Activity buttons", "Aktivitätstasten", "Boutons d'activité", "Activiteitsknoppen", "Botones de actividad", "Tasti attività", "כפתורי פעילות" },
     /* STR_INSIDE_ACTIVITY */
     { "Inside an activity", "In einer Aktivität", "Dans une activité", "In een activiteit", "En una actividad", "In un'attività", "בתוך פעילות" },
     /* STR_GRID_LARGE_LABELS */

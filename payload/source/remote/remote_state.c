@@ -157,6 +157,7 @@ int g_timeout_seconds = 10;
 int g_brightness_val = 2; /* 1..5 */
 bool g_confirm_activity = true;
 int g_home_grid = RF_GRID_DEFAULT;
+int g_activity_grid = RF_GRID_DEFAULT;
 int g_home_footer = RF_FOOTER_THEME;
 int g_tile_style = 0;
 int g_home_layout = HOME_LAYOUT_THEME;

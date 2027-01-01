@@ -154,7 +154,7 @@ screen_place_t screen_place(void) {
             p.section = SECTION_SETTINGS;
             p.id = (int)g_settings_subview;
             p.depth = g_settings_subview == SETTINGS_VIEW_THEME_PICKER || g_settings_subview == SETTINGS_VIEW_HOME_STYLE ||
-                      g_settings_subview == SETTINGS_VIEW_HOME_GRID ||
+                      g_settings_subview == SETTINGS_VIEW_HOME_GRID || g_settings_subview == SETTINGS_VIEW_ACTIVITY_GRID ||
                       g_settings_subview == SETTINGS_VIEW_ROW_HEIGHT ? 3 :
                       g_settings_subview == SETTINGS_VIEW_CATEGORIES ? 0
                     : (g_settings_subview == SETTINGS_VIEW_HOME_LAYOUT || g_settings_subview == SETTINGS_VIEW_THEME_SCHEDULE || g_settings_subview == SETTINGS_VIEW_REBOOT || g_settings_subview == SETTINGS_VIEW_FACTORY_RESET ||

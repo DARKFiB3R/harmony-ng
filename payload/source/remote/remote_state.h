@@ -139,6 +139,7 @@ typedef enum {
     SETTINGS_VIEW_RADIO,         /* System > Faster radio (remote_radio.h) */
     SETTINGS_VIEW_HOME_STYLE,
     SETTINGS_VIEW_HOME_GRID,
+    SETTINGS_VIEW_ACTIVITY_GRID,
     SETTINGS_VIEW_ROW_HEIGHT
 } settings_subview_t;
 
@@ -494,6 +495,11 @@ extern int g_timeout_seconds;
 extern int g_brightness_val;
 extern bool g_confirm_activity;
 extern int g_home_grid;
+extern int g_activity_grid;      /* RF_GRID_DEFAULT uses the mapped command widths */
+/* The choices of ui_activity_grids (remote_ui_devices.c) and the list */
+static inline bool activity_grid_known(int grid) {
+    return (grid >= RF_GRID_DEFAULT && grid <= RF_GRID_3X5) || grid == RF_GRID_2X4 || grid == RF_GRID_2X5;
+}
 extern int g_home_footer;
 extern int g_tile_style;
 extern int g_home_layout;            /* HOME_LAYOUT_*: the theme's, or the user's choice */

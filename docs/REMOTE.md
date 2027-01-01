@@ -478,9 +478,11 @@ Tap the page heading, swipe left to right or press Back to return to the categor
   - `ON`: the blank switches off the backlight only. The wake is clean, but the display controller keeps running while the screen is off, until a deep standby suspends the remote. With Deep Standby `[ AT ONCE ]` on battery that is about 2 s; on the cradle or USB the remote does not run on its battery. On the Linux 6.18 system the panel loses its set-up in a deep standby and the kernel sets it up again at the resume; the panel driver (`harmony_ili9340`) turns its display on only after the panel has come out of sleep, so the wake after a deep standby is clean too (about 150 ms more for each resume).
 - **`Row Height`**: `[ NORMAL ]`, `[ LARGE ]` (8 px more) or `[ X-LARGE ]` (16 px more), for the rows of the command and device lists and the screen buttons of an activity, on top of the height Font Size gives them. With `[ LARGE ]` or `[ X-LARGE ]`, a favourite or a screen button of a third of the width is a tile at least as tall as it is wide, with a larger icon, and the icons of the device list and of a device's page grow with the row, less next to a long name (neither in the Original themes). Fewer rows then fit on a page. A local key of the remote (`row_size` in `/data/remote_settings.conf`): the Hub does not keep or push it.
 - **Display → Layout** has the home screen's style (the theme's, List, Graphic tiles, Carousel), its
-  grid size, `Row Height` and `Show footer`. The grid picker
+  grid size, the layout of an activity's buttons, `Row Height` and `Show footer`. The grid picker
   offers 1 × 2, 1 × 3, 2 × 3 and 3 × 5 (columns × rows); 3 × 5 shows icons, with the activity name
   for a missing icon. The app offers every size from 1 × 1 to 3 × 5.
+- **Inside an activity**, the buttons are a list (the widths of the button map) or a grid of 1 × 2,
+  1 × 3, 2 × 3, 2 × 4, 2 × 5 or 3 × 5. Saved on the remote only (`activity_grid_size`).
 - **Show footer** follows the theme until it is set to On or Off, for every screen of the remote.
   The grid fits its rows in the space above the footer.
 - **`Snap to rows`**: `[ OFF ]` (default) or `[ ON ]`. With [Original](ORIGINAL_INTERFACE.md)'s footer and the Grid layout, a scroll comes to rest with whole rows of tiles showing. Off, the grid scrolls freely like Original's list. Saved on the remote only.
