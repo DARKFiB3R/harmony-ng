@@ -396,29 +396,34 @@ index 3f9b6a1..b713cf5 100644
          if (gap_secure_connection(handle)){
              required_level = LEVEL_4;
 diff --git a/src/ble/gatt_client.c b/src/ble/gatt_client.c
-index 111111111..222222222 100644
+index b0c2daa..108b713 100644
 --- a/src/ble/gatt_client.c
 +++ b/src/ble/gatt_client.c
-@@ -1992,6 +1992,9 @@ static void gatt_client_run(void){
+@@ -1992,6 +1992,11 @@ static void gatt_client_run(void){
                      }
                  }
  #endif
++                // No link: L2CAP answers a can-send-now request at once, which ends up here again
++                // and again until the stack overflows
 +                if (hci_connection_for_handle(gatt_client->con_handle) == NULL) {
 +                    continue;
 +                }
                  if (!att_dispatch_client_can_send_now(gatt_client->con_handle)) {
                      att_dispatch_client_request_can_send_now_event(gatt_client->con_handle);
                      return;
-@@ -2118,9 +2121,11 @@ static void gatt_client_handle_disconnection_complete(const uint8_t * packet){
-         return;
-     }
- 
--    gatt_client_report_error_if_pending(gatt_client, ATT_ERROR_HCI_DISCONNECT_RECEIVED);
-+    /* Unlink before notifying callbacks so a re-entrant gatt_client_run() cannot
-+     * request can-send-now on a closed handle (sync L2CAP_EVENT_CAN_SEND_NOW loop). */
-     gatt_client_timeout_stop(gatt_client);
-     btstack_linked_list_remove(&gatt_client_connections, (btstack_linked_item_t *) gatt_client);
-+    gatt_client_report_error_if_pending(gatt_client, ATT_ERROR_HCI_DISCONNECT_RECEIVED);
-     btstack_memory_gatt_client_free(gatt_client);
+@@ -3716,10 +3721,11 @@ uint8_t gatt_client_request_to_send_gatt_query(btstack_context_callback_registra
  }
  
+ uint8_t gatt_client_remove_gatt_query(btstack_context_callback_registration_t * callback_registration, hci_con_handle_t con_handle){
+-    gatt_client_t * gatt_client;
+-    uint8_t status = gatt_client_provide_context_for_handle(con_handle, &gatt_client);
+-    if (status != ERROR_CODE_SUCCESS){
+-        return status;
++    // Only look the client up: hids_host calls this while a link ends, after the GATT client is
++    // freed, and a client made here for the dead handle would never be freed
++    gatt_client_t * gatt_client = gatt_client_get_context_for_handle(con_handle);
++    if (gatt_client == NULL){
++        return ERROR_CODE_UNKNOWN_CONNECTION_IDENTIFIER;
+     }
+     (void)btstack_linked_list_remove(&gatt_client->query_requests, (btstack_linked_item_t*) callback_registration);
+     return ERROR_CODE_SUCCESS;

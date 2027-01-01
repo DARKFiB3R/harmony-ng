@@ -406,6 +406,8 @@ jobs:
           # never in the bundle or the OTA package
           mkdir -p build/output/btstack_dev_asset
           cp -f build/output/hub_btstack_dev build/output/hub_btstack_dev.debug build/output/hub_btstack.debug build/output/btstack_dev_asset/
+      - name: Test the patched BTstack (BLE link loss)
+        run: ./tests/test_btstack_le_disconnect.sh
       - name: Reset the BTstack tree for the cache
         run: git -C build/tmp/btstack checkout -q -- . && git -C build/tmp/btstack clean -fdq
       - name: Archive Hub Binaries
