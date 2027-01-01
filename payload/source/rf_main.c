@@ -1,5 +1,6 @@
 #define _GNU_SOURCE
 #include "rf_state.h"
+#include "rf_radio_fw.h"
 #include "rf_spi.h"
 #include "rf_keymap.h"
 #include "rf_ota.h"
@@ -485,6 +486,7 @@ static void handle_rf_frame_body(const rf_frame_t *f) {
             printf("[*] VERSION_REPORT: Slot %d -> SW v%s, Config v%d, caps 0x%06X, caps9 0x%02X, caps13 0x%02X, libc %u\n", slot,
                    g_remote_versions[idx].sw_version, cfg_ver, (unsigned)caps, caps9, caps13, g_remote_versions[idx].libc);
             if (!is_ota_busy()) rf_sleep_remote_heard(slot, 1);
+            rf_ota_remote_heard(slot);
             rf_receiver_remote_heard(slot, 1);
             rf_now_playing_on_version_report(slot);
             /* also while another remote is updated: it draws nothing now, and the hold sends after that */
@@ -668,6 +670,8 @@ int main(int argc, char **argv) {
      * must not leave that layer in the file, where no toggle could turn it off. */
     rf_keymap_layer_file_init();
 
+    rf_radio_fw_run();
+
     /* Open SPI driver */
     if (rf_spi_open() < 0) {
         int open_err = errno;
@@ -808,7 +812,7 @@ int main(int argc, char **argv) {
         }
         if (rf_restart_due()) {
             /* the same way out as SIGTERM: /dev/rfspi is closed below, init.sh starts hub_rf again */
-            printf("[*] hub_rf restarts to read the restored slot table\n");
+            printf("[*] hub_rf restarts as asked\n");
             restarting = true;
             g_running = false;
             break;

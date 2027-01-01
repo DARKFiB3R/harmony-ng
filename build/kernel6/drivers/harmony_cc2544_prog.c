@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0
 /*
- * Programmer for the CC2544 RF transceiver of the Harmony screen remotes, over its TI 8051 debug
- * interface: /dev/rffw. Loaded by hand instead of harmony_cc2544 (tools/remote_cc2544.py), never at
+ * Programmer for the CC2544 RF transceiver of the Harmony Hub and screen remotes, over its TI 8051
+ * debug interface: /dev/rffw. Loaded instead of harmony_cc2544 (payload/source/cc2544_fw.c), never at
  * boot; the radio does not work while it is loaded. It takes the same device tree node: the ready
  * line is debug data, the interrupt line debug clock, reset as named.
  *
@@ -11,7 +11,7 @@
  *          leaves no half firmware that starts. The result is that of write(). The CC2544's pairing
  *          data (pages 29 and 30) is never touched, and there is no way to erase the whole chip.
  *
- * Not for the Hub: there the reset line also resets the Bluetooth chip. Derived from the /dev/rffw
+ * On the Hub the reset line also resets the Bluetooth chip: stop Bluetooth first. Derived from the /dev/rffw
  * of the Hub's driver (stock cc2544_fw), removed in 58fae45b0. A cut write is repaired by writing
  * again: the debug interface works without a firmware.
  */
@@ -379,11 +379,13 @@ static void prog_remove(struct spi_device *spi)
 
 static const struct of_device_id prog_of_match[] = {
 	{ .compatible = "logitech,harmony-remote-cc2544" },
+	{ .compatible = "logitech,harmony-hub-cc2544" },
 	{}
 };
 
 static const struct spi_device_id prog_ids[] = {
 	{ "harmony-remote-cc2544" },
+	{ "harmony-hub-cc2544" },
 	{}
 };
 
@@ -399,5 +401,5 @@ static struct spi_driver prog_driver = {
 };
 module_spi_driver(prog_driver);
 
-MODULE_DESCRIPTION("Harmony remote CC2544 firmware programmer (/dev/rffw)");
+MODULE_DESCRIPTION("Harmony CC2544 firmware programmer (/dev/rffw)");
 MODULE_LICENSE("GPL");

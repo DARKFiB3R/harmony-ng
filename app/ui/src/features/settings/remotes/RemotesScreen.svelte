@@ -21,6 +21,7 @@
     pairRemote,
     pullRemoteConfig,
     pushRemoteConfig,
+    setRadioFirmware,
     setRfService,
     sleepRemote,
     stopPairing,
@@ -70,7 +71,7 @@
   /** The update under way and how the last one ended, which the status stops saying. */
   let otaTrack = $state(NO_OTA_TRACK);
   let confirm = $state<{
-    action: 'unpair' | 'unpair_all' | 'pull';
+    action: 'unpair' | 'unpair_all' | 'pull' | 'radio_install' | 'radio_restore';
     slot: number;
   } | null>(null);
   let reads = 0;
@@ -83,6 +84,7 @@
   /** From the download on: the Hub sends no sync during it, and its push worker skips a push. */
   const updating = $derived(updateLocked(status));
   const running = $derived(status?.running === true);
+  const radio = $derived(status?.radio_firmware);
   const hubAddress = $derived(status?.hub_rf_address ?? status?.rf_address);
 
   // Maps belong to the Hub. A save can precede a push, and screenless remotes
@@ -208,7 +210,12 @@
     confirm = null;
     if (action === 'unpair') void act(() => unpairRemote(http, slot), t('rf.unpaired', { slot }));
     else if (action === 'unpair_all') void act(() => unpairRemote(http, 0), t('rf.unpaired_all'));
-    else void act(() => pullRemoteConfig(http, slot), t('rf.pulled'));
+    else if (action === 'pull') void act(() => pullRemoteConfig(http, slot), t('rf.pulled'));
+    else
+      void act(
+        () => setRadioFirmware(http, action === 'radio_install'),
+        t('rf.radio_fast_started'),
+      );
   }
 
   /** Unpair all also unpairs a USB dongle, which is not a remote: each is named apart. */
@@ -260,6 +267,20 @@
           confirmLabel: t('rf.pull'),
           destructive: false,
         };
+      case 'radio_install':
+        return {
+          title: t('rf.radio_fast_install_title'),
+          message: t('rf.radio_fast_message'),
+          confirmLabel: t('rf.radio_fast_install'),
+          destructive: false,
+        };
+      case 'radio_restore':
+        return {
+          title: t('rf.radio_fast_restore_title'),
+          message: t('rf.radio_fast_message'),
+          confirmLabel: t('rf.radio_fast_restore'),
+          destructive: false,
+        };
     }
   });
 
@@ -289,6 +310,29 @@
 <SectionLabel label={t('rf.receiver')} id="rf-receiver" />
 <ListGroup labelledby="rf-receiver">
   <ListRow title={t('rf.radio_firmware')} value={status?.fw_version ?? t('rf.unknown')} />
+  {#if radio?.changeable}
+    <ListRow
+      title={t('rf.radio_fast')}
+      subtitle={radio.result === 'failed'
+        ? t('rf.radio_fast_failed')
+        : radio.result === 'unknown'
+          ? t('rf.radio_fast_unknown')
+          : t('rf.radio_fast_detail')}
+      value={t(radio.fast ? 'rf.radio_fast_on' : 'rf.radio_fast_off')}
+    >
+      {#snippet trailing()}
+        <Button
+          size="small"
+          variant="outlined"
+          disabled={!running || updating || status?.pairing_active}
+          onclick={() =>
+            (confirm = { action: radio.fast ? 'radio_restore' : 'radio_install', slot: 0 })}
+        >
+          {t(radio.fast ? 'rf.radio_fast_restore' : 'rf.radio_fast_install')}
+        </Button>
+      {/snippet}
+    </ListRow>
+  {/if}
   <ListRow title={t('rf.hub_address')} value={hasAddress(hubAddress) ? hubAddress : t('rf.none')} />
   <ListRow
     title={t('rf.pairing')}

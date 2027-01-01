@@ -56,6 +56,11 @@ export function setRfService(http: RfHttp, enable: boolean): Promise<unknown> {
   return http.post('/api/services/rf-toggle', { enable });
 }
 
+/** Changes the firmware of the Hub's radio, or puts the original back; about a minute (7.1). */
+export function setRadioFirmware(http: RfHttp, fast: boolean): Promise<RfReply> {
+  return rfPost(http, '/api/rf/radio-firmware', { fast });
+}
+
 /** Opens the pairing window for 30 s; the remote that pairs goes to `slot` (7.2). */
 export function pairRemote(http: RfHttp, slot: number): Promise<RfReply> {
   return rfPost(http, `/api/rf/pair${slotQuery(slot)}`);

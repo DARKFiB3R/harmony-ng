@@ -1835,6 +1835,21 @@ const de: Catalog = {
     turned_on: 'RF-Empfänger eingeschaltet: Er startet in wenigen Sekunden.',
     receiver: 'Empfänger',
     radio_firmware: 'Funk-Firmware',
+    radio_fast: 'Schnellere Übertragung',
+    radio_fast_detail:
+      'Updates, Bilder und Apps kommen schneller auf eine Fernbedienung mit Display, wenn auch deren Funk umgestellt ist.',
+    radio_fast_on: 'An',
+    radio_fast_off: 'Aus',
+    radio_fast_install: 'Installieren',
+    radio_fast_restore: 'Original wiederherstellen',
+    radio_fast_install_title: 'Funk-Firmware ändern?',
+    radio_fast_restore_title: 'Original-Funk-Firmware wiederherstellen?',
+    radio_fast_message:
+      'Die Fernbedienungen und Bluetooth fallen etwa eine Minute aus. Trennen Sie den Hub nicht vom Strom. Kopplungen bleiben erhalten.',
+    radio_fast_started:
+      'Der Funk wird umgestellt: Die Fernbedienungen sind in etwa einer Minute wieder da.',
+    radio_fast_failed: 'Die letzte Änderung ist fehlgeschlagen. Versuchen Sie es erneut.',
+    radio_fast_unknown: 'Dieser Funkchip hat eine Firmware, die sich nicht ändern lässt.',
     hub_address: 'RF-Adresse des Hubs',
     pairing: 'Kopplung',
     pairing_closed: 'Geschlossen',

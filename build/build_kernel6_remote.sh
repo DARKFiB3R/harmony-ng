@@ -109,7 +109,7 @@ cp System.map "$OUT_DIR/System.map"
 cp Module.symvers "$OUT_DIR/Module.symvers"  # the exports, for build/check_fallback_modules.py
 rm -rf modroot
 rm -rf harmony_drivers && mkdir harmony_drivers
-for f in "$SRC"/drivers/*.c "$SRC"/drivers/Makefile "$REPO_ROOT/build/kernel6/drivers/harmony_cc2544.c"; do
+for f in "$SRC"/drivers/*.c "$SRC"/drivers/Makefile "$REPO_ROOT"/build/kernel6/drivers/harmony_cc2544{,_prog}.c; do
     tr -d '\r' < "$f" > "harmony_drivers/${f##*/}"
 done
 "${MAKE[@]}" M="$WORK/harmony_drivers" modules > build-drivers.log 2>&1 || {

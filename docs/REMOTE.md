@@ -617,8 +617,8 @@ update or a picture comes at about 11 KB/s. **Settings > System > Faster radio**
 part of this project. The same page puts the original back. An update never changes the radio by itself.
 
 - Measured on a Harmony Elite with the nRF52840 dongle: 133 KB/s in place of 11.4 for a system update.
-- **Only the dongle sends the large frames that need it.** With a Harmony Hub the remote keeps the small frames, until
-  the Hub's own radio firmware can send large ones.
+- **Both sides need it.** The dongle sends large frames as it is. A Harmony Hub sends them after the same change of its
+  own radio (below); until then the remote keeps the small frames.
 - Needs Linux 6.18 on the remote with the module `harmony_cc2544_prog`; without it the row is muted and opens a notice.
   Only radio firmware 72 is changed, checked by its SHA-256.
 - It takes about a minute, without radio and with the keys off. It needs a battery of 40 % or a charger, as an update does.
@@ -626,11 +626,20 @@ part of this project. The same page puts the original back. An update never chan
   cut (a flat or removed battery), the remote writes it again at its next start. A factory reset keeps the file.
 - Pairings are kept. The loop runs only during a transfer (power mode `0x30`); the rest stays stock code.
 - A factory reset does not change the radio: choose **Restore original** first for the stock firmware.
-- A Hub that tried large frames before the change uses small ones for up to 10 minutes more.
 
 For developers, `tools/remote_cc2544.py` does the same over the USB cable and can save the radio's whole flash
 (`read`, `fast`, `restore`; see its `--help`). The Faster radio page does not notice a change by the tool: its next
 **Install** or **Restore original** finds the firmware already there, writes nothing and corrects the page.
+
+### The Hub's radio
+In the web app, **Settings > Remotes > Faster transfers** does the same for the Hub (`tools/cc2544/hub_v39.asm`,
+`POST /api/rf/radio-firmware`, [API.md](API.md)). `hub_rf` restarts and changes the chip before it opens the radio.
+
+- Needs Linux 6.18 with the module `harmony_cc2544_prog`, otherwise the row is not shown. Only radio firmware 39 is
+  changed, checked by its SHA-256. An update never changes the radio by itself.
+- It takes about a minute, without remotes and without Bluetooth: one reset line serves both chips. Bluetooth starts
+  again by itself. Pairings of both are kept.
+- When the write is cut, `hub_rf` writes the firmware kept in `/data/harmony/radio_pending.bin` at its next start.
 
 ## Hub-to-Remote Settings Configuration & Sync
 

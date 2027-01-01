@@ -1,0 +1,138 @@
+/* The firmware of the CC2544 radio chip, changed by the device itself: cc2544_fw.h */
+#include "cc2544_fw.h"
+
+#include <errno.h>
+#include <fcntl.h>
+#include <limits.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "sha256.h"
+
+#define PROG_DEV "/dev/rffw"
+#define PROG_MODULE "/sys/module/harmony_cc2544_prog"
+#define WRITE_TRIES 3
+
+bool cc2544_fw_patch(const cc2544_change_t *change, uint8_t *fw, bool fast) {
+    /* Back to stock first, also from another version of the code; the checksum proves the result */
+    memset(fw + change->end, 0xff, CC2544_FW_SIZE - change->end);
+    for (int i = 0; i < change->hook_count; i++) memcpy(fw + change->hooks[i].addr, change->hooks[i].stock, 3);
+    uint8_t version[3], sum[32];
+    for (int i = 0; i < 3; i++) {
+        uint16_t at = change->version_bytes[i];
+        version[i] = fw[at];
+        if (at) fw[at] = 0;
+    }
+    sha256_hash(fw, change->end, sum);
+    for (int i = 0; i < 3; i++) fw[change->version_bytes[i]] = version[i];
+    if (memcmp(sum, change->sha256, sizeof(sum)) != 0) return false;
+    if (fast) {
+        memcpy(fw + change->org, change->code, change->code_size);
+        for (int i = 0; i < change->hook_count; i++) memcpy(fw + change->hooks[i].addr, change->hooks[i].fast, 3);
+    }
+    return true;
+}
+
+static bool is_fast(const cc2544_change_t *change, const uint8_t *fw) {
+    return memcmp(fw + change->hooks[0].addr, change->hooks[0].stock, 3) != 0;
+}
+
+static bool read_image(const char *path, uint8_t *fw) {
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return false;
+    size_t n = 0;
+    ssize_t r;
+    while (n < CC2544_FW_SIZE && (r = read(fd, fw + n, CC2544_FW_SIZE - n)) > 0) n += (size_t)r;
+    close(fd);
+    return n == CC2544_FW_SIZE;
+}
+
+static void sync_dir_of(const char *path) {
+    char dir[PATH_MAX];
+    snprintf(dir, sizeof(dir), "%s", path);
+    char *slash = strrchr(dir, '/');
+    if (!slash) return;
+    *slash = '\0';
+    int fd = open(dir, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (fd < 0) return;
+    fsync(fd);
+    close(fd);
+}
+
+static bool save_pending(const char *path, const uint8_t *fw) {
+    char tmp[PATH_MAX];
+    snprintf(tmp, sizeof(tmp), "%s.new", path);
+    int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+    if (fd < 0) return false;
+    bool ok = write(fd, fw, CC2544_FW_SIZE) == CC2544_FW_SIZE && fsync(fd) == 0;
+    close(fd);
+    if (!ok || rename(tmp, path) != 0) {
+        unlink(tmp);
+        return false;
+    }
+    sync_dir_of(path);
+    return true;
+}
+
+static bool write_chip(const uint8_t *fw, uint8_t *check) {
+    for (int i = 1; i <= WRITE_TRIES; i++) {
+        int fd = open(PROG_DEV, O_RDWR | O_CLOEXEC);
+        if (fd < 0) return false;
+        ssize_t n = write(fd, fw, CC2544_FW_SIZE); /* the driver reads every page back */
+        int err = errno;
+        close(fd);
+        if (n == CC2544_FW_SIZE && read_image(PROG_DEV, check) && memcmp(check, fw, CC2544_FW_SIZE) == 0) return true;
+        printf("[-] Radio firmware: try %d failed: %s\n", i, n < 0 ? strerror(err) : "read back differs");
+    }
+    return false;
+}
+
+/* With the programmer loaded. The source is what a cut left or else the chip. */
+static cc2544_fw_result_t change_chip(const cc2544_change_t *change, const char *pending, int want, bool *fast,
+                                      uint8_t *fw, uint8_t *check) {
+    bool left = read_image(pending, fw);
+    *fast = want >= 0 ? want == 1 : left && is_fast(change, fw);
+    if (left && !cc2544_fw_patch(change, fw, *fast)) left = false;
+    if (!left) {
+        if (want < 0) { /* not a firmware: nothing to repair with */
+            unlink(pending);
+            return CC2544_FW_FAILED;
+        }
+        if (!read_image(PROG_DEV, fw)) return CC2544_FW_FAILED;
+        if (!cc2544_fw_patch(change, fw, *fast)) return CC2544_FW_UNKNOWN;
+    }
+    if (!save_pending(pending, fw)) return CC2544_FW_FAILED; /* never a write that a cut could not repair */
+    return write_chip(fw, check) ? CC2544_FW_DONE : CC2544_FW_FAILED;
+}
+
+bool cc2544_fw_due(const char *pending, int want) {
+    return cc2544_fw_supported() && (want >= 0 || access(pending, F_OK) == 0 || access(PROG_MODULE, F_OK) == 0);
+}
+
+cc2544_fw_result_t cc2544_fw_change(const cc2544_change_t *change, const char *pending, int want, bool *fast) {
+    cc2544_fw_result_t result = CC2544_FW_FAILED;
+    *fast = false;
+    if (want < 0 && access(pending, F_OK) != 0) {
+        result = CC2544_FW_NONE;
+    } else {
+        printf("[*] Radio firmware: %s\n", want < 0 ? "finishing a write that was cut" : want ? "fast" : "stock");
+        fflush(stdout);
+        uint8_t *fw = malloc(2 * CC2544_FW_SIZE);
+        if (fw && system("rmmod harmony_cc2544 2>/dev/null; [ -d " PROG_MODULE " ] || "
+                         "insmod /lib/modules/$(uname -r)/updates/harmony_cc2544_prog.ko") == 0) {
+            for (int i = 0; i < 20 && access(PROG_DEV, F_OK) != 0; i++) usleep(100000);
+            result = change_chip(change, pending, want, fast, fw, fw + CC2544_FW_SIZE);
+        }
+        free(fw);
+    }
+    if (system("rmmod harmony_cc2544_prog; modprobe harmony_cc2544") != 0)
+        printf("[-] The radio's driver did not load again\n");
+    if (result == CC2544_FW_DONE) {
+        unlink(pending);
+        sync_dir_of(pending);
+    }
+    static const char *const names[] = { "driver loaded again", "changed", "failed", "not a known stock firmware" };
+    printf("[*] Radio firmware: %s\n", names[result]);
+    fflush(stdout);
+    return result;
+}

@@ -4921,6 +4921,7 @@ Returns CC2544 radio state, paired remote slots, model identification, screen ca
     "ok": true,
     "radio_ok": true,
     "fw_version": "v1.00",
+    "radio_firmware": { "changeable": true, "fast": false, "result": "" },
     "paired": true,
     "rf_address": "A1B2C3D4",
     "hub_rf_address": "A1B2C3D4",
@@ -4996,6 +4997,10 @@ Returns CC2544 radio state, paired remote slots, model identification, screen ca
   started, 6 s after the start at the earliest: no remote can reach the Hub, while `running` and
   `ok` stay `true`. Seen after a short power cut; the Hub has to be unplugged for a minute, a
   restart does not help. `fw_version` is the radio's firmware (`"v0.00"` until it answers);
+  `radio_firmware`: `changeable` (this system can change the firmware of the radio chip), `fast` (the
+  chip has the added code for faster transfers) and `result` of a change at the last start of `hub_rf`:
+  `""` (none), `"done"`, `"failed"` or `"unknown"` (not the stock firmware the change is for; nothing
+  was written);
   `rf_address` and
   `hub_rf_address` are both the Hub's own RF address (`"None"` while not known, like a slot's
   `address` and `rf_address` without a remote); `paired`: at least one remote is paired;
@@ -5115,6 +5120,15 @@ Returns CC2544 radio state, paired remote slots, model identification, screen ca
 `link` counters and `battery.voltage_mv` are not changes). The daemon turns it into an `rf_status`
 WebSocket event (10.12). Accepted from loopback only (`403` otherwise); the body must be the status
 object (`400` otherwise). Reply: `{"ok": true, "changed": true|false}`.
+
+#### `POST /api/rf/radio-firmware`
+- **Auth**: administrator.
+- **Body**: `{"fast": true}` adds the code for faster transfers to the firmware of the Hub's radio chip,
+  `{"fast": false}` puts the original back ([REMOTE.md](REMOTE.md#faster-radio-transfers-cc2544)).
+- **Response**: `202 {"ok":true,"status":"restart_scheduled"}`. `hub_rf` restarts and does it, which takes
+  about a minute without remotes and without Bluetooth; `radio_firmware` in the status tells the result.
+  `400` without a boolean `fast`; `409` while an RF update, a settings push, pairing or a Hub update runs, or when the
+  Hub's system cannot change the chip.
 
 ### 7.2 RF Pairing
 #### `GET /api/rf/pair?slot={1..6}` or `POST /api/rf/pair`

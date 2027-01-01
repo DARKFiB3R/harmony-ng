@@ -471,6 +471,13 @@ export interface RfStatus {
   state?: string;
   connected?: boolean;
   fw_version?: string;
+  /** The Hub's radio chip; left out by older Hubs. */
+  radio_firmware?: {
+    changeable: boolean;
+    fast: boolean;
+    /** Of a change at the last start of hub_rf; empty without one. */
+    result: '' | 'done' | 'failed' | 'unknown';
+  };
   paired?: boolean;
   rf_address?: string;
   hub_rf_address?: string;
