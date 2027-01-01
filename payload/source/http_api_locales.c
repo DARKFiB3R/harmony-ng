@@ -498,8 +498,12 @@ static void handle_upload(int client_fd, const char *code, const char *query,
     snprintf(dst, sizeof(dst), "%s/%s.json.gz", dir, code);
     snprintf(tmp, sizeof(tmp), "%s.tmp", dst);
     FILE *f = fopen(tmp, "wb");
-    if (!f || fwrite(bytes, 1, (size_t)body_len, f) != (size_t)body_len || fclose(f) != 0) {
-        if (f) fclose(f);
+    int wrote_ok = 0;
+    if (f) {
+        wrote_ok = (fwrite(bytes, 1, (size_t)body_len, f) == (size_t)body_len);
+        if (fclose(f) != 0) wrote_ok = 0;
+    }
+    if (!wrote_ok) {
         unlink(tmp);
         send_json_error(client_fd, 500, "Failed to write language pack (flash full?)");
         close(client_fd);
