@@ -38,6 +38,8 @@ const storedSteps = (steps: ActivityStep[]) =>
 /** What `GET /api/bt/adapters` answers (an older Hub: 404), and whether a save asks to pair again. */
 let btAdapters: unknown = null;
 let saveRepair = false;
+/** What the hosts are paired as. */
+let hostProfile = 'keyboard';
 
 /**
  * The page of one device on a Hub that stores what a device save sends (docs/API.md 3.2) and
@@ -56,7 +58,11 @@ function setup(
   const tab = devicesTab(devices);
   const http = mockHubHttp(
     async (path: string): Promise<unknown> => {
-      if (path === '/api/bt-status') return btStatusFixture;
+      if (path === '/api/bt-status')
+        return {
+          ...btStatusFixture,
+          hosts: btStatusFixture.hosts.map((host) => ({ ...host, profile: hostProfile })),
+        };
       if (path === '/api/plugins') return pluginsFixture;
       if (path === '/api/bt/adapters' && btAdapters) return btAdapters;
       throw new HubError('http', 'not here', { status: 404 });
@@ -77,11 +83,11 @@ function setup(
   const snackbar = { show: vi.fn(() => 1) };
   const deviceStates = snapshot ? deviceStatesFromSnapshot(snapshot) : {};
   const hub = { btStatus: null as BtStatusEvent | null, snapshot, deviceStates };
-  render(DeviceSettingsScreen, {
+  const { unmount } = render(DeviceSettingsScreen, {
     props: { params: { id }, inventory: tab.inventory, hub, http, snackbar },
     context: routerContext(router),
   });
-  return { ...tab, http, router, snackbar, devices };
+  return { ...tab, http, router, snackbar, devices, unmount };
 }
 
 const save = () => screen.getByRole('button', { name: 'Save' });
@@ -97,6 +103,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   btAdapters = null;
   saveRepair = false;
+  hostProfile = 'keyboard';
 });
 
 describe('DeviceSettingsScreen', () => {
@@ -1009,6 +1016,25 @@ describe('DeviceSettingsScreen, Bluetooth', () => {
     expect(http.post).toHaveBeenLastCalledWith('/api/device-save', {
       deviceId: '2002',
       btAutoReconnect: 0,
+    });
+  });
+
+  it('shows reconnecting as the Hub does without the setting: off for a PS3, else on', async () => {
+    const unset = (device: Device): Device => ({ ...device, btAutoReconnect: undefined });
+    const { unmount } = setup('2002', undefined, unset);
+    expect(await screen.findByRole('switch', { name: /Reconnect by itself/ })).toBeChecked();
+    unmount();
+
+    hostProfile = 'ps3';
+    const { http } = setup('2002', undefined, unset);
+    const toggle = await screen.findByRole('switch', { name: /Reconnect by itself/ });
+    await waitFor(() => expect(toggle).not.toBeChecked());
+    expect(save()).toBeDisabled();
+    await userEvent.click(toggle);
+    await userEvent.click(save());
+    expect(http.post).toHaveBeenLastCalledWith('/api/device-save', {
+      deviceId: '2002',
+      btAutoReconnect: 1,
     });
   });
 

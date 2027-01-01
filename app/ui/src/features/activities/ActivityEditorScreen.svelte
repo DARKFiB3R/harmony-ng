@@ -474,6 +474,13 @@
         />
       {/if}
     </fieldset>
+    {#if editing && !powerOff && saved}
+      <div class="delete-footer">
+        <Button variant="outlined" disabled={saving} onclick={() => (confirmingDelete = true)}>
+          {t('activities.delete')}
+        </Button>
+      </div>
+    {/if}
 
     {#snippet start()}
       <!-- In the bar, in sight of Save wherever a long step is scrolled to. -->
@@ -557,6 +564,10 @@
   /* Only there to switch the step off: its parts are laid out by the wizard. */
   fieldset {
     display: contents;
+  }
+
+  .delete-footer {
+    margin-top: var(--space-6);
   }
 
   .long {

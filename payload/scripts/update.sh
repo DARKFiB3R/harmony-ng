@@ -292,6 +292,69 @@ download_retry() {
   return 1
 }
 
+# The network disk (net_disk.sh), there only while it answers. On a 32 MB Hub the large downloads of
+# an update go there instead of RAM. What is read back from it comes over the network again, after
+# its check against the signed manifest: so the copy on flash is checked too, before it is used.
+NET_DL=/tmp/netdisk/ota
+net_dl_drop() {
+  [ -d $NET_DL ] && rm -rf /tmp/netdisk/ota/* 2>/dev/null
+  return 0
+}
+
+# download_big URL NAME TIMEOUT TRIES: $TMPDIR/NAME is the download, or a link to it on that disk
+download_big() {
+  if low_ram && [ -d $NET_DL ] && download_retry "$1" "$NET_DL/$2" "$3" "$4" signed &&
+     ln -sf "$NET_DL/$2" "$TMPDIR/$2"; then
+    return 0
+  fi
+  download_retry "$1" "$TMPDIR/$2" "$3" "$4" signed
+}
+
+# store_root FILE: the root file system image to $K6_ROOT_NEW
+store_root() {
+  cp "$1" "$K6_ROOT_NEW" || return 1
+  [ ! -L "$1" ] || verify_files "kernel6/$(kernel6_root_name)=$K6_ROOT_NEW"
+}
+
+# stored_ok NAME...: these programs of the modular download (bin/mips/NAME) match the signed manifest
+# as they are on flash now: new beside the old ones, or unchanged
+stored_ok() {
+  _so=""
+  for _so_b in "$@"; do
+    _so_f=/data/harmony/bin/$_so_b
+    if [ -f "$_so_f.new" ]; then _so="$_so bin/mips/$_so_b=$_so_f.new"
+    elif [ ! -L "$_so_f" ]; then _so="$_so bin/mips/$_so_b=$_so_f"
+    fi
+  done
+  # shellcheck disable=SC2086
+  [ -z "$_so" ] || verify_files $_so
+}
+
+# unpack_scripts ARCHIVE DIR: its scripts/ and config/. By their names: BusyBox tar ends with an error
+# for a folder that has no entry of its own in the archive, and release archives had none
+unpack_scripts() {
+  _us=$($TAR -tzf "$1" 2>/dev/null | grep -E '^(scripts|config)/.')
+  # shellcheck disable=SC2086
+  [ -n "$_us" ] && $TAR -xzf "$1" -C "$2" $_us 2>/dev/null
+}
+
+# net_www DIR: the themes and the screen preview of a web UI in DIR go to the network disk, so the
+# flash needs no room for them. A file that cannot be written there stays and is installed on flash
+net_www() {
+  [ -d /tmp/netdisk/www ] && [ -d "$1/assets" ] || return 0
+  mkdir -p /tmp/netdisk/www/assets/themes 2>/dev/null
+  for _nw in "$1"/assets/themes/* "$1/assets/remote_render.wasm.gz"; do
+    [ -f "$_nw" ] || continue
+    _nw_n=${_nw#"$1"/assets/}
+    _nw_d=/tmp/netdisk/www/assets/$_nw_n
+    if cp "$_nw" "$_nw_d.new" 2>/dev/null && cmp -s "$_nw" "$_nw_d.new" && mv -f "$_nw_d.new" "$_nw_d"; then
+      rm -f "$1/assets/$_nw_n"
+    else
+      rm -f "$_nw_d.new" 2>/dev/null
+    fi
+  done
+}
+
 # Download manifest.json and manifest.json.sig into $1 and verify the signature for the Hub's
 # channel; prints the version, with $2 = class "<version> <release|dev>" (the key that signed it).
 # Fails when either is missing or the signature does not match a key the channel accepts.
@@ -891,6 +954,37 @@ drop_icons() {
   rm -f "$_di" 2>/dev/null || return 1
   [ -L /data/harmony/icons.tar.gz ] && rm -f /data/harmony/icons.tar.gz 2>/dev/null
   echo "[!] Not enough room on flash: the icon archive ($_di) was removed for this update. To put it back, run build/deploy_hub.py from a PC once there is room (it builds the archive from the official remote firmware), for example after moving the data to a USB stick."
+  return 0
+}
+
+# refresh_installed_locales: best-effort refresh of already-installed on-demand web UI language
+# packs (/data/harmony/locales/<code>.json.gz) from the current signed manifest. Never fails an OTA.
+refresh_installed_locales() {
+  _rl_dir=/data/harmony/locales
+  [ -d "$_rl_dir" ] || return 0
+  [ -f "$TMPDIR/manifest.json" ] && [ -f "$TMPDIR/manifest.json.sig" ] || return 0
+  for _rl_f in "$_rl_dir"/*.json.gz; do
+    [ -f "$_rl_f" ] || continue
+    _rl_name="${_rl_f##*/}"
+    _rl_code="${_rl_name%.json.gz}"
+    _rl_key="locales/${_rl_name}"
+    grep -q "\"${_rl_key}\"" "$TMPDIR/manifest.json" 2>/dev/null || continue
+    _rl_tmp="$TMPDIR/locale_${_rl_name}"
+    if download_retry "${REPO}/${_rl_key}?_=${TIMESTAMP}" "$_rl_tmp" 15 2 signed &&
+       verify_manifest_files "${_rl_key}=${_rl_tmp}"; then
+      if install_file "$_rl_tmp" "$_rl_f" 644; then
+        _rl_sz=$(wc -c < "$_rl_f" 2>/dev/null | tr -d ' \t\r\n')
+        _rl_kh=$(sed -n "\\#\"${_rl_key}\"#,/}/s/.*\"keysHash\"[[:space:]]*:[[:space:]]*\"\([0-9a-fA-F]*\)\".*/\1/p" "$TMPDIR/manifest.json" 2>/dev/null | sed -n '1p')
+        _rl_sha=$(sed -n "\\#\"${_rl_key}\"#,/}/s/.*\"sha256\"[[:space:]]*:[[:space:]]*\"\([0-9a-fA-F]*\)\".*/\1/p" "$TMPDIR/manifest.json" 2>/dev/null | sed -n '1p')
+        printf '%s\n%s\n%s\n' "$_rl_kh" "$_rl_sha" "$_rl_sz" > "${_rl_dir}/${_rl_code}.meta.tmp" &&
+          mv -f "${_rl_dir}/${_rl_code}.meta.tmp" "${_rl_dir}/${_rl_code}.meta" 2>/dev/null || true
+        echo "[+] Updated language pack: ${_rl_code}"
+      fi
+    else
+      echo "[!] Could not update language pack ${_rl_code}; keeping existing copy."
+    fi
+    rm -f "$_rl_tmp" 2>/dev/null || true
+  done
   return 0
 }
 
@@ -1852,7 +1946,17 @@ kernel6_in_flash() {
   grep -q '"kernel2"' /proc/mtd 2>/dev/null && _ks_k2=kernel2
   # shellcheck disable=SC2086
   flash_holds kernel6/harmony-hub-flash.uImage kernel $_ks_k2 &&
-    flash_holds kernel6/harmony-hub-rootfs.sqfs root
+    flash_holds "kernel6/$(kernel6_root_name)" root
+}
+
+# kernel6_root_name: the root file system image of the release in $TMPDIR for this Hub: the Hub Pro
+# 2400's own one (build/build_rootfs6.sh), when the release has it
+kernel6_root_name() {
+  if grep -q '"kernel6/harmony-hub-pro-rootfs.sqfs"' "$TMPDIR/manifest.json" 2>/dev/null && is_pro_2400; then
+    echo harmony-hub-pro-rootfs.sqfs
+  else
+    echo harmony-hub-rootfs.sqfs
+  fi
 }
 
 # kernel6_in_release: 0 when the signed manifest in $TMPDIR has the Linux 6.18 system image
@@ -2024,14 +2128,17 @@ kernel6_fetch() {
   fi
   echo "[*] Linux 6.18 system image in the release: kernel and root file system${K6_STICK:+ (for the USB stick)}..."
   for _f in "$K6_KERNEL" harmony-hub-rootfs.sqfs; do
-    if ! download_retry "${REPO}/kernel6/${_f}?_=${TIMESTAMP}" "$TMPDIR/$_f" 35 3 signed; then
+    # its name in the release: in $TMPDIR the root file system is always harmony-hub-rootfs.sqfs
+    _rf=$_f
+    [ "$_f" = harmony-hub-rootfs.sqfs ] && _rf=$(kernel6_root_name)
+    if ! download_big "${REPO}/kernel6/${_rf}?_=${TIMESTAMP}" "$_f" 35 3; then
       k6_tmp_drop
-      echo "[-] kernel6/$_f could not be downloaded. Nothing was changed: run the update again."
+      echo "[-] kernel6/$_rf could not be downloaded. Nothing was changed: run the update again."
       return 1
     fi
-    if ! verify_files "kernel6/$_f=$TMPDIR/$_f"; then
+    if ! verify_files "kernel6/$_rf=$TMPDIR/$_f"; then
       k6_tmp_drop
-      echo "[-] kernel6/$_f does not match the signed manifest. Nothing was changed."
+      echo "[-] kernel6/$_rf does not match the signed manifest. Nothing was changed."
       return 1
     fi
     # the USB kernel to the stick at once: its RAM is free before the root file system comes
@@ -2039,6 +2146,12 @@ kernel6_fetch() {
       if ! cp "$TMPDIR/$_f" "$K6_STICK/uImage.tmp"; then
         k6_tmp_drop
         echo "[-] The kernel could not be copied to the USB stick (full?). Nothing was changed: free space and run the update again."
+        return 1
+      fi
+      # read back from the network disk for this copy (NET_DL)
+      if [ -L "$TMPDIR/$_f" ] && ! verify_files "kernel6/$_rf=$K6_STICK/uImage.tmp"; then
+        k6_tmp_drop
+        echo "[-] kernel6/$_rf does not match the signed manifest on the USB stick. Nothing was changed."
         return 1
       fi
       rm -f "$TMPDIR/$_f"
@@ -2090,7 +2203,7 @@ kernel6_fetch() {
     k6_tmp_drop
     return 1
   fi
-  if ! cp "$TMPDIR/harmony-hub-rootfs.sqfs" "$K6_ROOT_NEW"; then
+  if ! store_root "$TMPDIR/harmony-hub-rootfs.sqfs"; then
     k6_tmp_drop
     echo "[-] The root file system could not be stored in /cache. Nothing was changed: free space and run the update again."
     return 1
@@ -2113,7 +2226,7 @@ K6_PF=v4
 kernel6_store() {
   [ "$K6_LATER" = 1 ] && return 0   # kernel6_late does it
   [ "${K6_DEFER_KB:-0}" -gt 0 ] || return 0
-  if ! cp "$TMPDIR/harmony-hub-rootfs.sqfs" "$K6_ROOT_NEW"; then
+  if ! store_root "$TMPDIR/harmony-hub-rootfs.sqfs"; then
     k6_tmp_drop
     echo "[-] The root file system could not be stored in /cache. Nothing was changed: free space and run the update again."
     return 1
@@ -2135,10 +2248,11 @@ kernel6_store() {
 kernel6_late() {
   [ "$K6_LATER" = 1 ] || return 0
   _kl_img="$TMPDIR/harmony-hub-rootfs.sqfs"
+  _kl_rf=$(kernel6_root_name)
   _kl_old="the new programs are installed, the kernel and the root file system are still the old ones (the Hub can be restarted). Run the update again."
-  if { [ ! -f "$_kl_img" ] || ! verify_files "kernel6/harmony-hub-rootfs.sqfs=$_kl_img"; } &&
-     { ! download_retry "${REPO}/kernel6/harmony-hub-rootfs.sqfs?_=${TIMESTAMP}" "$_kl_img" 35 3 signed ||
-       ! verify_files "kernel6/harmony-hub-rootfs.sqfs=$_kl_img"; }; then
+  if { [ ! -f "$_kl_img" ] || ! verify_files "kernel6/$_kl_rf=$_kl_img"; } &&
+     { ! download_retry "${REPO}/kernel6/$_kl_rf?_=${TIMESTAMP}" "$_kl_img" 35 3 signed ||
+       ! verify_files "kernel6/$_kl_rf=$_kl_img"; }; then
     rm -f "$_kl_img"
     kernel6_not_written "[-] The root file system could not be fetched again: $_kl_old"
     return $?
@@ -2160,7 +2274,7 @@ kernel6_late() {
     sleep 1
     _kl_i=$((_kl_i + 1))
   done
-  if ! cp "$_kl_img" "$K6_ROOT_NEW"; then
+  if ! store_root "$_kl_img"; then
     k6_tmp_drop
     kernel6_not_written "[-] The root file system could not be stored in /cache: $_kl_old"
     return $?
@@ -2549,6 +2663,7 @@ apply_exit() {
   rm -f $INSTALLING 2>/dev/null
   pending_drop
   rm -rf "$TMPDIR" 2>/dev/null
+  net_dl_drop
   if [ "$1" != 0 ]; then
     [ -e /tmp/harmony_kernel_step ] && return 0
     plugins_back
@@ -2578,6 +2693,7 @@ do_apply() {
   
   rm -rf "$TMPDIR" 2>/dev/null
   mkdir -p "$TMPDIR"
+  net_dl_drop
 
   if [ "$DEV_CHANNEL" = 1 ] && ! fetch_usable; then
     echo "[-] The ${UPDATE_CHANNEL} channel needs the certificate check (hub_fetch, its library and the CA bundle). Nothing was changed."
@@ -2716,6 +2832,7 @@ do_apply() {
       # kernel6_fetch): otherwise the install would stop half way on every try (v3.1.0 to v3.1.1:
       # /cache/bin/busybox.new on a /cache full of the icon archive). Nothing installed yet;
       # apply_locked removes a staged copy.
+      net_www "$TMPDIR/pkg/www"
       if ! install_room_check "$TMPDIR/pkg" || ! kernel6_store; then
         rm -rf "$TMPDIR" 2>/dev/null
         return 1
@@ -2751,6 +2868,7 @@ do_apply() {
           done
           rm -f /cache/www/assets/*.png.gz /cache/www/*.png.gz 2>/dev/null || true
           echo "[+] WebUI bundle updated in /cache/www (raw files pruned, .gz preserved)."
+          refresh_installed_locales
         else
           echo "[-] WebUI bundle could not be copied to /cache/www (flash full?)."
           rm -rf "$TMPDIR" 2>/dev/null
@@ -2839,11 +2957,11 @@ do_apply() {
       if grep -q '"scripts\.tar\.gz"' "$TMPDIR/manifest.json" 2>/dev/null && \
          download_retry "${REPO}/scripts.tar.gz?_=${TIMESTAMP}" "$TMPDIR/scripts.tar.gz" 20 3 signed && \
          verify_files "scripts.tar.gz=$TMPDIR/scripts.tar.gz" && \
-         $TAR -xzf "$TMPDIR/scripts.tar.gz" -C "$FB_PKG" scripts config 2>/dev/null; then
+         unpack_scripts "$TMPDIR/scripts.tar.gz" "$FB_PKG"; then
         rm -f "$TMPDIR/scripts.tar.gz"
       elif ! download_retry "${REPO}/hub_ota.tar.gz?_=${TIMESTAMP}" "$TMPDIR/hub_ota.tar.gz" 35 3 signed ||
            ! verify_files "hub_ota.tar.gz=$TMPDIR/hub_ota.tar.gz" ||
-           ! $TAR -xzf "$TMPDIR/hub_ota.tar.gz" -C "$FB_PKG" scripts config 2>/dev/null; then
+           ! unpack_scripts "$TMPDIR/hub_ota.tar.gz" "$FB_PKG"; then
         rm -rf "$TMPDIR" 2>/dev/null
         echo "[-] The scripts of the release (hub_ota.tar.gz) are missing or do not match the signed manifest. Nothing was changed: run the update again."
         return 1
@@ -2854,11 +2972,13 @@ do_apply() {
       FB_FILES="$FB_FILES www.tar.gz=$TMPDIR/www.tar.gz"
     fi
     FB_BINS=""
+    FB_NET=""
     FB_MISSING=""
     for b in hub_util hub_daemon hub_fetch hub_rf hub_btstack hub_cover hub_sup; do
-      if download_retry "${REPO}/bin/mips/${b}?_=${TIMESTAMP}" "$TMPDIR/$b" 30 3 signed; then
+      if download_big "${REPO}/bin/mips/${b}?_=${TIMESTAMP}" "$b" 30 3; then
         FB_FILES="$FB_FILES bin/mips/$b=$TMPDIR/$b"
         FB_BINS="$FB_BINS $b"
+        [ -L "$TMPDIR/$b" ] && FB_NET=1
       elif grep -q "\"bin/mips/$b\"" "$TMPDIR/manifest.json" 2>/dev/null; then
         FB_MISSING="$FB_MISSING $b"
       fi
@@ -2906,6 +3026,7 @@ do_apply() {
         rm -rf "$FB_PKG/www" 2>/dev/null
       fi
     fi
+    net_www "$FB_PKG/www"
     if ! install_room_check "$FB_PKG" over || ! kernel6_store; then
       rm -rf "$TMPDIR" 2>/dev/null
       return 1
@@ -2974,6 +3095,7 @@ do_apply() {
         done
         grep -q '^app/' "$TMPDIR/www.names" || rm -rf /cache/www/app 2>/dev/null || true
         echo "[+] WebUI bundle updated in /cache/www."
+        refresh_installed_locales
       else
         rm -rf "$TMPDIR" 2>/dev/null
         echo "[-] WebUI bundle could not be unpacked to /cache/www (flash full?)."
@@ -2982,6 +3104,12 @@ do_apply() {
       fi
       rm -rf "$FB_PKG/www" "$TMPDIR/www.names" "$TMPDIR/www.order" 2>/dev/null
       rm -f "$TMPDIR/www.tar.gz"
+    fi
+    # shellcheck disable=SC2086
+    if [ -n "$FB_NET" ] && ! stored_ok $FB_BINS; then
+      rm -rf "$TMPDIR" 2>/dev/null
+      echo "[-] A program read back from the network disk does not match the signed manifest. The installed programs were not changed: run the update again."
+      return 1
     fi
     # every file is on flash: the new programs take their place together, as in the package path
     if ! switch_files; then
@@ -3098,8 +3226,66 @@ do_apply() {
     sleep 1
     sync 2>/dev/null || true
     sleep 2
-    mount -o remount,ro /data 2>/dev/null || true
-    mount -o remount,ro /cache 2>/dev/null || true
+    _has_overlay=0
+    _jffs2_rw=""
+    _ext4_rw=""
+    _mounts=$(cat /proc/mounts 2>/dev/null || true)
+    while read -r _src _dir _type _opts _rest; do
+      [ -n "$_dir" ] || continue
+      case ",$_opts," in *,ro,*) continue ;; esac
+      case "$_type" in
+        overlay)
+          _has_overlay=1
+          mount -o remount,ro "$_dir" 2>/dev/null || true
+          ;;
+        jffs2)
+          _jffs2_rw="$_jffs2_rw
+$_src $_dir"
+          ;;
+        ext4)
+          _ext4_rw="$_ext4_rw
+$_dir"
+          ;;
+      esac
+    done <<EOF
+$_mounts
+EOF
+    while read -r _src _dir; do
+      [ -n "$_dir" ] || continue
+      if ! mount -o remount,ro "$_dir" 2>/dev/null && [ "$_has_overlay" = 1 ]; then
+        case "$_src" in
+          /dev/mtdblock[0-9]*) _n="${_src#/dev/mtdblock}" ;;
+          mtd[0-9]*) _n="${_src#mtd}" ;;
+          mtd:*)
+            _mname="${_src#mtd:}"
+            _n=$(awk -v want="\"${_mname}\"" '$4 == want { n = $1; sub(/^mtd/, "", n); sub(/:$/, "", n); print n; exit }' /proc/mtd 2>/dev/null)
+            ;;
+          *) _n="" ;;
+        esac
+        case "$_n" in ''|*[!0-9]*) _n="" ;; esac
+        if [ -n "$_n" ]; then
+          _gc="jffs2_gcd_mtd${_n}"
+          _gcpids=""
+          for _st in /proc/[0-9]*/stat; do
+            [ -r "$_st" ] || continue
+            _pid=${_st#/proc/}
+            _pid=${_pid%/stat}
+            case "$(cat "$_st" 2>/dev/null)" in
+              "$_pid ($_gc) Z "*) ;;
+              "$_pid ($_gc) "*) _gcpids="$_gcpids $_pid" ;;
+            esac
+          done
+          for _p in $_gcpids; do
+            kill -9 "$_p" 2>/dev/null || true
+          done
+        fi
+      fi
+    done <<EOF
+$_jffs2_rw
+EOF
+    for _dir in $_ext4_rw; do
+      mount -o remount,ro "$_dir" 2>/dev/null || true
+    done
     (sleep 1 && reboot -f) >/dev/null 2>&1 &
   fi
 }
@@ -3432,9 +3618,18 @@ kpkg_flash_kb() {
   echo $(( ${_kfk:-1024} * 5 / 4 + 32 ))
 }
 
+# is_pro_2400: 0 on a Hub Pro 2400, by the factory skin in the mfg partition (the stored copy only
+# when that cannot be read: a restored backup may bring another Hub's)
+is_pro_2400() {
+  _ps=$("$HUB_UTIL" mfg skin 2>/dev/null)
+  [ "${_ps:-$(cat /data/harmony/skin 2>/dev/null)}" = 115 ]
+}
+
 # kpkg_here NAME: 0 when this system can have the package. usb-wifi6 (about 4.4 MB) only on a USB
-# stick: on the flash it does not fit beside the root file system of an update.
+# stick: on the flash it does not fit beside the root file system of an update. No USB one on a Hub
+# Pro 2400 (skin 115): its USB port carries power only.
 kpkg_here() {
+  case "$1" in usb-*) is_pro_2400 && return 1 ;; esac
   [ "$1" != usb-wifi6 ] || grep -q 'harmony\.usb=' /proc/cmdline 2>/dev/null
 }
 
@@ -3721,6 +3916,8 @@ kpkg_plan() {
   KPKG_KB=0
   for _n in $(kpkg_wanted); do
     grep -q "\"kernel6/pkg/$_n.tar.gz\"" "$TMPDIR/manifest.json" 2>/dev/null || continue
+    # in the Hub Pro 2400's own root file system
+    [ "$_n" = nbd ] && [ "$(kernel6_root_name)" != harmony-hub-rootfs.sqfs ] && continue
     kpkg_stored "$_n" && continue
     if kpkg_pre_reboot_required "$_n"; then _kpr=required; else _kpr=optional; fi
     [ "$_kpr" = "$1" ] || continue
@@ -3912,7 +4109,10 @@ kpkg_find() {
     _kfv=$(fetch_signed_manifest "$TMPDIR" "" "$_kfn" 2>/dev/null) || continue
     KPKG_SEEN=1
     if [ "$1" = root ]; then
-      verify_files "kernel6/harmony-hub-rootfs.sqfs=/cache/kernel6/rootfs.sqfs" 2>/dev/null && return 0
+      # (a Hub Pro 2400 may have the other Hubs' image staged)
+      for _kfi in harmony-hub-rootfs.sqfs harmony-hub-pro-rootfs.sqfs; do
+        verify_files "kernel6/$_kfi=/cache/kernel6/rootfs.sqfs" 2>/dev/null && return 0
+      done
     else
       [ "$(kpkg_platform)" = "$ROM_PLATFORM" ] && kpkg_release_has_build "$KPKG_BUILD" && return 0
       kpkg_followed "$_kfs" && is_version_newer "$_kfv" "$_kfo" && KPKG_NEWER=1
@@ -3992,6 +4192,8 @@ do_kpkg_install() {
     return 1
   fi
   if ! kpkg_here "$_n"; then
+    is_pro_2400 &&
+      echo "[-] The USB port of a Hub Pro 2400 carries power only: there is no $_n package for it." && return 1
     echo "[-] The $_n package is only for a system on a USB stick: the Hub's flash has no room for it."
     return 1
   fi

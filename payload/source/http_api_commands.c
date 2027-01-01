@@ -991,11 +991,16 @@ int http_api_commands_handle(int client_fd, const char *method, const char *clea
         int success = 0;
         int save_failed = 0; /* the command was removed but devices.json could not be written */
         int ambiguous = 0;
+        int deleted = 0; /* how many of a commandIds list */
+        int is_list = 0;
         int ha_refused = 0; /* a command of a Home Assistant device (API.md 12.3): 400 */
         if (p) {
             cJSON *j_dev = cJSON_GetObjectItemCaseSensitive(p, "deviceId");
             if (!j_dev) j_dev = cJSON_GetObjectItemCaseSensitive(p, "id");
             cJSON *j_cmd_id = cJSON_GetObjectItemCaseSensitive(p, "commandId");
+            const cJSON *j_ids = cJSON_GetObjectItemCaseSensitive(p, "commandIds");
+            if (!cJSON_IsArray(j_ids)) j_ids = NULL;
+            is_list = j_ids != NULL;
             cJSON *j_cmd = cJSON_GetObjectItemCaseSensitive(p, "command");
             if (!j_cmd) j_cmd = cJSON_GetObjectItemCaseSensitive(p, "name");
             cJSON *j_tr = cJSON_GetObjectItemCaseSensitive(p, "transport");
@@ -1013,7 +1018,7 @@ int http_api_commands_handle(int client_fd, const char *method, const char *clea
             const char *plug_str = (j_plug && cJSON_IsString(j_plug)) ? j_plug->valuestring : "";
             int tr_filter = tr_str[0] ? device_command_transport_bit(tr_str) : 0;
 
-            if (dev_id[0] && (req_cmd_id[0] || cmd_name[0])) {
+            if (dev_id[0] && (j_ids || req_cmd_id[0] || cmd_name[0])) {
                 if (config_store_lock_for_write() != 0) {
                     /* a Home Assistant catalog is being applied (API.md 12.1) */
                     cJSON_Delete(p);
@@ -1037,7 +1042,21 @@ int http_api_commands_handle(int client_fd, const char *method, const char *clea
                                     break;
                                 }
                                 cJSON *cmds = cJSON_GetObjectItemCaseSensitive(dev_item, "commands");
-                                if (cmds && cJSON_IsArray(cmds)) {
+                                if (j_ids) {
+                                    /* a list: every command it names goes with one write */
+                                    const cJSON *j_one = NULL;
+                                    cJSON_ArrayForEach(j_one, j_ids) {
+                                        const char *one = cJSON_GetStringValue(j_one);
+                                        cJSON *gone = one && one[0] ? find_cmd_by_id(cmds, one) : NULL;
+                                        if (!gone) continue;
+                                        cJSON_Delete(cJSON_DetachItemViaPointer(cmds, gone));
+                                        deleted++;
+                                    }
+                                    if (deleted && (save_failed = config_store_save_devices(root)) == 0) {
+                                        root = NULL;
+                                        success = 1;
+                                    }
+                                } else if (cmds && cJSON_IsArray(cmds)) {
                                     int c_count = cJSON_GetArraySize(cmds);
                                     int del_idx = -1;
                                     int match_count = 0;
@@ -1092,6 +1111,7 @@ int http_api_commands_handle(int client_fd, const char *method, const char *clea
         }
         cJSON *resp = cJSON_CreateObject();
         cJSON_AddBoolToObject(resp, "ok", success);
+        if (is_list) cJSON_AddNumberToObject(resp, "count", success ? deleted : 0);
         if (save_failed) cJSON_AddStringToObject(resp, "error", config_store_save_error(save_failed, "devices"));
         else if (ha_refused) cJSON_AddStringToObject(resp, "error", "the commands of a Home Assistant device come from its catalog");
         else if (ambiguous) cJSON_AddStringToObject(resp, "error", "Multiple commands match that name; specify commandId or transport");

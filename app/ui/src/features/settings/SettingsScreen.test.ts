@@ -30,6 +30,7 @@ describe('SettingsScreen', () => {
         'bluetooth',
         'integrations',
         'network',
+        'network-disk',
         'plugins',
         'icons',
         'users',
@@ -39,7 +40,7 @@ describe('SettingsScreen', () => {
         'app',
       ].map((id) => `#/settings/${id}`),
     );
-    expect(links[8]).toHaveTextContent('Users and access');
+    expect(links[9]).toHaveTextContent('Users and access');
   });
 
   it.each<[SessionStatus, string | null, string]>([
@@ -69,8 +70,8 @@ describe('SettingsScreen', () => {
   it('marks the admin-only pages for a signed-in admin', () => {
     const list = renderScreen('signed-in', 'alice', 'admin');
 
-    expect(hrefs(list)).toHaveLength(13);
-    expect(list.getByRole('link', { name: /^Network/ })).toHaveTextContent('Admin');
+    expect(hrefs(list)).toHaveLength(14);
+    expect(list.getByRole('link', { name: /^Network(?! disk)/ })).toHaveTextContent('Admin');
     expect(list.getByRole('link', { name: /^Custom icons/ })).toHaveTextContent('Admin');
     expect(list.getByRole('link', { name: /^Users and access/ })).not.toHaveTextContent('Admin');
     expect(list.getByRole('link', { name: /^App/ })).not.toHaveTextContent('Admin');
@@ -79,7 +80,7 @@ describe('SettingsScreen', () => {
   it('marks nothing when sign-in is off, as everybody is admin', () => {
     const list = renderScreen('open', 'admin', 'admin');
 
-    expect(hrefs(list)).toHaveLength(13);
+    expect(hrefs(list)).toHaveLength(14);
     expect(list.queryByText('Admin')).toBeNull();
   });
 
@@ -141,7 +142,7 @@ describe('SettingsScreen', () => {
     const list = within(screen.getByRole('list', { name: 'Settings' }));
 
     await vi.waitFor(() => {
-      expect(list.queryByRole('link', { name: /^Network/ })).toBeNull();
+      expect(list.queryByRole('link', { name: /^Network(?! disk)/ })).toBeNull();
       expect(list.queryByRole('link', { name: /^Remotes/ })).toBeNull();
       expect(list.queryByRole('link', { name: /^Bluetooth/ })).toBeNull();
     });

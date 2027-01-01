@@ -4,6 +4,7 @@
 # build in modpost ("undefined!"): add the name. Regenerate after building the drivers with:
 #   mips-linux-gnu-nm -u harmony_drivers/*.ko | awk 'NF == 2 { print $2 }' | sort -u
 ___ratelimit
+__cond_resched
 __copy_overflow
 __devm_reset_control_get
 __init_waitqueue_head
@@ -15,6 +16,7 @@ __raw_copy_to_user
 __spi_register_driver
 __udelay
 __wake_up
+_dev_err
 _dev_info
 _dev_warn
 dev_err_probe
@@ -36,6 +38,9 @@ driver_unregister
 enable_irq
 finish_wait
 free_irq
+gpiod_direction_input
+gpiod_direction_output
+gpiod_get_value
 gpiod_get_value_cansleep
 gpiod_set_array_value
 gpiod_set_value
@@ -47,11 +52,14 @@ input_register_device
 input_set_capability
 jiffies
 kstrtoint
+memchr_inv
+memcmp
 memcpy
 memset
 misc_deregister
 misc_register
 mod_timer
+msleep
 mutex_lock
 mutex_unlock
 noop_llseek
@@ -75,3 +83,5 @@ sysfs_emit
 timer_init_key
 timer_shutdown_sync
 usleep_range_state
+vfree
+vmalloc_noprof

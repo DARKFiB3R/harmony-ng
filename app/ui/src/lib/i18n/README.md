@@ -148,9 +148,12 @@ exist. It prints how many machine translations each language still has.
 2. Translate it in the seven other catalogues; keep the placeholders and plural categories.
 3. If you translated it without a fluent speaker checking it, add the key to the language's list
    in `machine-translated.json`, then run the checker.
-4. For a new language: add the code to `Locale`, `LOCALES` and the loaders in `index.svelte.ts`, create
-   `locales/<code>.ts` typed as `Catalog`, and add the code to `LOCALES` in
-   `scripts/i18n-check.mjs`.
+4. For a new language: add the code to `Locale` and `LOCALES` in `index.svelte.ts`, add its dynamic
+   import to `locale-loaders.ts`, create `locales/<code>.ts` typed as `Catalog`, and add the code
+   to `LOCALES` in `scripts/i18n-check.mjs`. `pack-catalogs.ts` matches BCP 47 tags with subtags
+   (e.g. `zh-Hant.ts`). Hub builds set `HARMONY_ON_DEMAND_LOCALES=1` to emit non-English languages
+   as standalone `dist-locales/<code>.json.gz` packs verified by `keysHash` and the signed OTA
+   manifest.
 
 Keep terminology consistent across all screens and locales. The shared term list is Activity, Device, Command,
 Input, Remote, Hub, Turn off and Fix it.

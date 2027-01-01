@@ -76,7 +76,7 @@ class UpdateCheck(unittest.TestCase):
         text = SCRIPT.read_text()
         head = text[text.index('OTA_STABLE="'):text.index("TIMESTAMP=")]
         names = ("get_local_version", "is_version_newer", "version_fields", "offer_rule", "source_version",
-                 "pick_official_branch", "write_if_changed", "kpkg_manifest_sha", "flash_holds", "kernel6_in_flash",
+                 "pick_official_branch", "write_if_changed", "kpkg_manifest_sha", "flash_holds", "is_pro_2400", "kernel6_root_name", "kernel6_in_flash",
                  "kernel6_in_release", "has_uboot_ng", "kernel6_needs_uboot_ng", "tests_dev_builds",
                  "check_uboot_ng", "do_check")
         if real_fetch:

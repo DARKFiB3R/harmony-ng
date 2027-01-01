@@ -3,6 +3,8 @@
   import pinnedIcon from '@phosphor-icons/core/assets/fill/push-pin-fill.svg?raw';
   import sendIcon from '@phosphor-icons/core/assets/regular/paper-plane-tilt.svg?raw';
   import editIcon from '@phosphor-icons/core/assets/regular/pencil-simple.svg?raw';
+  import checkedIcon from '@phosphor-icons/core/assets/fill/check-square-fill.svg?raw';
+  import uncheckedIcon from '@phosphor-icons/core/assets/regular/square.svg?raw';
   import Icon from '../../lib/components/Icon.svelte';
   import IconButton from '../../lib/components/IconButton.svelte';
   import ListGroup from '../../lib/components/ListGroup.svelte';
@@ -38,6 +40,8 @@
     disabled?: boolean;
     /** An edit button beside each command, for administrators. */
     onedit?: (command: DeviceCommand) => void;
+    /** A tap selects the command instead of sending it, for the bulk actions (#1440). */
+    selection?: { has: (match: CommandMatch) => boolean; toggle: (match: CommandMatch) => void };
     /**
      * Every device of the Hub, to find the Home Assistant command a Combined device's `ha`
      * command points at: its label and its control (docs/API.md 3.10, 12.2).
@@ -53,6 +57,7 @@
     sender,
     disabled = false,
     onedit,
+    selection,
     devices = [],
   }: Props = $props();
 
@@ -71,6 +76,8 @@
   const pinPaths = phosphorPaths(pinIcon);
   const pinnedPaths = phosphorPaths(pinnedIcon);
   const sendPaths = phosphorPaths(sendIcon);
+  const checkedPaths = phosphorPaths(checkedIcon);
+  const uncheckedPaths = phosphorPaths(uncheckedIcon);
   const editPaths = phosphorPaths(editIcon);
 </script>
 
@@ -87,12 +94,22 @@
       ].join(' · ') || undefined}
       badge={commandBadge(device, command)}
       badges={extraBadges(device, command)}
-      disabled={disabled || unsentReason(device, command, devices) !== null}
-      onclick={() =>
-        void sender.send(device, command, { title: commandTitle(device, command, devices) })}
-      trailing={onedit ? editButton : pins ? pinButton : undefined}
+      pressed={selection?.has(match)}
+      disabled={!selection && (disabled || unsentReason(device, command, devices) !== null)}
+      onclick={() => {
+        if (selection) selection.toggle(match);
+        else void sender.send(device, command, { title: commandTitle(device, command, devices) });
+      }}
+      trailing={selection ? undefined : onedit ? editButton : pins ? pinButton : undefined}
     >
-      {#snippet leading()}<span class="send"><Icon paths={sendPaths} size={20} /></span>{/snippet}
+      {#snippet leading()}
+        <span class="send">
+          <Icon
+            paths={!selection ? sendPaths : selection.has(match) ? checkedPaths : uncheckedPaths}
+            size={20}
+          />
+        </span>
+      {/snippet}
     </ListRow>
     {#snippet pinButton()}
       {#snippet glyph()}<Icon

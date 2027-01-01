@@ -47,7 +47,11 @@ APP_WWW = "app"
 # The MD5 of an empty file: an icon archive of 0 bytes is no archive
 EMPTY_MD5 = "d41d8cd98f00b204e9800998ecf8427e"
 WWW_ROOT = "/cache/www"
+NET_DISK = "/tmp/netdisk"
+NET_DISK_FILES = f"{NET_DISK}/icons.tar.gz {NET_DISK}/www/assets/* {NET_DISK}/www/assets/themes/*"
 WWW_STAGE = "/cache/.www-stage"
+# The web UI's language packs on the Hub (payload/source/http_api_locales.c)
+LOCALES_ROOT = "/data/harmony/locales"
 # The web UI's folders on the Hub, under /cache/www: their files' hashes are read before the upload
 # and the folders are made readable after it
 WWW_DIRS = ("", "assets", "assets/themes", APP_WWW, f"{APP_WWW}/assets")
@@ -60,6 +64,8 @@ def www_dir_paths(suffix: str = "") -> str:
 
 # Room kept free on the Hub's flash beyond the files an upload writes
 FLASH_HEADROOM_KB = 32
+# Flash that stays free when every language pack is installed (deploy_locales)
+LOCALES_SPARE_KB = 1024
 # The BusyBox this tool deploys (bin/busybox)
 HUB_BUSYBOX = "/cache/bin/busybox"
 # The switch of payload/scripts/update.sh: the list of the new files, and the script that puts them
@@ -366,6 +372,7 @@ class HubDeployer:
             # Release bundle layout
             self.bin_dir = self.script_dir / "bin"
             self.www_dir = self.script_dir / "www"
+            self.locales_dir = self.script_dir / "locales"
             self.scripts_dir = self.script_dir / "scripts"
             self.config_dir = self.script_dir / "config"
             self.fw_tool = self.script_dir / "tools" / "harmony_firmware.py"
@@ -376,6 +383,7 @@ class HubDeployer:
             # Repository layout
             self.bin_dir = self.repo_root / "payload" / "bin"
             self.www_dir = self.repo_root / "payload" / "www"
+            self.locales_dir = self.repo_root / "payload" / "locales"
             self.scripts_dir = self.repo_root / "payload" / "scripts"
             self.config_dir = self.repo_root / "payload" / "config"
             self.fw_tool = self.repo_root / "tools" / "harmony_firmware.py"
@@ -1030,6 +1038,37 @@ class HubDeployer:
         sent = self.send_webui_archive(files)
         return self.deploy_webui_per_file(files) if sent is None else sent
 
+    def deploy_locales(self) -> None:
+        """The language packs of this web UI (build_webui.sync_locales), which itself holds only
+        English: the ones the Hub has, or all of them on a Hub that never had any, whose web UI held
+        every language before. A Hub without room for all of them gets none: the web app installs
+        the language in use from the update source."""
+        try:
+            index = json.loads((self.locales_dir / "index.json").read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return
+        packs = {code: self.locales_dir / e["file"] for code, e in sorted(index["locales"].items())}
+        reply = self.run_ssh(f"a=$( {df_cmd(str(pathlib.PurePosixPath(LOCALES_ROOT).parent))} ); echo \"${{a:-unknown unknown}} 0\"; "
+                             f"[ -d {LOCALES_ROOT} ] && echo known; md5sum {LOCALES_ROOT}/*.json.gz 2>/dev/null; true")
+        lines = reply.stdout.splitlines()
+        on_hub = {path: md5 for md5, _, path in (ln.partition("  ") for ln in lines[1:]) if path}
+        if "known" in lines:
+            packs = {code: p for code, p in packs.items() if f"{LOCALES_ROOT}/{code}.json.gz" in on_hub}
+        else:
+            avail_kb, _ = parse_space_reply(lines[0] if lines else "")
+            need_kb = sum(p.stat().st_size // 1024 + 1 for p in packs.values()) + LOCALES_SPARE_KB
+            if avail_kb is None or avail_kb < need_kb:
+                print(f"    [!] Language packs not installed: {need_kb} KB needed. Install a language in the web app.")
+                return
+        self.remote_hashes.update(on_hub)
+        for code, pack in packs.items():
+            if not self.deploy_file_if_changed(pack, f"{LOCALES_ROOT}/{code}.json.gz", "644") or self.dry_run:
+                continue
+            e = index["locales"][code]
+            meta = f"{LOCALES_ROOT}/{code}.meta"
+            self.run_ssh(f"printf '%s\\n' {shlex.quote(index['keysHash'])} {shlex.quote(e['sha256'])} {int(e['size'])} "
+                         f"> {meta}.tmp && mv -f {meta}.tmp {meta}")
+
     def webui_changes(self, files: list[pathlib.Path]) -> list[tuple[pathlib.Path, str, str]]:
         """(file, name relative to the web root, MD5) of the web UI files whose MD5 differs from
         the Hub's copy (self.remote_hashes), or that the Hub has not"""
@@ -1509,6 +1548,10 @@ class HubDeployer:
             parts = line.strip().split()
             if len(parts) >= 2:
                 self.remote_hashes[parts[1]] = parts[0].lower()
+        # files the Hub moved to its network disk (payload/scripts/net_disk.sh), by their place on flash
+        for path, md5 in list(self.remote_hashes.items()):
+            if path.startswith(NET_DISK):
+                self.remote_hashes.setdefault("/cache" + path[len(NET_DISK):], md5)
 
     def deploy(self) -> bool:
         """Run the deployment. Whatever ends it early after the services were stopped (a failed
@@ -1732,6 +1775,8 @@ class HubDeployer:
         # The Hub's 6.18 system against the local images (same build or not; neither is called newer)
         flash_img, rootfs_img = (None, None) if self.skip_kernel_check or self.webui_only else self.find_kernel_images()
         if flash_img and rootfs_img:
+            import install_kernel6  # tools/ is on sys.path (ssh_hostkeys)
+            rootfs_img = install_kernel6.rootfs_for_hub(rootfs_img, lambda cmd: self.run_ssh(cmd).stdout)
             mismatches = self.hub_system_differs(flash_img, rootfs_img)
             if mismatches is None:
                 print("[!] The Hub's kernel and root file system could not be checked against "
@@ -1926,7 +1971,7 @@ class HubDeployer:
             self.query_remote_hashes(
                 "/data/harmony/bin/* /data/harmony/lib/* /data/harmony/* /data/harmony/config/* "
                 f"{www_dir_paths('/*')} /cache/modules/* /cache/kernel6/busybox "
-                "/cache/icons.tar.gz /etc/init.d/rcS.local"
+                f"/cache/icons.tar.gz {NET_DISK_FILES} /etc/init.d/rcS.local"
             )
 
             # Dropbear SSH server. The Linux 6.18 root file system has its own
@@ -2080,7 +2125,7 @@ class HubDeployer:
                 self.run_ssh("ln -sf /data/harmony/config/cacert.pem /data/harmony/cacert.pem 2>/dev/null || true")
         else:
             print("[*] WebUI-only deployment mode active (--webui-only).")
-            self.query_remote_hashes(f"{www_dir_paths('/*')} /cache/icons.tar.gz")
+            self.query_remote_hashes(f"{www_dir_paths('/*')} /cache/icons.tar.gz {NET_DISK_FILES}")
 
         # 4. Deploy WebUI to /cache/www/ (built before the Hub was touched: build_web)
         print("[4/5] Syncing WebUI to /cache/www/ (MD5 check)...")
@@ -2094,7 +2139,8 @@ class HubDeployer:
         if self.dry_run and not self.www_dir.is_dir():
             print(f"    [dry-run] {self.www_dir} does not exist: web UI files not compared")
         else:
-            self.deploy_webui_files()
+            if self.deploy_webui_files():
+                self.deploy_locales()
 
         self.deploy_icon_archive()
 

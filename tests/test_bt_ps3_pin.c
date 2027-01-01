@@ -766,6 +766,33 @@ static void test_pages(void) {
     snprintf(s_activity, sizeof(s_activity), "12");
     CHECK(host_auto_reconnect_disabled(ADDR_B),
           "linked IR device without btAutoReconnect does not override BT device set to 0");
+
+    printf("[-] a PS3 is not reconnected unless its device says so (#1458)\n");
+    host_profile_save(ADDR_B, BT_PROFILE_PS3);
+    static const struct { const char *devices, *ids; bool disabled; const char *what; } ps3[] = {
+        {"{\"id\":\"2\",\"type\":\"BT\",\"bdaddr\":\"00:11:22:33:44:02\"}", "\"2\"", true, "not set: off"},
+        {"{\"id\":\"2\",\"type\":\"BT\",\"bdaddr\":\"00:11:22:33:44:02\",\"btAutoReconnect\":1}", "\"2\"", false, "1: on"},
+        {"{\"id\":\"2\",\"type\":\"BT\",\"bdaddr\":\"00:11:22:33:44:02\",\"btAutoReconnect\":0}", "\"2\"", true, "0: off"},
+        {"{\"id\":\"2\",\"type\":\"plugin\",\"bdaddr\":\"00:11:22:33:44:02\"}", "\"2\"", true, "a linked plugin device, not set: off"},
+        {"{\"id\":\"2\",\"type\":\"plugin\",\"bdaddr\":\"00:11:22:33:44:02\",\"btAutoReconnect\":1},"
+         "{\"id\":\"3\",\"type\":\"IR\",\"bdaddr\":\"00:11:22:33:44:02\"}", "\"2\",\"3\"", false,
+         "a linked plugin device with 1, an infrared one without: on"},
+        {"{\"id\":\"2\",\"type\":\"BT\",\"bdaddr\":\"00:11:22:33:44:02\",\"btAutoReconnect\":1},"
+         "{\"id\":\"3\",\"type\":\"BT\",\"bdaddr\":\"00:11:22:33:44:02\",\"btAutoReconnect\":0}", "\"2\"", false,
+         "0 on a device outside the activity does not count"},
+    };
+    snprintf(s_activity, sizeof(s_activity), "12");
+    for (size_t k = 0; k < sizeof(ps3) / sizeof(ps3[0]); k++) {
+        f = fopen(DEVICES_FILE, "w");
+        if (f) { fprintf(f, "{\"devices\":[%s]}", ps3[k].devices); fclose(f); }
+        f = fopen(ACTIVITIES_FILE, "w");
+        if (f) { fprintf(f, "{\"activities\":[{\"id\":\"12\",\"deviceIds\":[%s]}]}", ps3[k].ids); fclose(f); }
+        CHECK(host_auto_reconnect_disabled(ADDR_B) == ps3[k].disabled, "%s", ps3[k].what);
+        host_closed_reconnect();
+        CHECK(g_host_reconnect_active == !ps3[k].disabled, "and its closed link follows");
+        stop_host_reconnect();
+    }
+    host_profile_save(ADDR_B, BT_PROFILE_KEYBOARD);
     /* Restore DEVICES_FILE for bt_hosts_restore_after_start() check */
     f = fopen(DEVICES_FILE, "w");
     if (f) {

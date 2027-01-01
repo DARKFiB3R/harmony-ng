@@ -86,6 +86,10 @@ LOCKED=1
 echo $$ > "$LOCK_DIR/pid" 2>/dev/null || true
 
 say "[*] Stopping daemons..."
+# The network disk while its tools and the network are still there (at most 20 s)
+[ -s /data/harmony/net_disk.conf ] && [ -f /data/harmony/net_disk.sh ] &&
+    timeout 20 sh /data/harmony/net_disk.sh stop >/dev/null 2>&1
+
 # Stop the init.sh supervisor loops first (as "init.sh stop" and safe_reboot.sh do): they start
 # a killed daemon again after 5 s, while this script deletes its files
 touch /tmp/harmony_stop 2>/dev/null || true

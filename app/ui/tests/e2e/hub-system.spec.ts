@@ -136,7 +136,9 @@ test('sums up the Hub’s state under the Settings pages', async ({ page }) => {
   await fakeHub(page);
   await page.goto('/#/settings');
   const list = page.getByRole('list', { name: 'Settings' });
-  await expect(list.getByRole('link', { name: /^Network/ })).toContainText('Ethernet · 192.0.2.10');
+  await expect(list.getByRole('link', { name: /^Network(?! disk)/ })).toContainText(
+    'Ethernet · 192.0.2.10',
+  );
   await expect(list.getByRole('link', { name: /^Plugins/ })).toContainText('None installed');
   await expect(list.getByRole('link', { name: /^Updates/ })).toContainText(
     'Hub and remotes up to date',

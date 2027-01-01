@@ -713,6 +713,7 @@ class UpdateTrial(unittest.TestCase):
         self.u.write(self.data / "remote_plugins.json", "one app\n")
         self.u.write(self.data / "ethernet.conf", "address 2\n")
         self.u.write(self.data / "ethernet.conf.prev", "address 1\n")
+        self.u.write(self.data / "net_disk.conf", "server 10809 disk1\n")   # set up during the trial
         images = [self.root / "tmp" / name for name in (
             "remote_ui.ota.gz", "remote_manifest.json", "remote_manifest.json.sig", "remote_ui.ota.channel",
             "remote_ui-shared.ota.gz", "remote_ui-shared.ota.channel")]
@@ -725,7 +726,25 @@ class UpdateTrial(unittest.TestCase):
         self.assertEqual((self.data / "remote_plugins.json").read_text(), "one app\n")
         self.assertEqual((self.data / "ethernet.conf").read_text(), "address 2\n")
         self.assertTrue((self.data / "ethernet.conf.prev").exists())
+        self.assertTrue((self.data / "net_disk.conf").exists())
         self.assertEqual([i.name for i in images if i.exists()], [], "the old hub_rf would send them")
+
+    def test_the_radio_firmware_write_does_not_go_back(self):
+        """radio_pending.bin is the only copy of a firmware that a cut left half on the chip; one
+        finished meanwhile must not come back, else hub_rf writes that old choice again"""
+        self.u.write(self.data / "radio_pending.bin", "before\n")
+        self.at_the_fourth_start()
+        (self.data / "radio_pending.bin").unlink()
+        self.assertEqual(self.boot_trial(), 0)
+        self.assert_old_is_back()
+        self.assertFalse((self.data / "radio_pending.bin").exists())
+
+    def test_a_radio_firmware_write_during_the_trial_stays(self):
+        self.at_the_fourth_start()
+        self.u.write(self.data / "radio_pending.bin", "cut\n")
+        self.assertEqual(self.boot_trial(), 0)
+        self.assert_old_is_back()
+        self.assertEqual((self.data / "radio_pending.bin").read_text(), "cut\n")
 
     def test_the_config_version_with_its_push_revision(self):
         """hub_rf writes "<version> <revision>": the version goes up, and without a revision a later

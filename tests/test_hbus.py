@@ -266,6 +266,14 @@ def main():
         rid = hbus(ws, "harmony.activityengine?runactivity", {"async": "true", "timestamp": 0, "activityId": "999"})
         r, _ = reply_for(ws, rid, WAIT)
         check(r is not None and r.get("code") == 500 and r.get("msg") == "Unknown activity", "unknown activity 500", str(r))
+        # Telefant: the engine's startactivity, in a binary frame (an unknown command would get 404)
+        rid = str(uuid.uuid4())
+        cmd = "vnd.logitech.harmony/vnd.logitech.harmony.engine?startactivity"
+        ws.send_frame(0x2, json.dumps({"hubId": str(REMOTE_ID), "timeout": 5, "hbus": {
+            "cmd": cmd, "id": rid, "params": {"async": "true", "timestamp": 0, "activityId": "999"}}}).encode())
+        r, _ = reply_for(ws, rid, WAIT)
+        check(r is not None and r.get("cmd") == cmd and r.get("code") == 500 and r.get("msg") == "Unknown activity",
+              "startactivity in a binary frame is runactivity", str(r))
 
         # a request during a transition is acknowledged and takes over (no "Busy" reply): 11 starts
         # (its start sequence has a delay), 10 is asked at once and runs instead of it

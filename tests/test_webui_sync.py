@@ -91,7 +91,7 @@ class WebuiSync(unittest.TestCase):
              contextlib.redirect_stdout(io.StringIO()):
             self.assertTrue(build_webui.build_webui(repo_root=self.root))
         ren.assert_called_once_with(self.www, self.root)
-        vite.assert_called_once_with(self.root / "app" / "ui")
+        vite.assert_called_once_with(self.root / "app" / "ui", {"HARMONY_ON_DEMAND_LOCALES": "1"})
         self.assertEqual(self.files(), ["app/assets/index-new.js.gz", "app/index.html.gz",
                                         "assets/themes/removed.tar"])
 

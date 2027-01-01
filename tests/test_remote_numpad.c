@@ -676,10 +676,10 @@ int main(void) {
     snprintf(g_active_activity_id, sizeof(g_active_activity_id), "%s", "40002");
     remote_follow_hub_activity("40002");
     CHECK(g_current_view == VIEW_FAVORITES, "the Hub reporting it lands on its favourites");
-    g_rf_activities[1].ui_flags = RF_ACT_START_PAGE_MASK | RF_ACT_FLAG_FAVORITES_ENABLED;
-    g_current_view = VIEW_ACTIVITIES;
+    g_rf_activities[1].ui_flags = RF_ACT_START_ACTIVITIES | RF_ACT_FLAG_FAVORITES_ENABLED;
+    g_current_view = VIEW_DEVICES;
     remote_show_switch_target();
-    CHECK(g_current_view == VIEW_DEVICES, "an unknown start page (both bits): its commands");
+    CHECK(g_current_view == VIEW_ACTIVITIES, "startPage activities (0x18): stays on activity list");
     g_rf_activities[1].ui_flags = RF_ACT_START_NUMPAD | RF_ACT_FLAG_FAVORITES_ENABLED;
 
     /* OK on the running activity in the activity list opens its first page too (a long press on
@@ -691,6 +691,11 @@ int main(void) {
     g_current_view = VIEW_ACTIVITIES;
     request_activity_switch_with_confirm(1);
     CHECK(g_current_view == VIEW_NUMPAD && !g_is_switching_activity, "a tap on the running flagged activity opens its pad");
+    g_rf_activities[1].ui_flags = RF_ACT_START_ACTIVITIES | RF_ACT_FLAG_FAVORITES_ENABLED;
+    g_current_view = VIEW_ACTIVITIES;
+    request_activity_switch_with_confirm(1);
+    CHECK(g_current_view == VIEW_DEVICES, "a tap on a running activity that stays on the list opens its commands");
+    g_rf_activities[1].ui_flags = RF_ACT_START_NUMPAD | RF_ACT_FLAG_FAVORITES_ENABLED;
     snprintf(g_active_activity_id, sizeof(g_active_activity_id), "%s", "40001");
     g_current_view = VIEW_ACTIVITIES;
     request_activity_switch_with_confirm(0);
