@@ -721,6 +721,8 @@ int http_api_custom_icons_handle(int client_fd, const char *method, const char *
             tar_path = "/data/harmony/icons.tar.gz";
         } else if (access("/cache/www/assets/icons.tar.gz", F_OK) == 0) {
             tar_path = "/cache/www/assets/icons.tar.gz";
+        } else if (access(NET_DISK_ICONS, F_OK) == 0) {
+            tar_path = NET_DISK_ICONS;
         }
         if (tar_path) {
             FILE *tf = fopen(tar_path, "rb");

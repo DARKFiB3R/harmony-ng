@@ -284,6 +284,9 @@ static void add_socket(struct msg *m, int sock) {
 /* the process that connected the device, as the kernel names it */
 static long owner;
 
+/* "connect ... LINK TARGET": LINK points to TARGET while the server answers (net_disk.sh) */
+static const char *ready, *ready_to;
+
 /* whether /dev/nbd<INDEX> still has the connection this process made: it has no pid once
  * "disconnect" took it away, and another one after the next "connect", maybe to another export */
 static int alive(uint32_t index) {
@@ -299,7 +302,9 @@ static int alive(uint32_t index) {
 
 /* after a "link dead": a new connection for the kernel. -1 when the device is gone */
 static int reconnect(int nl, uint16_t fam, char **to, uint32_t index, const struct export *old) {
+    static int was_ready;   /* also through two losses in a row */
     say("nbd%u: lost the server, connecting again", index);
+    if (ready && unlink(ready) == 0) was_ready = 1;
     for (; alive(index); sleep(RETRY)) {
         struct export ex;
         struct msg m;
@@ -318,6 +323,7 @@ static int reconnect(int nl, uint16_t fam, char **to, uint32_t index, const stru
         close(sock);   /* the kernel holds its own reference */
         if (err == 0) {
             say("nbd%u: connected again", index);
+            if (was_ready && symlink(ready_to, ready) == 0) was_ready = 0;
             return 0;
         }
         say("nbd%u: %s", index, strerror(err));
@@ -413,14 +419,15 @@ int main(int argc, char **argv) {
                !!(ex.flags & FLAG_READ_ONLY), !!(ex.flags & FLAG_FLUSH), ex.block);
         return 0;
     }
-    if ((argc == 6 || argc == 7) && !strcmp(argv[1], "connect")) {
-        long index = number(argv[5], 15), hold = argc == 7 ? number(argv[6], 86400) : 120;
+    if ((argc == 6 || argc == 7 || argc == 9) && !strcmp(argv[1], "connect")) {
+        long index = number(argv[5], 15), hold = argc >= 7 ? number(argv[6], 86400) : 120;
+        if (argc == 9) { ready = argv[7]; ready_to = argv[8]; }
         if (index >= 0 && hold > 0) return do_connect(argv + 2, (uint32_t)index, (uint64_t)hold);
     }
     if (argc == 3 && !strcmp(argv[1], "disconnect") && number(argv[2], 15) >= 0)
         return do_disconnect((uint32_t)number(argv[2], 15));
     fprintf(stderr, "usage: nbd_client probe HOST PORT EXPORT\n"
-                    "       nbd_client connect HOST PORT EXPORT INDEX [SECONDS]\n"
+                    "       nbd_client connect HOST PORT EXPORT INDEX [SECONDS [LINK TARGET]]\n"
                     "       nbd_client disconnect INDEX\n");
     return 2;
 }

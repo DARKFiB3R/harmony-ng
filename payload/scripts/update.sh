@@ -292,6 +292,61 @@ download_retry() {
   return 1
 }
 
+# The network disk (net_disk.sh), there only while it answers. On a 32 MB Hub the large downloads of
+# an update go there instead of RAM. What is read back from it comes over the network again, after
+# its check against the signed manifest: so the copy on flash is checked too, before it is used.
+NET_DL=/tmp/netdisk/ota
+net_dl_drop() {
+  [ -d $NET_DL ] && rm -rf /tmp/netdisk/ota/* 2>/dev/null
+  return 0
+}
+
+# download_big URL NAME TIMEOUT TRIES: $TMPDIR/NAME is the download, or a link to it on that disk
+download_big() {
+  if low_ram && [ -d $NET_DL ] && download_retry "$1" "$NET_DL/$2" "$3" "$4" signed &&
+     ln -sf "$NET_DL/$2" "$TMPDIR/$2"; then
+    return 0
+  fi
+  download_retry "$1" "$TMPDIR/$2" "$3" "$4" signed
+}
+
+# store_root FILE: the root file system image to $K6_ROOT_NEW
+store_root() {
+  cp "$1" "$K6_ROOT_NEW" || return 1
+  [ ! -L "$1" ] || verify_files "kernel6/$(kernel6_root_name)=$K6_ROOT_NEW"
+}
+
+# stored_ok NAME...: these programs of the modular download (bin/mips/NAME) match the signed manifest
+# as they are on flash now: new beside the old ones, or unchanged
+stored_ok() {
+  _so=""
+  for _so_b in "$@"; do
+    _so_f=/data/harmony/bin/$_so_b
+    if [ -f "$_so_f.new" ]; then _so="$_so bin/mips/$_so_b=$_so_f.new"
+    elif [ ! -L "$_so_f" ]; then _so="$_so bin/mips/$_so_b=$_so_f"
+    fi
+  done
+  # shellcheck disable=SC2086
+  [ -z "$_so" ] || verify_files $_so
+}
+
+# net_www DIR: the themes and the screen preview of a web UI in DIR go to the network disk, so the
+# flash needs no room for them. A file that cannot be written there stays and is installed on flash
+net_www() {
+  [ -d /tmp/netdisk/www ] && [ -d "$1/assets" ] || return 0
+  mkdir -p /tmp/netdisk/www/assets/themes 2>/dev/null
+  for _nw in "$1"/assets/themes/* "$1/assets/remote_render.wasm.gz"; do
+    [ -f "$_nw" ] || continue
+    _nw_n=${_nw#"$1"/assets/}
+    _nw_d=/tmp/netdisk/www/assets/$_nw_n
+    if cp "$_nw" "$_nw_d.new" 2>/dev/null && cmp -s "$_nw" "$_nw_d.new" && mv -f "$_nw_d.new" "$_nw_d"; then
+      rm -f "$1/assets/$_nw_n"
+    else
+      rm -f "$_nw_d.new" 2>/dev/null
+    fi
+  done
+}
+
 # Download manifest.json and manifest.json.sig into $1 and verify the signature for the Hub's
 # channel; prints the version, with $2 = class "<version> <release|dev>" (the key that signed it).
 # Fails when either is missing or the signature does not match a key the channel accepts.
@@ -2037,7 +2092,7 @@ kernel6_fetch() {
     # its name in the release: in $TMPDIR the root file system is always harmony-hub-rootfs.sqfs
     _rf=$_f
     [ "$_f" = harmony-hub-rootfs.sqfs ] && _rf=$(kernel6_root_name)
-    if ! download_retry "${REPO}/kernel6/${_rf}?_=${TIMESTAMP}" "$TMPDIR/$_f" 35 3 signed; then
+    if ! download_big "${REPO}/kernel6/${_rf}?_=${TIMESTAMP}" "$_f" 35 3; then
       k6_tmp_drop
       echo "[-] kernel6/$_rf could not be downloaded. Nothing was changed: run the update again."
       return 1
@@ -2103,7 +2158,7 @@ kernel6_fetch() {
     k6_tmp_drop
     return 1
   fi
-  if ! cp "$TMPDIR/harmony-hub-rootfs.sqfs" "$K6_ROOT_NEW"; then
+  if ! store_root "$TMPDIR/harmony-hub-rootfs.sqfs"; then
     k6_tmp_drop
     echo "[-] The root file system could not be stored in /cache. Nothing was changed: free space and run the update again."
     return 1
@@ -2126,7 +2181,7 @@ K6_PF=v4
 kernel6_store() {
   [ "$K6_LATER" = 1 ] && return 0   # kernel6_late does it
   [ "${K6_DEFER_KB:-0}" -gt 0 ] || return 0
-  if ! cp "$TMPDIR/harmony-hub-rootfs.sqfs" "$K6_ROOT_NEW"; then
+  if ! store_root "$TMPDIR/harmony-hub-rootfs.sqfs"; then
     k6_tmp_drop
     echo "[-] The root file system could not be stored in /cache. Nothing was changed: free space and run the update again."
     return 1
@@ -2174,7 +2229,7 @@ kernel6_late() {
     sleep 1
     _kl_i=$((_kl_i + 1))
   done
-  if ! cp "$_kl_img" "$K6_ROOT_NEW"; then
+  if ! store_root "$_kl_img"; then
     k6_tmp_drop
     kernel6_not_written "[-] The root file system could not be stored in /cache: $_kl_old"
     return $?
@@ -2563,6 +2618,7 @@ apply_exit() {
   rm -f $INSTALLING 2>/dev/null
   pending_drop
   rm -rf "$TMPDIR" 2>/dev/null
+  net_dl_drop
   if [ "$1" != 0 ]; then
     [ -e /tmp/harmony_kernel_step ] && return 0
     plugins_back
@@ -2592,6 +2648,7 @@ do_apply() {
   
   rm -rf "$TMPDIR" 2>/dev/null
   mkdir -p "$TMPDIR"
+  net_dl_drop
 
   if [ "$DEV_CHANNEL" = 1 ] && ! fetch_usable; then
     echo "[-] The ${UPDATE_CHANNEL} channel needs the certificate check (hub_fetch, its library and the CA bundle). Nothing was changed."
@@ -2730,6 +2787,7 @@ do_apply() {
       # kernel6_fetch): otherwise the install would stop half way on every try (v3.1.0 to v3.1.1:
       # /cache/bin/busybox.new on a /cache full of the icon archive). Nothing installed yet;
       # apply_locked removes a staged copy.
+      net_www "$TMPDIR/pkg/www"
       if ! install_room_check "$TMPDIR/pkg" || ! kernel6_store; then
         rm -rf "$TMPDIR" 2>/dev/null
         return 1
@@ -2868,11 +2926,13 @@ do_apply() {
       FB_FILES="$FB_FILES www.tar.gz=$TMPDIR/www.tar.gz"
     fi
     FB_BINS=""
+    FB_NET=""
     FB_MISSING=""
     for b in hub_util hub_daemon hub_fetch hub_rf hub_btstack hub_cover hub_sup; do
-      if download_retry "${REPO}/bin/mips/${b}?_=${TIMESTAMP}" "$TMPDIR/$b" 30 3 signed; then
+      if download_big "${REPO}/bin/mips/${b}?_=${TIMESTAMP}" "$b" 30 3; then
         FB_FILES="$FB_FILES bin/mips/$b=$TMPDIR/$b"
         FB_BINS="$FB_BINS $b"
+        [ -L "$TMPDIR/$b" ] && FB_NET=1
       elif grep -q "\"bin/mips/$b\"" "$TMPDIR/manifest.json" 2>/dev/null; then
         FB_MISSING="$FB_MISSING $b"
       fi
@@ -2920,6 +2980,7 @@ do_apply() {
         rm -rf "$FB_PKG/www" 2>/dev/null
       fi
     fi
+    net_www "$FB_PKG/www"
     if ! install_room_check "$FB_PKG" over || ! kernel6_store; then
       rm -rf "$TMPDIR" 2>/dev/null
       return 1
@@ -2996,6 +3057,12 @@ do_apply() {
       fi
       rm -rf "$FB_PKG/www" "$TMPDIR/www.names" "$TMPDIR/www.order" 2>/dev/null
       rm -f "$TMPDIR/www.tar.gz"
+    fi
+    # shellcheck disable=SC2086
+    if [ -n "$FB_NET" ] && ! stored_ok $FB_BINS; then
+      rm -rf "$TMPDIR" 2>/dev/null
+      echo "[-] A program read back from the network disk does not match the signed manifest. The installed programs were not changed: run the update again."
+      return 1
     fi
     # every file is on flash: the new programs take their place together, as in the package path
     if ! switch_files; then

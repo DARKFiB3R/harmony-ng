@@ -371,6 +371,26 @@ when it has U-Boot-NG (`update.sh stick-convert`), and keeps running the old way
   - `disks`: always empty; apps from before the old set-up was removed read it.
 - `POST /api/usb-storage` (scan, set-up, back to the flash) is gone: such a request gets no route.
 
+#### `GET /api/net-disk`
+The disk on the network for the themes, the screen preview, the icon archive and the downloads of an
+update (Linux 6.18 system, [NET_DISK.md](NET_DISK.md)).
+- **Response `200 OK`**:
+  ```json
+  {"ok": true, "busy": false, "state": "up", "host": "192.168.1.20", "port": 10809, "export": "hub1",
+   "total_kb": 1992552, "free_kb": 1973996}
+  ```
+  - `busy`: a set-up or switch-off runs.
+  - `state`: `up`, `connecting` (the server does not answer; the Hub tries again every 30 s),
+    `not-ours` (the disk holds other data: nothing was changed), `no-package` (the `nbd` kernel
+    module package could not be installed), `error` or `off` (none is set up).
+  - `message`: the reason, when there is one. `total_kb` and `free_kb` only with `up`.
+- `POST /api/net-disk` starts a change in the background and answers `202` with the same fields:
+  - `{"action": "setup", "host": "192.168.1.20", "port": 10809, "export": "hub1"}`: `port` is 10809
+    when left out. An empty disk is formatted. `"erase": true` also formats one that holds other data:
+    **everything on it is lost**.
+  - `{"action": "off"}`: the files come back to flash as far as there is room.
+  - `400`: a value is missing or not allowed; `409`: a change runs already.
+
 #### `GET /api/usb-boot`
 The systems on a USB stick that U-Boot-NG boots ([USB_BOOT.md](USB_BOOT.md)): kernel, root file
 system, data and cache on the stick, the flash read-only.
@@ -398,7 +418,7 @@ old data-on-stick mode needs until the Hub converts it to a stick system), `usb-
 adapters, with their firmware), `usb-wifi6` (USB Wi-Fi 6/7 adapters: MT7921AU, MT7925, RTL8851BU,
 RTL8852BU, with their firmware; only listed and installed on a system on a USB stick, as the flash
 has no room for it), `usb-bluetooth` (a USB Bluetooth adapter next to the Hub's own radio,
-6.10) and `nbd` (a disk over the network; a prototype, nothing uses it by itself yet). A Hub Pro 2400 lists
+6.10) and `nbd` (a disk over the network, see `GET /api/net-disk`). A Hub Pro 2400 lists
 and installs no `usb-` package: its USB port carries power only. A package fits only the system build it came from: the update source or an official branch must hold the release
 the Hub runs (else update first), and an update replaces the installed packages with its own.
 - **Response `200 OK`**:

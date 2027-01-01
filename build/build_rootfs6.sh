@@ -73,7 +73,7 @@ if [ -n "${HOST_TOOLS:-}" ]; then
 fi
 command -v mksquashfs >/dev/null || { echo "Error: mksquashfs not found (squashfs-tools)" >&2; exit 1; }
 for f in "$DYN/busybox" "$DYN/dropbearmulti" "$DYN/wpa_supplicant" "$DYN/wpa_cli" "$DYN/bluez" \
-        "$DYN/mke2fs" "$HNG/hub_util"; do
+        "$DYN/mke2fs" "$DYN/e2fsck" "$HNG/hub_util"; do
     [ -f "$f" ] || { echo "Error: $f not built (see the header)" >&2; exit 1; }
 done
 for f in kernel6-modules.tgz kbuild-id kpkg/index; do
@@ -135,9 +135,10 @@ for p in usb-storage nbd; do
     d=$(pkgdir $p bin usr/lib/kernel6/bin)
     mkdir -p "$d" && cp "$DYN/mke2fs" "$d/mke2fs"
 done
-# the client of a network disk, in the nbd package
+# the client of a network disk and the check of its file system, in the nbd package
 "${CROSS}gcc" -Os -Wall -Wextra -ffunction-sections -Wl,--gc-sections -s -o "$(pkgdir nbd bin usr/lib/kernel6/bin)/nbd_client" \
     "$SRC/nbd_client.c"
+cp "$DYN/e2fsck" "$(pkgdir nbd bin usr/lib/kernel6/bin)/"
 [ -f usr/lib/kernel6/bin/mke2fs ] && ln -s ../lib/kernel6/bin/mke2fs usr/sbin/mkfs.ext4   # ext4 with a journal (BusyBox: ext2)
 cp "$HNG/hub_util" usr/lib/kernel6/bin/
 printf '#!/bin/sh\nexec /usr/lib/kernel6/bin/wpa_supplicant -D nl80211 "$@"\n' > usr/sbin/wpa_supplicant

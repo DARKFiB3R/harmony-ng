@@ -17,7 +17,7 @@ update path, checks against the signed release manifest and unpacks to the data 
 | USB Wi-Fi 6/7 | `mt7921u`, `mt7925u` (Wi-Fi 7), `rtw89_8851bu`/`8852bu` with `mt76-connac`/`mt792x` and the `rtw89` core; their firmware (about 4.6 MB). The `mt76` core it shares with `usb-wifi` moves to the image. Only for a system on a USB stick (9.). Built, not tried on a Hub | none (new) | `usb-wifi6`, 3,472 KB | **package** |
 | USB Bluetooth | `btusb` with `btintel`, `btbcm`, `btrtl`, `btmtk`: a USB Bluetooth adapter next to the CSR chip (docs/API.md 6.10); the firmware of Realtek RTL8761BU, RTL8821C, RTL8851BU, RTL8852BU and MediaTek MT7921/MT7925 dongles (built, not tried on a Hub) | none (new) | `usb-bluetooth`, about 1,070 KB | **package** |
 | USB Ethernet | `asix`, `ax88179_178a`, `cdc_ether`, `cdc_ncm`, `dm9601`, `r8152`, `rtl8150`, `smsc95xx` with `usbnet` and `mii` | -96 KB | (138 KB) | **kept** |
-| Network disk | `nbd`, `ext4` with `jbd2`, `mbcache`; `mke2fs`, `nbd_client` (build/kernel6/nbd_client.c). A prototype for a Hub without a USB port for a stick (Pro 2400): nothing installs or mounts it by itself yet | none (new) | `nbd`, 621 KB | **package** |
+| Network disk | `nbd`, `ext4` with `jbd2`, `mbcache`; `mke2fs`, `e2fsck`, `nbd_client` (build/kernel6/nbd_client.c). For the disk on the network, [NET_DISK.md](NET_DISK.md): `net_disk.sh` installs it when one is set up | none (new) | `nbd`, 955 KB | **package** |
 | FAT | `vfat`, `nls_cp437`, `nls_iso8859-1` | -36 KB | none | **dropped**: nothing mounts FAT |
 
 Measured on one kernel build, the image with each change alone (`mksquashfs` xz, see the commit
@@ -55,6 +55,7 @@ release has no such image.
 PACKAGE            name=usb-wifi  build=5d939b7ffad8d448  kernel=6.18.x  platform=v4
 modules/kernel/... the modules, at their /lib/modules/<release>/ paths
 bin/mke2fs         (usb-storage, nbd)
+bin/e2fsck         (nbd)
 bin/nbd_client     (nbd)
 firmware/...       (usb-wifi: mediatek/, rtw88/; usb-wifi6: mediatek/, rtw89/)
 ```

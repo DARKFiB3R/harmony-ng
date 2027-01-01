@@ -16,6 +16,14 @@ struct cJSON;
 #define ICON_TRIM_STOCK_DIR "/data/harmony/stock_icons"
 #define ICON_TRIM_KEEP_FILE "/data/harmony/icons_keep"
 
+/* A disk on the network (payload/scripts/net_disk.sh): the link is there only while the disk answers.
+ * An archive on it takes no flash: it stays, and the icons in use are kept on the Hub beside it, so
+ * the web apps and the remotes have them without the disk too. So does one on flash while a disk is
+ * set up (NET_DISK_CONF): net_disk.sh moves it there. */
+#define NET_DISK_DIR "/tmp/netdisk"
+#define NET_DISK_ICONS NET_DISK_DIR "/icons.tar.gz"
+#define NET_DISK_CONF "/data/harmony/net_disk.conf"
+
 /* The archives hub_daemon removes (icon_pack.c ICON_PACK_ARCHIVES, the link first); NULL ends the list */
 #define ICON_TRIM_ARCHIVES { "/data/harmony/icons.tar.gz", "/cache/icons.tar.gz", "/cache/www/assets/icons.tar.gz", NULL }
 
@@ -56,7 +64,7 @@ int icon_trim_run(int *kept);
 /* icon_trim_run on a thread of its own, after delay_s seconds; one at a time */
 void icon_trim_start(int delay_s);
 
-/* 1 when the whole archive is on the Hub; its size in bytes */
+/* 1 when the whole archive is on the Hub or its network disk; its size in bytes */
 int icon_archive_installed(long *bytes);
 
 #endif

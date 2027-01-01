@@ -40,7 +40,7 @@ SCRIPT = REPO_DIR / "payload" / "scripts" / "update.sh"
 # /proc/mtd up to its first partition, of a Hub with U-Boot-NG: without it an update writes no system
 # image (kernel6_needs_uboot_ng)
 NG_MTD = 'dev:    size   erasesize  name\nmtd0: 00050000 00010000 "u-boot-ng"\n'
-GATE = ("is_pro_2400", "kernel6_root_name", "kernel6_in_flash", "kernel6_in_release", "has_uboot_ng", "kernel6_needs_uboot_ng", "tests_dev_builds",
+GATE = ("net_dl_drop", "download_big", "store_root", "is_pro_2400", "kernel6_root_name", "kernel6_in_flash", "kernel6_in_release", "has_uboot_ng", "kernel6_needs_uboot_ng", "tests_dev_builds",
         "version_fields")
 
 
@@ -1815,6 +1815,24 @@ class DoApplyKernel6(unittest.TestCase):
                     self.assertNotIn("harmony-hub-flash.uImage", d[i][1:])
                 if low:
                     self.assertFalse(set(d[kernels[-1]][1:]) & {"hub_daemon", "hub_util", "www.tar.gz"})
+
+    def test_low_ram_downloads_to_the_network_disk(self):
+        """net_disk.sh: programs and root file system wait on that disk and not in RAM; nothing stays there"""
+        self.low_ram()
+        disk = self.root / "tmp/netdisk"
+        for d in ("ota", "www"):
+            (disk / d).mkdir(parents=True)
+        bb = self.root / "cache/bin/busybox"
+        self.u.write(bb, bb.read_text().replace(f"$(ls {self.root}/tmp/ota_update)",
+                                                f"$(ls {self.root}/tmp/ota_update; find {self.root}/tmp/ota_update "
+                                                f"-maxdepth 1 -type l | sed 's/.*[/]/link:/')"), 0o755)
+        a = self.apply()
+        self.assertEqual(a.returncode, 0, a.stdout + a.stderr)
+        self.assertEqual(self.u.version(), tua.NEW_VER)
+        last = [x for x in self.downloads() if x[0].startswith("bin/mips/")][-1]
+        self.assertIn("link:hub_daemon", last)
+        self.assertEqual(list((disk / "ota").iterdir()), [])
+        self.assertEqual((self.u.data / "bin/hub_daemon").read_text(), self.u.new_files["bin/hub_daemon"])
 
     def test_low_ram_installs_the_scripts_too(self):
         self.low_ram()

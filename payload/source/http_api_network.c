@@ -2,6 +2,7 @@
 #include "platform.h"
 #include "bt_route.h"
 #include "hub_info.h"
+#include "icon_trim.h"
 #include "hub_network_util.h"
 #include "hub_mdns.h"
 #include "http_util.h"
@@ -142,6 +143,15 @@ static const char *usb_storage_script(void) {
     if (t && t[0]) return t;
 #endif
     return "/usr/lib/kernel6/usb_storage.sh";
+}
+
+/* The script of the disk on the network (docs/NET_DISK.md) */
+static const char *net_disk_script(void) {
+#ifdef TEST_HARNESS
+    const char *t = getenv("HARMONY_NET_DISK_SH");
+    if (t && t[0]) return t;
+#endif
+    return "/data/harmony/net_disk.sh";
 }
 
 /* A shell command run in the background: <tag>_running exists while it runs, and <tag>.rc
@@ -314,6 +324,31 @@ static cJSON *usb_storage_json(void) {
     }
     /* apps from before the set-up was removed read disks in flash mode */
     cJSON_AddItemToObject(o, "disks", cJSON_CreateArray());
+    return o;
+}
+
+/* GET /api/net-disk: net_disk.sh status, and whether a set-up or switch-off runs */
+static cJSON *net_disk_json(void) {
+    char line[256], cmd[320];
+    int rc;
+    cJSON *o = cJSON_CreateObject();
+    cJSON_AddBoolToObject(o, "ok", 1);
+    cJSON_AddBoolToObject(o, "busy", bg_job_state("net_disk", &rc));
+    snprintf(cmd, sizeof(cmd), "sh %s status 2>/dev/null", net_disk_script());
+    FILE *f = popen(cmd, "r");
+    while (f && fgets(line, sizeof(line), f)) {
+        line[strcspn(line, "\r\n")] = '\0';
+        char *v = strchr(line, '=');
+        if (!v || !v[1]) continue;
+        *v++ = '\0';
+        if (strcmp(line, "total_kb") == 0 || strcmp(line, "free_kb") == 0 || strcmp(line, "port") == 0)
+            cJSON_AddNumberToObject(o, line, (double)atol(v));
+        else if (strcmp(line, "state") == 0 || strcmp(line, "host") == 0 || strcmp(line, "export") == 0 ||
+                 strcmp(line, "message") == 0)
+            cJSON_AddStringToObject(o, line, v);
+    }
+    if (f) pclose(f);
+    if (!cJSON_GetObjectItemCaseSensitive(o, "state")) cJSON_AddStringToObject(o, "state", "off");
     return o;
 }
 
@@ -1036,6 +1071,51 @@ int http_api_network_handle(int client_fd, const char *method, const char *clean
         return 1;
     }
 
+
+    /* Route: GET /api/net-disk: the disk on the network for the icon archive, themes and updates */
+    if (strcmp(clean_path, "/api/net-disk") == 0 && strcmp(method, "GET") == 0) {
+        cJSON *st = net_disk_json();
+        send_cjson_resp(client_fd, 200, st);
+        cJSON_Delete(st);
+        close(client_fd);
+        return 1;
+    }
+
+    /* Route: POST /api/net-disk {action: setup, host, port, export, erase} | {action: off}, in the
+     * background: GET shows busy until it ends, then state and message */
+    if (strcmp(clean_path, "/api/net-disk") == 0 && strcmp(method, "POST") == 0) {
+        cJSON *params = parse_request_params(body);
+        const char *action = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(params, "action"));
+        const char *host = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(params, "host"));
+        const char *name = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(params, "export"));
+        cJSON *jp = cJSON_GetObjectItemCaseSensitive(params, "port");
+        int port = jp ? (cJSON_IsNumber(jp) ? jp->valueint : -1) : 10809;
+        int erase = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(params, "erase"));
+        int setup = action && strcmp(action, "setup") == 0, rc;
+        char args[600] = "";
+        /* host and export go into a shell command: only these characters, as net_disk.sh args_ok */
+        if (setup && host && name && host[0] && host[0] != '-' && name[0] && strlen(host) < 128 &&
+            strlen(name) < 64 && is_safe_param(host, ".:-_") && is_safe_param(name, ".-_") &&
+            port >= 1 && port <= 65535)
+            snprintf(args, sizeof(args), "%s setup %s %d %s%s", net_disk_script(), host, port, name,
+                     erase ? " erase" : "");
+        else if (action && strcmp(action, "off") == 0)
+            snprintf(args, sizeof(args), "%s off", net_disk_script());
+        cJSON_Delete(params);
+        if (!args[0]) {
+            send_json_error(client_fd, 400, "action must be off, or setup with host, export and a port from 1 to 65535");
+        } else if (bg_job_state("net_disk", &rc)) {
+            send_json_error(client_fd, 409, "The network disk is being set up or turned off already");
+        } else {
+            start_bg_job("net_disk", args);
+            if (setup) icon_trim_start(120);   /* the icons in use, once the archive is on the disk */
+            cJSON *st = net_disk_json();
+            send_cjson_resp(client_fd, 202, st);
+            cJSON_Delete(st);
+        }
+        close(client_fd);
+        return 1;
+    }
 
     /* Route: GET /api/kernel-packages: the drivers the Hub downloads on demand (USB storage, USB
      * Wi-Fi), installed or not */
