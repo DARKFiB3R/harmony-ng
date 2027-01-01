@@ -104,8 +104,7 @@ describe('RemotesScreen', () => {
   });
 
   it('changes the radio firmware after a question, and puts the original back', async () => {
-    const radio = (fast: boolean) =>
-      rf({ radio_firmware: { changeable: true, fast, result: '' } });
+    const radio = (fast: boolean) => rf({ radio_firmware: { changeable: true, fast, result: '' } });
     const first = setup({ status: radio(false) });
     await userEvent.click(await screen.findByRole('button', { name: 'Install' }));
     expect(first.posts).toEqual([]);
