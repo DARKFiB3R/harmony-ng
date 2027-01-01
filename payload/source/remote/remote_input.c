@@ -400,7 +400,11 @@ static void tile_off(bool from_ok) {
 static bool stock_power_hit(int idx, int x, int y) {
     /* Only the footer List draws the running row's power icon; Grid and Carousel tiles have none. */
     if (!home_scrolls_continuously() || home_layout_is_grid()) return false;
-    int top = UI_CONTENT_Y + (idx - activity_list_first()) * STOCK_ROW_PITCH - list_scroll_offset() + STOCK_ICON_TOP;
+    int top = UI_CONTENT_Y + (idx - activity_list_first()) * STOCK_ROW_PITCH - list_scroll_offset();
+    if (spacious_list())
+        return x >= 0 && x < STOCK_POWER_W && y >= UI_CONTENT_Y && y < STOCK_FOOTER_Y &&
+               y >= top && y < top + STOCK_ROW_PITCH;
+    top += STOCK_ICON_TOP;
     return x >= STOCK_ICON_X && x < STOCK_ICON_X + STOCK_ICON_SIZE &&
            y >= UI_CONTENT_Y && y < STOCK_FOOTER_Y && y >= top && y < top + STOCK_ICON_SIZE;
 }
@@ -467,6 +471,7 @@ void handle_screen_touch_tap(int x, int y) {
         pthread_mutex_lock(&g_render_mutex); /* measures text with the theme fonts, which a theme change frees */
         header_layout(&l);
         pthread_mutex_unlock(&g_render_mutex);
+        bool compact = spacious_list() && ui_footer_visible();
         if (g_theme.title_left && g_current_view == VIEW_SETTINGS &&
             g_settings_subview != SETTINGS_VIEW_CATEGORIES && x < ui_header_title_end(&l)) {
             if (g_touch_down_y < UI_CONTENT_Y && ui_go_back()) render_screen(); /* the title is the way back */
@@ -475,7 +480,8 @@ void handle_screen_touch_tap(int x, int y) {
             render_screen();
         } else if (g_theme.title_left && x < ui_header_title_end(&l)) {
             /* the title: nothing to open */
-        } else if (x < l.link_x + l.link_w + (l.badge_x < 0 ? SEND_DOT_RESERVE + 3 : 4) || /* the send light too */
+        } else if (((!compact || (x >= l.link_x - 4 && (l.badge_x < 0 || y >= HDR_BADGE_Y))) &&
+                    x < l.link_x + l.link_w + (l.badge_x < 0 ? SEND_DOT_RESERVE + 3 : 4)) || /* the send light too */
                    (l.badge_x >= 0 && y >= HDR_BADGE_Y && x < l.badge_x + l.badge_w + 3)) {
             g_link_panel_open = true;
             render_screen();

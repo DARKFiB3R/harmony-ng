@@ -77,6 +77,9 @@ void plugin_mgr_watchdog_tick(void);
    log size cap. Never waits. */
 void plugin_mgr_tick(void);
 
+/* After devices.json was saved: starts the plugins that a device now uses for the first time */
+void plugin_mgr_devices_changed(void);
+
 /* Returns cJSON array of all installed plugins, their status, manifest, and device_definition */
 cJSON *plugin_mgr_get_installed_json(void);
 
@@ -125,6 +128,10 @@ int plugin_mgr_end_pairing(const char *plugin_id);
 /* Start (fork and exec of the manifest's entrypoint, which stays in the foreground), stop or
    restart a plugin */
 int plugin_mgr_start(const char *plugin_id);
+/* Start a plugin that is off only because no device uses it. 0 when it runs now, PLUGIN_ERR_BUSY
+   while it is being started or stopped, else another value below 0 (disabled, stopped by the user,
+   on demand, crashed: left as it is) */
+int plugin_mgr_start_unused(const char *plugin_id);
 int plugin_mgr_stop(const char *plugin_id);
 int plugin_mgr_restart(const char *plugin_id);
 

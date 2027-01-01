@@ -66,7 +66,12 @@ void hub_led_pulse_ack(void) {
     s_led_ack_pending = 1;
     if (!s_led_ack_started) {
         pthread_t th;
-        if (pthread_create(&th, NULL, hub_led_ack_worker, NULL) == 0) {
+        pthread_attr_t attr;
+        pthread_attr_init(&attr);
+        pthread_attr_setstacksize(&attr, 64 * 1024);
+        int rc = pthread_create(&th, &attr, hub_led_ack_worker, NULL);
+        pthread_attr_destroy(&attr);
+        if (rc == 0) {
             pthread_detach(th);
             s_led_ack_started = 1;
         } else {

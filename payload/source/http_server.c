@@ -60,6 +60,7 @@ _Static_assert(WS_CRED_MAX >= HTTP_AUTH_CRED_MAX, "WS_CRED_MAX must hold a crede
  * fluctuating free memory. Stream large assets if the reading is unavailable. */
 static pthread_once_t cache_limits_once = PTHREAD_ONCE_INIT;
 static size_t cache_file_limit = STATIC_CACHE_SMALL_FILE;
+static size_t cache_total_limit = STATIC_CACHE_SMALL_TOTAL;
 
 static void static_cache_limits(void) {
     FILE *f = fopen(STATIC_CACHE_MEMINFO, "r");
@@ -70,8 +71,10 @@ static void static_cache_limits(void) {
         char *end;
         errno = 0;
         long kb = strtol(line + 9, &end, 10);
-        if (!errno && kb >= 48 * 1024 && strcmp(end, " kB\n") == 0)
+        if (!errno && kb >= 48 * 1024 && strcmp(end, " kB\n") == 0) {
             cache_file_limit = STATIC_CACHE_MAX_SIZE;
+            cache_total_limit = STATIC_CACHE_MAX_TOTAL;
+        }
         break;
     }
     fclose(f);
@@ -126,7 +129,7 @@ static void static_cache_drop(struct static_cache_entry *e) {
 }
 
 /* Remember the last seen stats for /index.html and /app/index.html outside g_static_cache so a
- * page that is streamed (too large for the small-Hub limit, or crowded out of the 256 KB cap)
+ * page that is streamed (too large for the small-Hub limit, or crowded out of the total cap)
  * still drops stale bundle entries when replaced. Indexed by [page][is_gzip]. */
 struct static_page_stamp {
     int valid;
@@ -231,7 +234,7 @@ static void static_cache_insert(const char *rel_path, int is_gzip, const char *m
         used += e->size;
         if (!slot && !e->data && e->users == 0) slot = e;
     }
-    if (cache_file_limit == STATIC_CACHE_SMALL_FILE && used + size > STATIC_CACHE_SMALL_TOTAL) {
+    if (used + size > cache_total_limit) {
         pthread_mutex_unlock(&g_static_cache_mutex);
         return;
     }

@@ -86,9 +86,9 @@
 
 <style>
   /* Seven remotes at most: they wrap on a phone rather than hide past its edge. */
-  .tabs :global(.segmented-tabs) {
-    flex-wrap: wrap;
-    border-radius: calc(var(--touch-min) / 2 + var(--space-1));
+  .tabs :global(.segment) {
+    flex: 0 1 auto;
+    max-width: 100%;
   }
 
   /* The Bluetooth remote's page has no toolbar around its tabs. */

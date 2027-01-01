@@ -13,7 +13,17 @@ extern "C" {
 
 /* Screen layout below the status bar, shared by drawing and touch handling */
 #define UI_CONTENT_Y      38
-#define STOCK_FOOTER_Y    292
+int home_layout(void);
+static inline bool footer_list(void) {
+    return g_theme.footer_navigation && home_layout() == HOME_LAYOUT_LIST;
+}
+static inline bool spacious_list(void) {
+    return footer_list() && g_theme.flat_rows && g_theme.spacious_list &&
+           !g_theme.title_left; /* its status bar has its own layout */
+}
+#define DEFAULT_FOOTER_Y  292
+#define STOCK_FOOTER_Y    (footer_list() && g_theme.footer_height ? FB_HEIGHT - g_theme.footer_height : DEFAULT_FOOTER_Y)
+#define STOCK_POWER_W     66
 #define ACT_PAGE_SIZE     5   /* activity cards per page */
 #define ACT_CARD_H        50
 #define ACT_CARD_GAP      4
@@ -134,12 +144,13 @@ void ui_send_indicator_tick(uint64_t now_ms);
 bool ui_footer_visible(void);
 void render_stock_footer(void);
 void stock_go_home(void);
-void stock_label(int x,int y,int w,int h,const char *label,uint16_t color);
+void stock_label(int x,int y,int w,int h,const char *label,uint16_t color,bool activity_name);
 bool stock_footer_tap(int x, int y);
 #define STOCK_ICON_X 13
 #define STOCK_ICON_SIZE 44
 #define STOCK_ICON_TOP ((STOCK_ROW_PITCH - STOCK_ICON_SIZE) / 2)
-#define STOCK_ROW_PITCH 72
+#define STOCK_ROW_PITCH (footer_list() && g_theme.list_pitch ? g_theme.list_pitch : 72)
+const char *list_caption(char *out, size_t n, const char *src);
 #define HOME_FOOTER_DOTS_H 12 /* the carousel's page dots, between its card and the footer */
 
 static inline bool footer_gesture_area(int x, int y) {

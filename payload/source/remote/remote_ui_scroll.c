@@ -17,7 +17,7 @@
 _Static_assert(ACT_PAGE_SIZE * (ACT_CARD_H + ACT_CARD_GAP) == HOME_PAGE_PITCH, "list page height");
 _Static_assert(ACT_GRID_ROWS * (ACT_TILE_H + ACT_CARD_GAP) == HOME_PAGE_PITCH, "grid page height");
 #define FOOTER_GRID_ROWS 3 /* whole grid rows between the header and Original's footer */
-_Static_assert(FOOTER_GRID_ROWS * ACT_FOOTER_GRID_PITCH - ACT_CARD_GAP == STOCK_FOOTER_Y - UI_CONTENT_Y,
+_Static_assert(FOOTER_GRID_ROWS * ACT_FOOTER_GRID_PITCH - ACT_CARD_GAP == DEFAULT_FOOTER_Y - UI_CONTENT_Y,
                "footer grid height");
 
 typedef struct { int pos; uint64_t ms; } sample_t; /* finger position along the scroll axis */

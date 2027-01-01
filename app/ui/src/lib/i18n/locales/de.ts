@@ -1,6 +1,27 @@
 import type { Catalog } from './en';
 
 const de: Catalog = {
+  remote_diag: {
+    title: 'Fernbedienungsdiagnose',
+    hint: 'Große Protokolle dauern Minuten. Vor dem Teilen auf private Daten prüfen.',
+    source: 'Protokollquelle',
+    flight: 'Flugschreiber (falls aktiv)',
+    ui: 'Fernbedienungsoberfläche',
+    kernel: 'Kernel',
+    crash: 'Absturzprotokoll',
+    size: 'Maximale Größe',
+    collect: 'Abrufen',
+    download: 'Letztes Protokoll herunterladen',
+    refresh: 'Diagnose aktualisieren',
+    version: 'Warte auf Versionsmeldung einer kompatiblen Fernbedienung.',
+    waiting: 'Warte auf die Fernbedienung.',
+    sent: 'Anfrage gesendet…',
+    received: 'Empfangene Bytes',
+    bytes: 'Bytes',
+    ready: 'Geprüft. Fünf Minuten verfügbar.',
+    failed: 'Übertragung fehlgeschlagen. Kleineres Protokoll versuchen.',
+    error: 'Diagnose nicht verfügbar. Erneut versuchen.',
+  },
   terms: {
     activity: 'Aktivität',
     device: 'Gerät',
@@ -1540,6 +1561,7 @@ const de: Catalog = {
     state_disabled: 'Deaktiviert',
     state_incompatible: 'Update nötig',
     state_on_demand: 'Bei Bedarf',
+    state_unused: 'Von keinem Gerät verwendet',
     version: 'Version {version}',
     restarts: {
       one: '{count}-mal neu gestartet',

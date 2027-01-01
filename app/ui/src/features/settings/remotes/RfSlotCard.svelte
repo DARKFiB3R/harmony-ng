@@ -4,6 +4,7 @@
 </script>
 
 <script lang="ts">
+  import Diagnostics from './Diagnostics.svelte';
   import { getButtonMap } from '../../../lib/services/button-maps';
   import type { RfHttp } from '../../../lib/services/rf';
   import { emptyButtonMap } from './button-map';
@@ -267,6 +268,7 @@
 
     {#if kind === 'screen'}
       <ListRow title={t('rf.settings')} href={`#/settings/remotes/${slot.slot}`} chevron />
+      <li><Diagnostics {http} slot={slot.slot} {locked} /></li>
     {/if}
     {#if isRemote(slot)}
       <ListRow

@@ -6,7 +6,7 @@
 # SIGUSR2 and a clock step (power thread on the mock; no helper, exec or clock change on the host)
 build_test -Wall -O2 -I"$REPO_ROOT/payload/source" -I"$REPO_ROOT/payload/source/remote" -o "$BUILD_DIR/test_remote_power_paths" \
     "$SCRIPT_DIR/test_remote_power_paths.c" "${REMOTE_TEST_SRCS[@]}" \
-    -Wl,--wrap=system,--wrap=execv,--wrap=settimeofday,--wrap=time -ldl -lpthread -lm
+    -Wl,--wrap=system,--wrap=execv,--wrap=settimeofday,--wrap=time,--wrap=remote_diag_busy -ldl -lpthread -lm
 POWER_PATHS_DIR="$(mktemp -d /tmp/hng_power_paths.XXXXXX)"
 HARMONY_MOCK_DIR="$POWER_PATHS_DIR" LD_PRELOAD="$BUILD_DIR/libmock_hardware.so" "$BUILD_DIR/test_remote_power_paths"
 rm -rf "$POWER_PATHS_DIR"

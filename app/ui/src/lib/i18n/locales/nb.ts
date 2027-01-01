@@ -1,6 +1,27 @@
 import type { Catalog } from './en';
 
 const nb: Catalog = {
+  remote_diag: {
+    title: 'Fjernkontrolldiagnostikk',
+    hint: 'Store logger tar flere minutter. Se etter private opplysninger før deling.',
+    source: 'Loggkilde',
+    flight: 'Ferdsskriver (hvis aktivert)',
+    ui: 'Fjernkontrollens grensesnitt',
+    kernel: 'Kjerne',
+    crash: 'Krasjlogg',
+    size: 'Maksimal størrelse',
+    collect: 'Hent',
+    download: 'Last ned siste logg',
+    refresh: 'Oppdater diagnostikk',
+    version: 'Venter på versjonen fra en kompatibel fjernkontroll.',
+    waiting: 'Venter på fjernkontrollen.',
+    sent: 'Forespørsel sendt…',
+    received: 'Mottatte byte',
+    bytes: 'byte',
+    ready: 'Kontrollert. Tilgjengelig i fem minutter.',
+    failed: 'Overføring mislyktes. Prøv en mindre logg.',
+    error: 'Diagnostikk utilgjengelig. Prøv igjen.',
+  },
   terms: {
     activity: 'Aktivitet',
     device: 'Enhet',
@@ -1512,6 +1533,7 @@ const nb: Catalog = {
     state_disabled: 'Av',
     state_incompatible: 'Må oppdateres',
     state_on_demand: 'Ved behov',
+    state_unused: 'Ikke brukt av noen enhet',
     version: 'Versjon {version}',
     restarts: {
       one: 'startet på nytt {count} gang',

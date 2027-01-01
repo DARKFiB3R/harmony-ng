@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { remoteIcon } from '../icons/remote';
 import SegmentedTabs from './SegmentedTabs.svelte';
-import { segmentTabId } from './segmented-tabs';
+import { labelGrow, segmentTabId } from './segmented-tabs';
 
 const segments = [
   { id: 'all', label: 'All' },
@@ -167,5 +167,13 @@ describe('SegmentedTabs', () => {
     const space = screen.getByRole('tab', { name: 'Space' });
     expect(space).toHaveFocus();
     expect(space.id).not.toMatch(/\s/);
+  });
+});
+
+describe('labelGrow', () => {
+  it('counts what a label holds beyond its longest word', () => {
+    expect(labelGrow('Remote')).toBe(1);
+    expect(labelGrow('Commands (33)')).toBe(6);
+    expect(labelGrow('Turn on first')).toBeGreaterThan(labelGrow('Turn on'));
   });
 });

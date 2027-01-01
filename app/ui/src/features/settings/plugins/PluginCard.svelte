@@ -39,6 +39,7 @@
   const states: Record<PluginState, { tone: StatusTone; key: MessageKey }> = {
     running: { tone: 'live', key: 'plugins.state_running' },
     stopped: { tone: 'attention', key: 'plugins.state_stopped' },
+    unused: { tone: 'inactive', key: 'plugins.state_unused' },
     on_demand: { tone: 'inactive', key: 'plugins.state_on_demand' },
     disabled: { tone: 'inactive', key: 'plugins.state_disabled' },
     incompatible: { tone: 'attention', key: 'plugins.state_incompatible' },

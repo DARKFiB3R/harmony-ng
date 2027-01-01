@@ -275,10 +275,19 @@ static uint32_t rx_contig(int i) {
     return c;
 }
 
+#include "rf_diag.inc"
+
 void rf_blob_handle_frame(uint8_t slot, uint8_t type, uint8_t seq, uint8_t flags, const uint8_t *p) {
     if (slot < 1 || slot > MAX_PAIRED_REMOTES || !p) return;
     int i = slot - 1;
     bool want_ack = (flags & RF_FLAG_ACK_REQ) != 0;
+    pthread_mutex_lock(&capture_lock);
+    int result = diag_rx(captures+i,type,p,s_rx[i].buf!=NULL);
+    pthread_mutex_unlock(&capture_lock);
+    if (result>=0) {
+        if (want_ack) blob_ack(slot,seq,result,0);
+        return;
+    }
     if (type == RF_MSG_BLOB_START) {
         uint8_t kind = p[0], fmt = p[1];
         uint32_t size = get_le32(&p[2]), crc = get_le32(&p[6]);

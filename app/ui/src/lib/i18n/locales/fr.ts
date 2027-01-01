@@ -1,6 +1,27 @@
 import type { Catalog } from './en';
 
 const fr: Catalog = {
+  remote_diag: {
+    title: 'Diagnostic de la télécommande',
+    hint: 'Les gros journaux prennent plusieurs minutes. Vérifiez les données privées avant le partage.',
+    source: 'Source du journal',
+    flight: 'Enregistreur (si activé)',
+    ui: 'Interface de la télécommande',
+    kernel: 'Noyau',
+    crash: 'Journal des plantages',
+    size: 'Taille maximale',
+    collect: 'Collecter',
+    download: 'Télécharger le dernier journal',
+    refresh: 'Actualiser le diagnostic',
+    version: 'En attente de la version d’une télécommande compatible.',
+    waiting: 'En attente de la télécommande.',
+    sent: 'Demande envoyée…',
+    received: 'Octets reçus',
+    bytes: 'octets',
+    ready: 'Vérifié. Disponible pendant cinq minutes.',
+    failed: 'Échec du transfert. Essayez un journal plus petit.',
+    error: 'Diagnostic indisponible. Réessayez.',
+  },
   terms: {
     activity: 'Activité',
     device: 'Appareil',
@@ -1533,6 +1554,7 @@ const fr: Catalog = {
     state_disabled: 'Désactivé',
     state_incompatible: 'Mise à jour requise',
     state_on_demand: 'À la demande',
+    state_unused: 'Utilisé par aucun appareil',
     version: 'Version {version}',
     restarts: {
       one: 'redémarré {count} fois',

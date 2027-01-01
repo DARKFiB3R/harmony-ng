@@ -958,9 +958,14 @@ static void ir_rx_session_close(ir_rx_session_t *s) {
     if (s->fd >= 0) {
         if (s->stalled) {
             pthread_t closer;
+            pthread_attr_t attr;
             fprintf(stderr, "[!] IR: receive DMA stalled (no data for %d ms)\n", IR_RX_STALL_MS);
             s_rx_closing_stalled = 1;
-            if (pthread_create(&closer, NULL, ir_rx_close_stalled, (void *)(long)s->fd) == 0) {
+            pthread_attr_init(&attr);
+            pthread_attr_setstacksize(&attr, 64 * 1024);
+            int rc = pthread_create(&closer, &attr, ir_rx_close_stalled, (void *)(long)s->fd);
+            pthread_attr_destroy(&attr);
+            if (rc == 0) {
                 pthread_detach(closer);
             } else {
                 s_rx_closing_stalled = 0;
