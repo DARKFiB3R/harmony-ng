@@ -691,6 +691,11 @@ int main(void) {
     g_current_view = VIEW_ACTIVITIES;
     request_activity_switch_with_confirm(1);
     CHECK(g_current_view == VIEW_NUMPAD && !g_is_switching_activity, "a tap on the running flagged activity opens its pad");
+    g_rf_activities[1].ui_flags = RF_ACT_START_ACTIVITIES | RF_ACT_FLAG_FAVORITES_ENABLED;
+    g_current_view = VIEW_ACTIVITIES;
+    request_activity_switch_with_confirm(1);
+    CHECK(g_current_view == VIEW_DEVICES, "a tap on a running activity that stays on the list opens its commands");
+    g_rf_activities[1].ui_flags = RF_ACT_START_NUMPAD | RF_ACT_FLAG_FAVORITES_ENABLED;
     snprintf(g_active_activity_id, sizeof(g_active_activity_id), "%s", "40001");
     g_current_view = VIEW_ACTIVITIES;
     request_activity_switch_with_confirm(0);

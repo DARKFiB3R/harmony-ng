@@ -489,8 +489,8 @@ music activity, in the config push after the button list; only to remotes that r
   `0x02` favourites on (`favoritesEnabled`), `0x04` favourites drawn as icons only
   (`favoritesIconOnly`); bits 3..4 (`RF_ACT_START_PAGE_MASK`, `0x18`) the page the activity
   opens on (`startPage`, or the older `numpadFirst`): `0x00` its commands, `0x08` its number pad
-  (`RF_ACT_START_NUMPAD`), `0x10` its favourites (`RF_ACT_START_FAVORITES`); `0x18` is reserved
-  and opens the commands. A remote opens the commands when the page asked for is off (the pad
+  (`RF_ACT_START_NUMPAD`), `0x10` its favourites (`RF_ACT_START_FAVORITES`), `0x18` the
+  activity list (`RF_ACT_START_ACTIVITIES`; a remote from before it opens the commands). A remote opens the commands when the page asked for is off (the pad
   turned off, favourites off or empty). A remote reads only the bits it knows: an older one
   ignores bits 3..4 and opens the activity's commands, so the Hub sends them to every remote with
   `RF_CAP_ACT_UI_OPTS`, with no capability bit of their own. `0x20` (`RF_ACT_FLAG_NAV_KEYS`): the

@@ -21,7 +21,10 @@ export const FAVORITES_OPTIONS = {
   iconOnly: ['favoritesIconOnly', 'favorites_icon_only'],
 } as const;
 
-/** The page a touch remote opens an activity on: its commands, its number pad or its favourites. */
+/**
+ * The page a touch remote opens an activity on: its commands, its number pad, its favourites, or the
+ * activity list, where the remote then stays.
+ */
 export type StartPage = 'commands' | 'numpad' | 'favorites' | 'activities';
 
 export const SWIPE_ORDERS: readonly (readonly StartPage[])[] = [
@@ -175,8 +178,8 @@ export function withActivityKey(
 }
 
 /**
- * The page an activity opens on (`startPage`, docs/API.md): `numpad` or `favorites`, else its
- * commands. A map saved before `startPage` has `numpadFirst: true` for the number pad, read the
+ * The page an activity opens on (`startPage`, docs/API.md): `numpad`, `favorites` or `activities`,
+ * else its commands. A map saved before `startPage` has `numpadFirst: true` for the number pad, read the
  * same way as the Hub does (rf_config_push.c).
  */
 export function startPageOf(map: RemoteSlotMap, activityId: string): StartPage {
