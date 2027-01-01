@@ -12,6 +12,8 @@ python3 "$SCRIPT_DIR/test_reentrant_libc.py"
 python3 "$SCRIPT_DIR/test_status.py"
 # SIGTERM: a clean end, and the next start with what was saved
 python3 "$SCRIPT_DIR/test_hub_clean_stop.py"
+# An infrared code of a protocol that is only in the table: the Hub's own hub_daemon maps it from a file
+python3 "$SCRIPT_DIR/test_ir_table_daemon.py"
 python3 "$SCRIPT_DIR/test_pro_ports.py"
 python3 "$SCRIPT_DIR/test_auth_lifecycle_metadata.py"
 python3 "$SCRIPT_DIR/test_http_worker_timeouts.py"

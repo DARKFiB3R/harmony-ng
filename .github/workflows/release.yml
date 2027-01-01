@@ -394,6 +394,8 @@ jobs:
           cp -f tools/bin/dropbearmulti_mips build/output/stock_tools/dropbearmulti_mips
           mkdir -p build/output/hub
           cp -a payload/bin/hub_* build/output/hub/ 2>/dev/null || cp -f payload/bin/hub_* build/output/hub/
+          # the IR protocol table of hub_daemon and hub_rf (publish_ota.py and the bundle put it in scripts/)
+          cp -f payload/bin/ir_protocols.bin build/output/hub/
           # shared BearSSL for plugins (scripts/publish_ota.py puts it in hub_ota.tar.gz as lib/)
           cp -f payload/lib/libbearssl.so.0 build/output/hub/
           # the platform of these binaries (build/compile_all.sh): publish_ota.py and deploy_hub.py
@@ -406,6 +408,8 @@ jobs:
           # never in the bundle or the OTA package
           mkdir -p build/output/btstack_dev_asset
           cp -f build/output/hub_btstack_dev build/output/hub_btstack_dev.debug build/output/hub_btstack.debug build/output/btstack_dev_asset/
+      - name: Test the patched BTstack (BLE link loss)
+        run: ./tests/test_btstack_le_disconnect.sh
       - name: Reset the BTstack tree for the cache
         run: git -C build/tmp/btstack checkout -q -- . && git -C build/tmp/btstack clean -fdq
       - name: Archive Hub Binaries
@@ -537,6 +541,8 @@ jobs:
             cp -rf artifacts/hub-binaries/* staging_hub/bin/
             rm -f staging_hub/bin/hub_daemon.gz 2>/dev/null || true
             cp -rf payload/scripts/* staging_hub/scripts/
+            # every update.sh installs scripts/ into /data/harmony, where the table belongs
+            cp -f artifacts/hub-binaries/ir_protocols.bin staging_hub/scripts/
             if [ -d artifacts/webui-assets ]; then
               cp -rf artifacts/webui-assets/* staging_hub/www/
             fi

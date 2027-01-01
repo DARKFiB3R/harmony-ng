@@ -189,10 +189,12 @@ void ir_i2s_tx_end(ir_i2s_tx_t *tx) { free(tx); }
 void ir_i2s_tx_hold(int on) { (void)on; }
 void ir_free_encoded(uint8_t *p) { free(p); }
 
+static int s_cancel_in_send; /* the macro is cancelled while its step is sent */
 int net_action_send(const cJSON *dev, const cJSON *cmd, const char *dev_id, const char *dev_name, const char *command, int live_key, key_trace_t *trace) { (void)trace;
     (void)dev; (void)cmd; (void)dev_name; (void)live_key;
     s_net_route = g_ha_ctx ? g_ha_ctx->route : -1;
     record_ev(dev_id, command, "tap", "http");
+    if (s_cancel_in_send) hw_macro_cancel_all();
     return 0;
 }
 int net_action_send_action(const cJSON *dev, const cJSON *cmd, const char *dev_id, const char *dev_name, const char *command, int action, int live_key, key_trace_t *trace) {
@@ -354,6 +356,19 @@ static void test_multi_transport_macro_execution_and_cancel(void) {
     assert(hw_macro_active_count() == 1);
     hw_macro_cancel_all();
     assert(hw_macro_active_count() == 0);
+    usleep(120 * 1000); /* clear debounce */
+
+    /* Cancelled while a step is sent: its slot is freed, so the tick reads the slot again */
+    cJSON *m = cJSON_Parse("{\"id\":\"m_gone\",\"name\":\"Gone\",\"transport\":\"macro\",\"macroSteps\":["
+                           "{\"commandId\":\"m_http\",\"command\":\"DimLights\"},{\"commandId\":\"m_bt\",\"command\":\"Home\"}]}");
+    s_ev_count = 0;
+    s_cancel_in_send = 1;
+    assert(m && hw_macro_start("combo", m) == 0);
+    cJSON_Delete(m);
+    hw_macro_tick();
+    s_cancel_in_send = 0;
+    assert(s_ev_count == 1 && hw_macro_active_count() == 0);
+    usleep(120 * 1000); /* clear debounce */
     printf("[+] test_multi_transport_macro_execution_and_cancel passed.\n");
 }
 

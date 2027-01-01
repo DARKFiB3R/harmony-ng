@@ -700,9 +700,16 @@ low_ram() {
   [ "$_rt" -gt 0 ] && [ "$_rt" -lt 48000 ]
 }
 
+# The kernel frees its file name and inode caches when it needs the RAM, but with CONFIG_SLUB_TINY
+# MemAvailable does not count them: freed before it is read. 2 keeps the page cache.
+drop_slab_caches() {
+  { echo 2 > /proc/sys/vm/drop_caches; } 2>/dev/null || true
+}
+
 # ram_free_kb: the KB the system can still give (MemAvailable; MemFree plus Cached on a kernel
 # without it)
 ram_free_kb() {
+  drop_slab_caches
   awk '/^MemAvailable:/ { a = $2 } /^MemFree:/ { f = $2 } /^Cached:/ { c = $2 }
        END { if (a != "") print a; else print f + c }' /proc/meminfo 2>/dev/null
 }
@@ -3555,6 +3562,7 @@ kpkg_manifest_kb() {
 # kpkg_tmp_ok KB: the download fits in /tmp and in the free RAM (MemAvailable: /tmp may be empty
 # and the RAM in use), with 1 MB to spare; a value that cannot be read does not count
 kpkg_tmp_ok() {
+  drop_slab_caches
   for _ktf in $(df -Pk /tmp 2>/dev/null | awk 'NR == 2 { print $4 }') \
               $(awk '$1 == "MemAvailable:" { print $2 }' /proc/meminfo 2>/dev/null); do
     case "$_ktf" in *[!0-9]*) continue ;; esac

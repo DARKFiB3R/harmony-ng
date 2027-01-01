@@ -282,6 +282,9 @@ build_test -Wall -O2 -pthread -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_
 build_test -Wall -O2 -pthread -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_ir_encoder" "$SCRIPT_DIR/test_ir_encoder.c" "$REPO_ROOT/payload/source/ir_encoder.c" "$REPO_ROOT/payload/source/ir_i2s.c" && "$BUILD_DIR/test_ir_encoder"
 # The IR protocol table as a file for the screen remotes: packs, loads and encodes the same
 build_test -Wall -O2 -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_ir_tables" "$SCRIPT_DIR/test_ir_tables.c" "$REPO_ROOT/payload/source/ir_encoder.c" "$REPO_ROOT/payload/source/ir_tables.c" && "$BUILD_DIR/test_ir_tables"
+# The same table as the file the Hub's programs map (tools/gen_ir_tables_bin.c, ir_tables_mmap.c)
+build_test -Wall -O2 -o "$BUILD_DIR/gen_ir_tables_bin" "$REPO_ROOT/tools/gen_ir_tables_bin.c"
+build_test -Wall -O2 -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_ir_tables_mmap" "$SCRIPT_DIR/test_ir_tables_mmap.c" "$REPO_ROOT/payload/source/ir_tables.c" "$REPO_ROOT/payload/source/ir_tables_mmap.c" -lpthread && "$BUILD_DIR/gen_ir_tables_bin" --le "$BUILD_DIR/ir_le.bin" && "$BUILD_DIR/gen_ir_tables_bin" --be "$BUILD_DIR/ir_be.bin" && "$BUILD_DIR/test_ir_tables_mmap" "$BUILD_DIR/ir_le.bin" "$BUILD_DIR/ir_be.bin"
 # Blob from a remote to the Hub (rf_blob.c): a learned IR code, resume, repeated and stray END, damage
 build_test -Wall -O2 -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_rf_blob_rx" "$SCRIPT_DIR/test_rf_blob_rx.c" "$REPO_ROOT/payload/source/rf_blob.c" "$REPO_ROOT/payload/source/sha256.c" -lpthread && "$BUILD_DIR/test_rf_blob_rx"
 # Remote's blob receiver (remote_blob.c): both chunk sizes, out-of-order, loss, resume

@@ -164,8 +164,8 @@ typedef struct {
     char bdaddr[18];
     int bt_hold;              /* the host closed its link: off at bt_end_ms + hold if still down */
     long long bt_end_ms;
-    /* probe */
-    state_probe_t probe;
+    /* probe (allocated only for STATE_SRC_PROBE entries) */
+    state_probe_t *probe;
     uint32_t addr;            /* network order, the last address the target resolved to */
     int addr_ok;
     long long resolve_due_ms; /* next lookup; 0: at the next round */
@@ -469,7 +469,8 @@ static void ds_reload_locked(const cJSON *root, long long now) {
                 ja = cJSON_GetObjectItemCaseSensitive(dev, "btHost");
             snprintf(e->bdaddr, sizeof(e->bdaddr), "%s", cJSON_GetStringValue(ja) ? cJSON_GetStringValue(ja) : "");
         } else if (src == STATE_SRC_PROBE) {
-            e->probe = target;
+            e->probe = malloc(sizeof(*e->probe));
+            if (e->probe) *e->probe = target;
         } else if (src == STATE_SRC_PLUGIN) {
             const char *pl = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(dev, "plugin"));
             snprintf(e->plugin, sizeof(e->plugin), "%s", pl ? pl : "");
@@ -477,16 +478,20 @@ static void ds_reload_locked(const cJSON *root, long long now) {
         ds_entry_t *old = find_entry(id);
         int same = old && old->source == src && strcasecmp(old->bdaddr, e->bdaddr) == 0 &&
                    (src != STATE_SRC_PLUGIN || strcmp(old->plugin, e->plugin) == 0) &&
-                   (src != STATE_SRC_PROBE || (old->probe.http == target.http && old->probe.port == target.port &&
-                    strcmp(old->probe.host, target.host) == 0 && strcmp(old->probe.path, target.path) == 0));
+                   (src != STATE_SRC_PROBE || (old->probe && old->probe->http == target.http && old->probe->port == target.port &&
+                    strcmp(old->probe->host, target.host) == 0 && strcmp(old->probe->path, target.path) == 0));
         if (same) {
+            state_probe_t *kept_probe = e->probe;
             *e = *old;  /* its state, its probe address and counters, its event timing */
             old->media = NULL; /* ownership moved to next[] */
 #if HARMONY_NOW_PLAYING_V2
             old->last_media = NULL;
 #endif
             old->cmds = NULL;
-            e->probe = target;
+            free(old->probe);
+            old->probe = NULL;
+            e->probe = kept_probe;
+            if (e->probe) *e->probe = target;
             ds_input_follow_list(e, dev, now);
             continue;
         }
@@ -514,6 +519,8 @@ static void ds_reload_locked(const cJSON *root, long long now) {
 #endif
         free(g_ent[i].cmds);
         g_ent[i].cmds = NULL;
+        free(g_ent[i].probe);
+        g_ent[i].probe = NULL;
     }
     memcpy(g_ent, next, sizeof(ds_entry_t) * DS_MAX);
     g_n = n;
@@ -1525,7 +1532,7 @@ static void ds_resolve_result_locked(unsigned gen, int rc, uint32_t addr, long l
     }
     if (rc == -2) {
         if (e->addr_ok || !e->resolve_logged) {
-            log_later("device %s: probe host %s is the Hub itself: not probed", e->id, e->probe.host);
+            log_later("device %s: probe host %s is the Hub itself: not probed", e->id, e->probe ? e->probe->host : "");
         }
         e->addr_ok = 0;
         e->addr = 0;
@@ -1537,7 +1544,7 @@ static void ds_resolve_result_locked(unsigned gen, int rc, uint32_t addr, long l
     /* no address yet: try again sooner (the first lookups run while the network may still be coming up) */
     if (!e->addr_ok && now + DS_RESOLVE_RETRY_MS < e->resolve_due_ms) e->resolve_due_ms = now + DS_RESOLVE_RETRY_MS;
     if (!e->resolve_logged) {
-        log_later("device %s: probe host %s does not resolve%s", e->id, e->probe.host,
+        log_later("device %s: probe host %s does not resolve%s", e->id, e->probe ? e->probe->host : "",
                   e->addr_ok ? " (the last address is kept)" : "");
         e->resolve_logged = 1;
     }
@@ -2200,9 +2207,7 @@ typedef struct {
     char path[STATE_PROBE_PATH_MAX + 1];
 } ds_job_t;
 
-/* The worker's own copies (only that thread uses them; probes are capped at DEVICE_STATE_MAX_PROBES) */
-static ds_lookup_t s_lookups[DEVICE_STATE_MAX_PROBES];
-static ds_job_t s_jobs[DEVICE_STATE_MAX_PROBES];
+/* Allocated per round so idle Hubs do not keep probe arrays in BSS */
 
 static long long env_ms(const char *name, long long dflt) {
 #ifdef TEST_HARNESS
@@ -2246,18 +2251,30 @@ static int lookup(const char *host, int port, uint32_t *addr) {
     return rc;
 }
 
+/* A device has a probe: without one a round needs no buffers */
+static int any_probe(void) {
+    int found = 0;
+    pthread_mutex_lock(&g_lock);
+    for (int i = 0; i < g_n && !found; i++) found = g_ent[i].source == STATE_SRC_PROBE && g_ent[i].probe;
+    pthread_mutex_unlock(&g_lock);
+    return found;
+}
+
 /* The lookups that are due, outside the lock: a name that does not answer delays this round by
  * the resolver's timeout, not every round (the next lookup is 5 minutes later) */
 static void resolve_due(long long resolve_ms) {
+    if (!any_probe()) return;
     int n = 0;
     long long now = mono_ms();
+    ds_lookup_t *lookups = calloc(DEVICE_STATE_MAX_PROBES, sizeof(*lookups));
+    if (!lookups) return;
     pthread_mutex_lock(&g_lock);
     for (int i = 0; i < g_n && n < DEVICE_STATE_MAX_PROBES; i++) {
         ds_entry_t *e = &g_ent[i];
-        if (e->source != STATE_SRC_PROBE || e->resolve_due_ms > now) continue;
-        s_lookups[n].gen = e->gen;
-        snprintf(s_lookups[n].host, sizeof(s_lookups[n].host), "%s", e->probe.host);
-        s_lookups[n].port = e->probe.port;
+        if (e->source != STATE_SRC_PROBE || !e->probe || e->resolve_due_ms > now) continue;
+        lookups[n].gen = e->gen;
+        snprintf(lookups[n].host, sizeof(lookups[n].host), "%s", e->probe->host);
+        lookups[n].port = e->probe->port;
         n++;
     }
     pthread_mutex_unlock(&g_lock);
@@ -2268,12 +2285,13 @@ static void resolve_due(long long resolve_ms) {
          * by about its timeout, not by one timeout per name (13.3) */
         if (i > 0 && mono_ms() - started >= DS_LOOKUP_BUDGET_MS) break;
         uint32_t a = 0;
-        int rc = lookup(s_lookups[i].host, s_lookups[i].port, &a);
+        int rc = lookup(lookups[i].host, lookups[i].port, &a);
         long long t = mono_ms();
         pthread_mutex_lock(&g_lock);
-        ds_resolve_result_locked(s_lookups[i].gen, rc, a, t, t + resolve_ms);
+        ds_resolve_result_locked(lookups[i].gen, rc, a, t, t + resolve_ms);
         pthread_mutex_unlock(&g_lock);
     }
+    free(lookups);
 }
 
 enum { PH_CONNECT = 0, PH_SEND, PH_READ, PH_DONE };
@@ -2299,27 +2317,31 @@ static void probe_done(struct pollfd *pfd, int *phase) {
 /* One round: every probe at once, non-blocking, one poll() for all, DS_PROBE_TIMEOUT_MS for the
  * connection, the request and the status line together */
 static void probe_round(void) {
+    if (!any_probe()) return;
     int n = 0;
+    ds_job_t *jobs = calloc(DEVICE_STATE_MAX_PROBES, sizeof(*jobs));
+    if (!jobs) return;
     pthread_mutex_lock(&g_lock);
     for (int i = 0; i < g_n && n < DEVICE_STATE_MAX_PROBES; i++) {
         const ds_entry_t *e = &g_ent[i];
-        if (e->source != STATE_SRC_PROBE || !e->addr_ok) continue;
-        ds_job_t *j = &s_jobs[n++];
+        if (e->source != STATE_SRC_PROBE || !e->probe || !e->addr_ok) continue;
+        ds_job_t *j = &jobs[n++];
         j->gen = e->gen;
-        j->http = e->probe.http;
+        j->http = e->probe->http;
         j->addr = e->addr;
-        j->port = e->probe.port;
-        snprintf(j->host, sizeof(j->host), "%s", e->probe.host);
-        snprintf(j->path, sizeof(j->path), "%s", e->probe.path[0] ? e->probe.path : "/");
+        j->port = e->probe->port;
+        snprintf(j->host, sizeof(j->host), "%s", e->probe->host);
+        snprintf(j->path, sizeof(j->path), "%s", e->probe->path[0] ? e->probe->path : "/");
     }
     pthread_mutex_unlock(&g_lock);
-    if (n == 0) return;
+    if (n == 0) { free(jobs); return; }
 
     struct pollfd pfd[DEVICE_STATE_MAX_PROBES];
     int phase[DEVICE_STATE_MAX_PROBES], res[DEVICE_STATE_MAX_PROBES];
     size_t sent[DEVICE_STATE_MAX_PROBES], rlen[DEVICE_STATE_MAX_PROBES];
     char rbuf[DEVICE_STATE_MAX_PROBES][16];
-    static char req[DEVICE_STATE_MAX_PROBES][STATE_PROBE_HOST_MAX + STATE_PROBE_PATH_MAX + 96];
+    char (*req)[STATE_PROBE_HOST_MAX + STATE_PROBE_PATH_MAX + 96] = calloc((size_t)n, sizeof(*req));
+    if (!req) { free(jobs); return; }
     long long start = mono_ms();
     for (int i = 0; i < n; i++) {
         res[i] = DS_RES_FAIL;
@@ -2337,8 +2359,8 @@ static void probe_round(void) {
         struct sockaddr_in sin;
         memset(&sin, 0, sizeof(sin));
         sin.sin_family = AF_INET;
-        sin.sin_port = htons((uint16_t)s_jobs[i].port);
-        sin.sin_addr.s_addr = s_jobs[i].addr;
+        sin.sin_port = htons((uint16_t)jobs[i].port);
+        sin.sin_addr.s_addr = jobs[i].addr;
         int rc = connect(s, (struct sockaddr *)&sin, sizeof(sin));
         if (rc != 0 && errno != EINPROGRESS) {
             res[i] = probe_start_failed_here(errno) ? DS_RES_NONE : DS_RES_FAIL;
@@ -2348,13 +2370,13 @@ static void probe_round(void) {
         pfd[i].fd = s;
         pfd[i].events = POLLOUT;
         phase[i] = PH_CONNECT;
-        if (s_jobs[i].http) {
-            if (s_jobs[i].port == 80) {
+        if (jobs[i].http) {
+            if (jobs[i].port == 80) {
                 snprintf(req[i], sizeof(req[i]), "GET %s HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n"
-                         "User-Agent: Harmony-NG\r\n\r\n", s_jobs[i].path, s_jobs[i].host);
+                         "User-Agent: Harmony-NG\r\n\r\n", jobs[i].path, jobs[i].host);
             } else {
                 snprintf(req[i], sizeof(req[i]), "GET %s HTTP/1.1\r\nHost: %s:%d\r\nConnection: close\r\n"
-                         "User-Agent: Harmony-NG\r\n\r\n", s_jobs[i].path, s_jobs[i].host, s_jobs[i].port);
+                         "User-Agent: Harmony-NG\r\n\r\n", jobs[i].path, jobs[i].host, jobs[i].port);
             }
         }
     }
@@ -2386,7 +2408,7 @@ static void probe_round(void) {
                     probe_done(&pfd[i], &phase[i]);
                     continue;
                 }
-                if (!s_jobs[i].http) {
+                if (!jobs[i].http) {
                     res[i] = DS_RES_OK; /* TCP: the connection opened; nothing is sent */
                     probe_done(&pfd[i], &phase[i]);
                     continue;
@@ -2423,15 +2445,17 @@ static void probe_round(void) {
             }
         }
     }
+    free(req);
     long long end = mono_ms();
     pthread_mutex_lock(&g_lock);
     for (int i = 0; i < n; i++) {
         if (pfd[i].fd >= 0) close(pfd[i].fd);
         g_round_ms = start;
-        ds_probe_result_locked(s_jobs[i].gen, res[i], end);
+        ds_probe_result_locked(jobs[i].gen, res[i], end);
         g_round_ms = 0;
     }
     pthread_mutex_unlock(&g_lock);
+    free(jobs);
 }
 
 static void *probe_thread(void *arg) {
@@ -2468,7 +2492,7 @@ int device_state_init(void) {
     pthread_attr_t attr;
     pthread_attr_init(&attr);
     pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
-    /* poll and getaddrinfo, as the net_action worker; the round's buffers are static */
+    /* poll and getaddrinfo, as the net_action worker; the round's large buffers are on the heap */
     pthread_attr_setstacksize(&attr, 128 * 1024);
     int rc = pthread_create(&th, &attr, probe_thread, NULL);
     pthread_attr_destroy(&attr);

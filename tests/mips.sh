@@ -21,6 +21,7 @@ MIPS_LIST=(
     # hub_daemon: threads, sockets, files and signals of uClibc-ng
     test_hub_clean_stop.py      # start, stop on SIGTERM, start again with what was saved
     test_config_unreadable.py   # reads the configuration, keeps a damaged file aside
+    test_ir_table_daemon.py     # the infrared table file is mapped: a code of a protocol only it knows
     test_config_safe_writes.py  # writes it, also when the flash is full (EFBIG from the C library)
     test_backup_bundle_all.py   # backup and restore of every section, the largest JSON it handles
     # hub_util and hub_fetch

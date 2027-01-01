@@ -271,10 +271,26 @@ build_sntp() {
     build_util
 }
 
+build_ir_tables() {
+    if [ "$HOST_BUILD" = 1 ]; then return 0; fi
+    echo "[-] Generating shared IR protocol table (ir_protocols.bin, BE)..."
+    mkdir -p "$SCRIPT_DIR/tmp"
+    gcc -O2 -Ipayload/source tools/gen_ir_tables_bin.c -o "$SCRIPT_DIR/tmp/gen_ir_tables_bin"
+    "$SCRIPT_DIR/tmp/gen_ir_tables_bin" --be "$BIN/ir_protocols.bin"
+}
+
 build_daemon() {
     echo "[-] Building hub_daemon..."
+    IR_MMAP_FLAGS=""
+    IR_MMAP_SRCS=""
+    if [ "$HOST_BUILD" != 1 ]; then
+        build_ir_tables
+        IR_MMAP_FLAGS="-DIR_TABLES_NO_BUILTIN"
+        IR_MMAP_SRCS="payload/source/ir_tables.c payload/source/ir_tables_mmap.c"
+    fi
     # -DNET_NO_TLS: plain HTTP/TCP in process, TLS through hub_fetch (no BearSSL in here)
-    "$CC" $CFLAGS $OTA_KEY_CFLAGS -DNET_NO_TLS -Ipayload/source -o "$BIN/hub_daemon" \
+    "$CC" $CFLAGS $OTA_KEY_CFLAGS -DNET_NO_TLS $IR_MMAP_FLAGS -Ipayload/source -o "$BIN/hub_daemon" \
+        $IR_MMAP_SRCS \
         payload/source/hub_daemon.c \
         payload/source/http_server.c \
         payload/source/http_util.c \
@@ -396,8 +412,15 @@ build_sync() {
 
 build_rf() {
     echo "[-] Building hub_rf..."
+    IR_MMAP_FLAGS=""
+    IR_MMAP_SRCS=""
+    if [ "$HOST_BUILD" != 1 ]; then
+        build_ir_tables
+        IR_MMAP_FLAGS="-DIR_TABLES_NO_BUILTIN"
+        IR_MMAP_SRCS="payload/source/ir_tables_mmap.c"
+    fi
     RF_SRCS="payload/source/rf_state.c payload/source/rf_spi.c payload/source/rf_keymap.c payload/source/rf_ota.c payload/source/rf_sync.c payload/source/rf_pairing.c payload/source/rf_config_push.c payload/source/rf_button_list.c payload/source/rf_push_queue.c payload/source/rf_pending.c payload/source/rf_help.c payload/source/rf_sleep.c payload/source/rf_receiver.c payload/source/rf_now_playing.c payload/source/rf_cmdstate.c payload/source/rf_step_state.c payload/source/rf_fix.c payload/source/rf_ha.c payload/source/rf_ha_page.c payload/source/rf_plugin_controls.c payload/source/rf_ir_push.c payload/source/rf_blob.c payload/source/rf_plugin.c payload/source/ir_tables.c payload/source/ir_tables_builtin.c payload/source/rf_api.c payload/source/rf_main.c payload/source/harmony_limits.c payload/source/remote_stock_icons.c payload/source/custom_icon_registry.c payload/source/icon_pack.c payload/source/timezone_db.c payload/source/sha256.c payload/source/ota_verify.c payload/source/tweetnacl.c"
-    "$CC" $CFLAGS $OTA_KEY_CFLAGS -Ipayload/source -o "$BIN/hub_rf" $RF_SRCS payload/source/cJSON.c payload/source/uclibc_static_locks.c $COMPAT_SRC -lpthread -lm
+    "$CC" $CFLAGS $OTA_KEY_CFLAGS $IR_MMAP_FLAGS -Ipayload/source -o "$BIN/hub_rf" $RF_SRCS $IR_MMAP_SRCS payload/source/cJSON.c payload/source/uclibc_static_locks.c $COMPAT_SRC -lpthread -lm
 }
 
 build_remote() {
@@ -623,7 +646,7 @@ echo "Copying binaries to build/output..."
 # that an earlier build left in payload/bin is not copied, and its old copy in build/output goes,
 # so build/output and MANIFEST.txt describe one build
 BUILT=""
-for f in hub_util hub_fetch hub_cover hub_btstack hub_daemon hub_sntp hub_rf hub_usbwifi hub_sup; do
+for f in hub_util hub_fetch hub_cover hub_btstack hub_daemon hub_sntp hub_rf hub_usbwifi hub_sup ir_protocols.bin; do
     if [ -e "$BIN/$f" ] && { [ "$BIN/$f" -nt "$BUILD_STAMP" ] || \
             { [ -L "$BIN/$f" ] && [ "$BIN/$(readlink "$BIN/$f")" -nt "$BUILD_STAMP" ]; }; }; then
         cp -a "$BIN/$f" "$OUT/" 2>/dev/null || cp -f "$BIN/$f" "$OUT/"

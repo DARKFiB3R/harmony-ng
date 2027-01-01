@@ -474,6 +474,22 @@ class UpdateTrial(unittest.TestCase):
         self.service("hub_daemon", "new", "crash")
         self.assert_goes_back("hub_daemon")
 
+    def test_a_changed_ir_table_goes_back(self):
+        """The IR protocol table is a part of the version, not a setting: deploy_hub.py installs it
+        with mode 644, as settings have it"""
+        table = self.data / "ir_protocols.bin"
+        self.u.write(table, "old table\n")
+        text = TRIAL.read_text()
+        text = text[text.index("\nsettings_files() {"):text.index("\n}\n", text.index("\nsettings_files() {")) + 3]
+        listed = subprocess.run(["sh", "-c", self.sandboxed(text) + "settings_files"], capture_output=True, text=True,
+                                timeout=30).stdout
+        self.assertIn("config/devices.json", listed)
+        self.assertNotIn("ir_protocols.bin", listed)
+        self.u.new_files["scripts/ir_protocols.bin"] = "new table\n"
+        self.service("hub_daemon", "new", "crash")
+        self.assert_goes_back("hub_daemon")
+        self.assertEqual(table.read_text(), "old table\n")
+
     def test_hub_sup_goes_with_its_init_sh(self):
         """The init.sh that comes back is from before hub_sup"""
         self.service("hub_daemon", "new", "crash")

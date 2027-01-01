@@ -640,13 +640,14 @@ void rf_plugin_note_ctrl(uint8_t slot, const rf_frame_t *f) {
 /* Reassembles RF_MSG_PLUGIN_DATA fragments from one remote and posts the message to hub_daemon
  * (POST /api/rf/plugin-message, loopback only). The remote puts the app's id, a NUL and the
  * message; hub_daemon answers through POST /api/rf/plugin-send. */
+#define RF_PLUGIN_RX_BUF_SIZE (RF_PLUGIN_MSG_MAX + RF_PLUGIN_ID_MAX + 2)
 static struct {
     uint8_t msg_id;
     uint8_t count;
     uint8_t got;
     uint8_t have[(RF_PLUGIN_MSG_MAX / RF_PLUGIN_DATA_BYTES + 8) / 8 + 1];
     size_t len;
-    uint8_t buf[RF_PLUGIN_MSG_MAX + RF_PLUGIN_ID_MAX + 2];
+    uint8_t *buf;
     uint64_t last_ms;
 } s_rx[MAX_PAIRED_REMOTES];
 
@@ -701,25 +702,30 @@ void rf_plugin_note_data(uint8_t slot, const rf_frame_t *f) {
     }
     if (slot < 1 || slot > MAX_PAIRED_REMOTES) return;
     uint8_t mid = f->payload[0], idx = f->payload[1], count = f->payload[2], len = f->payload[3];
-    size_t max_frags = (sizeof(s_rx[0].buf) + RF_PLUGIN_DATA_BYTES - 1) / RF_PLUGIN_DATA_BYTES;
+    size_t max_frags = (RF_PLUGIN_RX_BUF_SIZE + RF_PLUGIN_DATA_BYTES - 1) / RF_PLUGIN_DATA_BYTES;
     if (count == 0 || count > max_frags || idx >= count || len == 0 || len > RF_PLUGIN_DATA_BYTES) return;
     __typeof__(s_rx[0]) *r = &s_rx[slot - 1];
     uint64_t now = get_monotonic_ms();
-    if (r->msg_id != mid || r->count != count || now - r->last_ms > 5000) {
+    if (!r->buf || r->msg_id != mid || r->count != count || now - r->last_ms > 5000) {
+        free(r->buf);
         memset(r, 0, sizeof(*r));
+        r->buf = malloc(RF_PLUGIN_RX_BUF_SIZE);
+        if (!r->buf) return;
         r->msg_id = mid;
         r->count = count;
     }
     r->last_ms = now;
     if (r->have[idx / 8] & (1u << (idx % 8))) return; /* a resent fragment */
     size_t off = (size_t)idx * RF_PLUGIN_DATA_BYTES;
-    if (off + len > sizeof(r->buf)) return;
+    if (off + len > RF_PLUGIN_RX_BUF_SIZE) return;
     memcpy(r->buf + off, &f->payload[4], len);
     r->have[idx / 8] |= (uint8_t)(1u << (idx % 8));
     r->got++;
     if (idx + 1 == count) r->len = off + len;
     if (r->got == count && r->len) {
         post_to_daemon(slot, r->buf, r->len);
+        free(r->buf);
+        r->buf = NULL;
         r->count = 0; /* done: a late resend starts a new, incomplete message */
         r->got = 0;
     }

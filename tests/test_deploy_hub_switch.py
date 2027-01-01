@@ -77,6 +77,7 @@ class DeploySwitch(unittest.TestCase):
 
         local = self.root / "local"
         names = {f"bin/{b}": f"/data/harmony/bin/{b}" for b in (*deploy_hub.REQUIRED_HUB_BINARIES, "hub_fetch")}
+        names["bin/ir_protocols.bin"] = "/data/harmony/ir_protocols.bin"   # the daemons' table, no program
         names |= {f"scripts/{s}": f"/data/harmony/{s}" for s in ("a_script.sh", "finish_install.sh", "init.sh", "rcS.local")}
         names |= {"config/cacert.pem": "/data/harmony/config/cacert.pem", "VERSION": "/data/harmony/VERSION",
                   "build/output/platform": "/data/harmony/platform", "bin/dropbearmulti": DROPBEAR,
