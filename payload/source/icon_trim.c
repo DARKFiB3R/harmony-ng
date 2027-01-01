@@ -312,7 +312,12 @@ void icon_trim_start(int delay_s) {
     s_trim_running = 1;
     pthread_mutex_unlock(&s_trim_lock);
     pthread_t th;
-    if (pthread_create(&th, NULL, trim_thread, (void *)(long)delay_s) == 0) {
+    pthread_attr_t attr;
+    pthread_attr_init(&attr);
+    pthread_attr_setstacksize(&attr, 128 * 1024);
+    int rc = pthread_create(&th, &attr, trim_thread, (void *)(long)delay_s);
+    pthread_attr_destroy(&attr);
+    if (rc == 0) {
         pthread_detach(th);
     } else {
         pthread_mutex_lock(&s_trim_lock);

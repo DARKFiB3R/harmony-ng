@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <string.h>
 
+remote_version_t g_remote_versions[MAX_PAIRED_REMOTES];
 volatile bool g_running = true;
 uint8_t g_tx_seq;
 __thread int g_ack_status;

@@ -215,7 +215,13 @@ export function marketplaceOffer(
 }
 
 export type PluginState =
-  'running' | 'stopped' | 'on_demand' | 'disabled' | 'incompatible' | 'disk_away';
+  | 'running'
+  | 'stopped'
+  | 'unused'
+  | 'on_demand'
+  | 'disabled'
+  | 'incompatible'
+  | 'disk_away';
 
 export function pluginState(plugin: InstalledPlugin): PluginState {
   if (plugin.running) return 'running';
@@ -224,7 +230,8 @@ export function pluginState(plugin: InstalledPlugin): PluginState {
   // Built for another system: the Hub does not start it until it is updated.
   if (plugin.compatible === false) return 'incompatible';
   if (!plugin.enabled) return 'disabled';
-  return plugin.on_demand ? 'on_demand' : 'stopped';
+  if (plugin.on_demand) return 'on_demand';
+  return plugin.unused ? 'unused' : 'stopped';
 }
 
 /** The plugin's pairing, when it pairs with its device (a TV's PIN, a prompt on its screen). */

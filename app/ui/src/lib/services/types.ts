@@ -1906,6 +1906,8 @@ export interface InstalledPlugin {
   /** Stopped on request: the watchdog leaves it stopped (docs/PLUGINS.md, Process Supervisor). */
   stopped: boolean;
   restarts: number;
+  /** Not started because no device uses it: no fault. Absent on an older Hub. */
+  unused?: boolean;
   /** False: built for another Harmony-NG or platform, so the Hub does not start it. */
   compatible: boolean;
   incompatible_reason?: string;

@@ -167,6 +167,9 @@ static int restart_remote(void) {
     return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
 }
 
+static bool collecting;
+bool __wrap_remote_diag_busy(void) { return collecting; }
+
 int main(void) {
     const char *md = getenv("HARMONY_MOCK_DIR");
     snprintf(s_mock, sizeof(s_mock), "%s", md && md[0] ? md : "/tmp/harmony_mock");
@@ -179,6 +182,10 @@ int main(void) {
     g_suspend_hold_until_ms = 0;
     uint64_t now = get_monotonic_ms();
     CHECK(remote_should_suspend(10, now), "idle on battery: suspend is due");
+    collecting = true;
+    CHECK(!remote_suspend_blocked(), "diagnostics allow display blanking");
+    CHECK(!remote_should_suspend(10, now), "diagnostics prevent battery suspend");
+    collecting = false;
     g_pairing_state = 1;
     CHECK(!remote_should_suspend(10, now), "no suspend while pairing is open");
     g_pairing_state = 0;

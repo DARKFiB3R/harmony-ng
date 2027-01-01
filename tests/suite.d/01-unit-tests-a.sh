@@ -287,6 +287,10 @@ build_test -Wall -O2 -o "$BUILD_DIR/gen_ir_tables_bin" "$REPO_ROOT/tools/gen_ir_
 build_test -Wall -O2 -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_ir_tables_mmap" "$SCRIPT_DIR/test_ir_tables_mmap.c" "$REPO_ROOT/payload/source/ir_tables.c" "$REPO_ROOT/payload/source/ir_tables_mmap.c" -lpthread && "$BUILD_DIR/gen_ir_tables_bin" --le "$BUILD_DIR/ir_le.bin" && "$BUILD_DIR/gen_ir_tables_bin" --be "$BUILD_DIR/ir_be.bin" && "$BUILD_DIR/test_ir_tables_mmap" "$BUILD_DIR/ir_le.bin" "$BUILD_DIR/ir_be.bin"
 # Blob from a remote to the Hub (rf_blob.c): a learned IR code, resume, repeated and stray END, damage
 build_test -Wall -O2 -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_rf_blob_rx" "$SCRIPT_DIR/test_rf_blob_rx.c" "$REPO_ROOT/payload/source/rf_blob.c" "$REPO_ROOT/payload/source/sha256.c" -lpthread && "$BUILD_DIR/test_rf_blob_rx"
+# Diagnostics across a simulated radio, including interrupted and damaged transfers.
+build_test -Wall -O2 -I"$REPO_ROOT/payload/source" -I"$REPO_ROOT/payload/source/remote" \
+    -o "$BUILD_DIR/test_diag" "$SCRIPT_DIR/test_diag.c" "$REPO_ROOT"/payload/source/{remote/remote_blob,rf_blob,sha256}.c \
+    -pthread -Wl,--wrap=open,--wrap=clock_gettime,--wrap=klogctl,--wrap=fdopen && "$BUILD_DIR/test_diag"
 # Remote's blob receiver (remote_blob.c): both chunk sizes, out-of-order, loss, resume
 build_test -Wall -O2 -I"$REPO_ROOT/payload/source" -I"$REPO_ROOT/payload/source/remote" -o "$BUILD_DIR/test_remote_blob" "$SCRIPT_DIR/test_remote_blob.c" "$REPO_ROOT/payload/source/remote/remote_blob.c" "$REPO_ROOT/payload/source/sha256.c" -lpthread && "$BUILD_DIR/test_remote_blob"
 # Remote: images too large in pixels are refused before they are decoded

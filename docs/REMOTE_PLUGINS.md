@@ -109,6 +109,7 @@ over, or removes, a theme folder without one (a built-in one).
   `footer.opacity`, `layout.grid`, `layout.carousel`, `layout.list`, `grid.textured`,
   `grid.labels`, `grid.wide_icons`, `grid.active_overlay`, `keypad.telephone`, `fonts.large`,
   `fonts.display`, `fonts.progress`, `large_text`, `wallpaper`, `glass_controls`, `icon_light`,
+  `list.pitch`, `list.spacious`, `list.uppercase`, `list.wrap_first`, `footer.height`, `fonts.keypad`,
   `line_art`, `assets` (`remote_theme_need_ok()` in `remote_plugin.c`). A new firmware feature
   that themes can use adds its name there.
 - **Drawing stays in firmware, looks go to packages.** A theme option needs code in

@@ -16,6 +16,8 @@ static int s_installed;
 static uint64_t s_now = 1000;
 
 volatile bool g_running = true, g_is_ota_updating;
+volatile bool g_is_switching_activity, g_is_syncing_config;
+bool remote_held_key_info(uint16_t *a,uint64_t *b,unsigned *c) { (void)a;(void)b;(void)c; return false; }
 pthread_mutex_t g_sync_lock = PTHREAD_MUTEX_INITIALIZER;
 uint64_t g_sync_last_packet_ms;
 int g_sync_chunk_count;

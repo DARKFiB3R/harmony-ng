@@ -19,6 +19,7 @@
 #include "rf_state.h"
 #include "rf_spi.h"
 #include "rf_api.h"
+#include "rf_blob.h"
 #include "rf_pairing.h"
 #include "wait_until.h"
 
@@ -212,6 +213,16 @@ int main(void) {
 
     test_raw_frame(sv[1]);
     test_picture(sv[1]);
+
+    CHECK(api("POST /api/rf/diag-start?slot=2 HTTP/1.1\r\n\r\n") == 409, "unsupported handset");
+    g_remote_versions[1].caps13 = 0x8F; /* restored without a new report */
+    CHECK(api("POST /api/rf/diag-start?slot=2&source=other HTTP/1.1\r\n\r\n") == 400, "unknown source");
+    CHECK(api("POST /api/rf/diag-start?slot=2&kb=65 HTTP/1.1\r\n\r\n") == 400, "oversized tail");
+    CHECK(api("POST /api/rf/diag-start?slot=2 HTTP/1.1\r\n\r\n") == 202, "diagnostic defaults");
+    CHECK(api("GET /api/rf/diag-status?slot=2 HTTP/1.1\r\n\r\n") == 200, "diagnostic status");
+    CHECK(api("GET /api/rf/diag-download?slot=2 HTTP/1.1\r\n\r\n") == 409, "unfinished capture");
+    CHECK(api("POST /api/rf/diag-cancel?slot=2 HTTP/1.1\r\n\r\n") == 200, "cancel diagnostics");
+    rf_diag_forget(2);
 
     char language_body[4096];
     int language_status = api_body(

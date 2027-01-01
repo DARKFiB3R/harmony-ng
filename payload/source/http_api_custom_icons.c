@@ -240,7 +240,12 @@ void http_ensure_icons_extracted(void) {
     }
     __sync_lock_release(&s_tmp_copy_removed);
     pthread_t th;
-    if (pthread_create(&th, NULL, extract_icons_thread, arg) == 0) {
+    pthread_attr_t attr;
+    pthread_attr_init(&attr);
+    pthread_attr_setstacksize(&attr, 128 * 1024);
+    int rc = pthread_create(&th, &attr, extract_icons_thread, arg);
+    pthread_attr_destroy(&attr);
+    if (rc == 0) {
         pthread_detach(th);
     } else {
         free(arg);

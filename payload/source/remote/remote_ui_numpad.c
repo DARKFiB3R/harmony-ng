@@ -89,18 +89,42 @@ void render_numpad_screen(void) {
     if (g_theme.telephone_keypad) {
         const char *letters[] = {"","ABC","DEF","GHI","JKL","MNO","PQRS","TUV","WXYZ","","",""};
         int h = phone_row_h();
-        for (int n = 0; n < NUMPAD_KEYS; n++) {
+        const font_aa_t *d = g_theme.key_digits, *a = g_theme.key_letters;
+        bool custom = d && a && d->height + a->height <= h - 2;
+        for (int n = 0; custom && n < NUMPAD_KEYS; n++) {
             if (n == 9 || n == 11) continue;
+            custom = fb_text_width_aa(k_labels[n], d) <= 78 && fb_text_width_aa(letters[n], a) <= 78;
+        }
+        for (int n = 0; n < NUMPAD_KEYS; n++) {
+            if (n == 9 || n == 11) {
+                if (spacious_list()) {
+                    int x, y;
+                    cell_rect(n, &x, &y);
+                    fb_fill_rect(x, y+h-1, 80, 1, RGB_DIVIDER);
+                    if (n == 9) fb_fill_rect(x+79, y, 1, h, RGB_DIVIDER);
+                }
+                continue;
+            }
             int x, y;
             cell_rect(n, &x, &y);
             if (n == g_numpad_sel && ui_key_focus())
                 fb_draw_rect(x + 1, y + 1, 78, h - 2, RGB_WHITE);
-            const font_aa_t *digits = theme_keypad_font();
-            const char *text = k_labels[n];
-            int w = fb_text_width_aa(text, digits);
-            fb_draw_text_aa(x + (80 - w) / 2, y + 1, text, RGB_WHITE, digits);
-            w = fb_text_width_aa(letters[n], &g_font_main);
-            fb_draw_text_aa(x + (80 - w) / 2, y + h - 24, letters[n], RGB_WHITE, &g_font_main);
+            const font_aa_t *digits = custom ? d : theme_keypad_font();
+            const font_aa_t *alpha = custom ? a : &g_font_main;
+            int top = y + 1, baseline = y + h - 24;
+            if (custom) {
+                top = y + (h - digits->height - (n == 10 ? 0 : alpha->height)) / 2;
+                baseline = top + digits->height;
+            } else if (h < 50 && STOCK_FOOTER_Y < DEFAULT_FOOTER_Y) {
+                top = y;
+                baseline = y + h - 21;
+            }
+            int w = fb_text_width_aa(k_labels[n], digits);
+            fb_draw_text_aa(x + (80 - w) / 2, top, k_labels[n], RGB_WHITE, digits);
+            if (*letters[n]) {
+                w = fb_text_width_aa(letters[n], alpha);
+                fb_draw_text_aa(x + (80 - w) / 2, baseline, letters[n], RGB_WHITE, alpha);
+            }
             fb_fill_rect(x, y + h - 1, 80, 1, RGB_DIVIDER);
             fb_fill_rect(x + 79, y, 1, h, RGB_DIVIDER);
         }

@@ -710,7 +710,10 @@ void render_devices_screen(void) {
         if (confirming) {
             ui_confirm_key(x, y, w, h);
         } else {
-            if (g_theme.glass_rows) {
+            if (spacious_list() && w_enum == RF_BTN_WIDTH_FULL && !icon_only) {
+                if (is_sel || is_held || ui_pressed(x,y,w,h)) fb_fill_rect(x,y,w,h,RGB_CARD_SEL);
+                fb_fill_rect(0,y+h,FB_WIDTH,1,RGB_DIVIDER);
+            } else if (g_theme.glass_rows) {
                 bool active = is_sel || is_held || ui_pressed(x, y, w, h);
                 fb_glass_card(x, y + 1, w, h - 2, active ? RGB_CARD_SEL : RGB_CARD);
             } else {
@@ -736,7 +739,8 @@ void render_devices_screen(void) {
         uint16_t text_col = confirming ? RGB_YELLOW : RGB_WHITE;
 
         if((g_theme.flat_rows || g_theme.glass_rows) && w_enum==RF_BTN_WIDTH_FULL && !icon_only) {
-            char fit[64];
+            char fit[64], caps[128];
+            disp = list_caption(caps,sizeof(caps),disp);
             int pad = g_theme.glass_rows ? 10 : 0;
             if (!confirming && has_btn_icon)
                 blit_png_file(x + w - 28 - pad, y + (h - 22) / 2, 22, 22, btn_icon_path);

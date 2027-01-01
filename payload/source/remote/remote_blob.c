@@ -378,9 +378,12 @@ void remote_blob_note_ack(const rf_frame_t *f) {
     pthread_mutex_unlock(&s_ack_lock);
 }
 
+#include "remote_diag.inc"
+
 /* Sends f and waits for the Hub's ACK: 0 with its status in *status */
-static int send_acked(rf_frame_t *f, int timeout_ms, int tries, uint8_t *status) {
+static int send_acked(rf_frame_t *f, int timeout_ms, int tries, uint8_t *status, bool diag) {
     for (int t = 0; t < tries && g_running; t++) {
+        if (diag && !diag_yield()) return -1;
         pthread_mutex_lock(&s_ack_lock);
         s_ack_seq = f->seq;
         s_ack_got = 0;
@@ -407,6 +410,12 @@ int remote_blob_send(uint8_t kind, uint8_t fmt, const uint8_t *data, size_t len,
     *status = 0xFF;
     if (!data || len == 0 || len > 65536 || g_rf_fd < 0) return -1;
     pthread_once(&s_ack_once, ack_cv_init);
+    /* Never queue a learned code behind a multi-minute log. */
+    if (kind == RF_BLOB_KIND_IR_LEARNED) {
+        pthread_mutex_lock(&diag_lock);
+        if (diag_id) diag_cancelled = true;
+        pthread_mutex_unlock(&diag_lock);
+    }
     pthread_mutex_lock(&s_send_lock);
     uint32_t crc = rf_crc32(data, len);
     uint8_t digest[32];
@@ -424,8 +433,12 @@ int remote_blob_send(uint8_t kind, uint8_t fmt, const uint8_t *data, size_t len,
     }
     rf_frame_t f;
     int rc = -1;
-    rf_build_frame(&f, g_remote_slot, RF_MSG_BLOB_START, ++g_tx_seq, RF_FLAG_ACK_REQ, p, 10);
-    if (send_acked(&f, 500, 4, status) != 0 || *status != RF_BLOB_OK) goto out;
+    bool diag = kind == RF_BLOB_KIND_DIAG_LOG;
+    if (diag) {
+        for (int i = 0; i < 4; i++) p[10 + i] = (uint8_t)(diag_id >> (8 * i));
+    }
+    rf_build_frame(&f, g_remote_slot, RF_MSG_BLOB_START, ++g_tx_seq, RF_FLAG_ACK_REQ, p, diag ? 14 : 10);
+    if (send_acked(&f, 500, 4, status, diag) != 0 || *status != RF_BLOB_OK) goto out;
     uint32_t chunks = (uint32_t)((len + RF_BLOB_CHUNK_BYTES - 1) / RF_BLOB_CHUNK_BYTES);
     for (uint32_t c = 0; c < chunks; c++) {
         size_t off = (size_t)c * RF_BLOB_CHUNK_BYTES;
@@ -436,13 +449,13 @@ int remote_blob_send(uint8_t kind, uint8_t fmt, const uint8_t *data, size_t len,
         p[2] = (uint8_t)k;
         memcpy(&p[3], data + off, k);
         rf_build_frame(&f, g_remote_slot, RF_MSG_BLOB_CHUNK, ++g_tx_seq, RF_FLAG_ACK_REQ, p, 3 + k);
-        if (send_acked(&f, 500, 6, status) != 0 || *status != RF_BLOB_OK) goto out;
+        if (send_acked(&f, 500, 6, status, diag) != 0 || *status != RF_BLOB_OK) goto out;
     }
     memset(p, 0, sizeof(p));
     p[0] = 0x01; /* SHA-256, first 20 bytes */
     memcpy(&p[1], digest, 20);
     rf_build_frame(&f, g_remote_slot, RF_MSG_BLOB_END, ++g_tx_seq, RF_FLAG_ACK_REQ, p, 21);
-    if (send_acked(&f, 2500, 3, status) != 0 || *status != RF_BLOB_OK) goto out;
+    if (send_acked(&f, 2500, 3, status, diag) != 0 || *status != RF_BLOB_OK) goto out;
     rc = 0;
 out:
     pthread_mutex_unlock(&s_send_lock);

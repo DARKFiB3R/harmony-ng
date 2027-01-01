@@ -372,6 +372,17 @@ static void test_update_rules(void) {
      * again below, and its pid would go away in the middle of the next case. */
     for (int i = 0; i < 500 && plugin_mgr_is_running(UPDATE_ID); i++) usleep(20000);
     assert(!plugin_mgr_is_running(UPDATE_ID));
+    /* An unconfigured plugin stays stopped on init; add a device referencing it so recovery restarts it. */
+    unlink(ROOT "/config/devices.json");
+    assert(!plugin_mgr_init());
+    check_installed_version("3");
+    no_leftovers();
+    assert(!plugin_mgr_is_running(UPDATE_ID));
+    plugin_mgr_watchdog_tick();
+    assert(!plugin_mgr_is_running(UPDATE_ID));
+    mkdir(ROOT "/config", 0755);
+    write_file(ROOT "/config/devices.json",
+               "{\"devices\": [{\"id\": \"proj1\", \"name\": \"Projector\", \"plugin\": \"" UPDATE_ID "\"}]}", 0);
     assert(!plugin_mgr_init());
     check_installed_version("3");
     no_leftovers();

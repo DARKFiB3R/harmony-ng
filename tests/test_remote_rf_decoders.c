@@ -230,6 +230,20 @@ int main(void) {
     g_rf_fd = sv[0];
     s_hub = sv[1];
     g_remote_slot = 1;
+    g_running = true;
+    g_is_switching_activity = true;
+    rf_frame_t diag;
+    uint8_t req[] = {1, 1, 1, 0, 0, 0};
+    rf_build_frame(&diag, 2, RF_MSG_DIAG_CONTROL, 0, 0, req, sizeof req);
+    handle_hub_frame_remote(&diag);
+    CHECK(!remote_diag_busy() && g_remote_slot == 1, "another slot cannot request a log");
+    hub(RF_MSG_DIAG_CONTROL, 0, req, sizeof req);
+    CHECK(remote_diag_busy(), "own slot can request a log");
+    req[0] = 0;
+    hub(RF_MSG_DIAG_CONTROL, 0, req, sizeof req);
+    for (int i = 0; remote_diag_busy() && i < 100; ++i) usleep(10000);
+    CHECK(!remote_diag_busy(), "cancel stops a paused log");
+    g_is_switching_activity = false;
     g_rf_link_connected = true;
     g_pairing_state = 2;
     g_has_hub_config = true;
@@ -835,6 +849,7 @@ int main(void) {
         CHECK(caps9 >= 0 && (caps9 & RF_CAP9_STEP_STATE), "version report payload[9] 0x%02X lacks RF_CAP9_STEP_STATE", caps9);
         CHECK(caps9 >= 0 && (caps9 & RF_CAP9_RECEIVER), "version report payload[9] 0x%02X lacks RF_CAP9_RECEIVER", caps9);
         CHECK(caps13 >= 0 && (caps13 & RF_CAP13_DEV_GROUPS), "version report payload[13] 0x%02X lacks RF_CAP13_DEV_GROUPS", caps13);
+        CHECK(caps13 >= 0 && (caps13 & RF_CAP13_DIAG), "version report missing diagnostic capability");
         CHECK(p7 >= 0 && (p7 & p7_always) == p7_always, "the same report keeps payload[7] 0x%02X", p7);
     }
 

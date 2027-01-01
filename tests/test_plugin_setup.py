@@ -4,6 +4,7 @@
    it, 406 to one that does not when there is no other, nothing outside the plugin's folder
  - POST /api/plugins/:id/setup-page: an address for a frame, which works once and without a sign-in
  - POST /api/plugins/:id/setup: what the plugin receives, its answer with data, the refusals
+ - a call starts a plugin that is off because no device uses it, not one the user stopped
  - two calls that wait at most: the next is refused, and the Hub goes on answering
 """
 import base64
@@ -135,8 +136,10 @@ def calls(hub):
     print("[-] the calls")
     install(hub, "driver", {"page": "setup.html"})
     url = "/api/plugins/driver/setup"
+    st, r = hub.http_post("/api/plugins/action", {"id": "driver", "action": "stop"})
+    check(st == 200, "the plugin is stopped", (st, r))
     st, r = hub.http_post(url, {"action": "scan"})
-    check(st == 400 and "not running" in str(r), "a plugin that does not run: 400", (st, r))
+    check(st == 400 and "not running" in str(r), "a plugin the user stopped: 400", (st, r))
     st, r = hub.http_post("/api/plugins/action", {"id": "driver", "action": "start"})
     check(st == 200, "the plugin starts", (st, r))
     st, r = hub.http_post(url, {"action": "scan"})
@@ -207,12 +210,45 @@ def calls(hub):
         os.unlink(path)
 
 
+# Binds its socket late, as a plugin on a Hub does, and answers each call
+LATE = '''#!%s
+import json, os, socket, time
+time.sleep(1)
+s = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+s.bind(os.environ["HARMONY_SOCKET"])
+while True:
+    msg = json.loads(s.recv(65536))
+    s.sendto(json.dumps({"id": msg["request_id"], "ok": True}).encode(), os.environ["HARMONY_HUB_SOCKET"])
+''' % sys.executable
+
+
+def unused(hub):
+    print("[-] a plugin without a device, off since the Hub started")
+    with open(os.path.join(install(hub, "late", {"page": "setup.html"}), "bin", "drv"), "w") as f:
+        f.write(LATE)
+
+    def state():
+        return next(p for p in hub.http_get("/api/plugins")[1]["plugins"] if p["id"] == "late")
+
+    check(state().get("unused") is True and not state()["running"], "it is off", state())
+    out = []
+    calls = [threading.Thread(target=lambda: out.append(hub.http_post("/api/plugins/late/setup", {"action": "scan"}, timeout=20)))
+             for _ in range(2)]
+    for t in calls:
+        t.start()
+    for t in calls:
+        t.join()
+    check([st for st, _ in out] == [200, 200], "two calls at once start it, both get their answer", out)
+    check(state()["running"] is True, "it runs", state())
+
+
 def main():
     print("[*] test_plugin_setup")
     os.makedirs(PLUGIN_RUN_DIR, exist_ok=True)
     with HubHarness(port=PORT, dry_run=False, env={"HARMONY_MOCK_PLUGINS": "1"}) as hub:
         pages(hub)
         calls(hub)
+        unused(hub)
     with HubHarness(port=PORT, host=HOST_AUTH, extra_config_files={"users.json": USERS}) as hub:
         tickets(hub)
     print("[-] FAILED: " + ", ".join(failures) if failures else "[+] test_plugin_setup: all passed")

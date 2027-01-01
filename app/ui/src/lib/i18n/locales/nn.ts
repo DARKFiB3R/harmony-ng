@@ -1,6 +1,27 @@
 import type { Catalog } from './en';
 
 const nn: Catalog = {
+  remote_diag: {
+    title: 'Fjernkontrolldiagnostikk',
+    hint: 'Store loggar tek fleire minutt. Sjå etter private opplysningar før deling.',
+    source: 'Loggkjelde',
+    flight: 'Ferdsskrivar (dersom aktivert)',
+    ui: 'Grensesnitt på fjernkontrollen',
+    kernel: 'Kjerne',
+    crash: 'Krasjlogg',
+    size: 'Maksimal storleik',
+    collect: 'Hent',
+    download: 'Last ned siste logg',
+    refresh: 'Oppdater diagnostikk',
+    version: 'Ventar på versjonen frå ein kompatibel fjernkontroll.',
+    waiting: 'Ventar på fjernkontrollen.',
+    sent: 'Førespurnad send…',
+    received: 'Mottekne byte',
+    bytes: 'byte',
+    ready: 'Kontrollert. Tilgjengeleg i fem minutt.',
+    failed: 'Overføringa feila. Prøv ein mindre logg.',
+    error: 'Diagnostikk utilgjengeleg. Prøv igjen.',
+  },
   terms: {
     activity: 'Aktivitet',
     device: 'Eining',
@@ -1519,6 +1540,7 @@ const nn: Catalog = {
     state_incompatible: 'Må oppdaterast',
     state_disk_away: 'Nettverksdisken er ikkje tilgjengeleg',
     state_on_demand: 'Ved behov',
+    state_unused: 'Ikkje brukt av noka eining',
     version: 'Versjon {version}',
     restarts: {
       one: 'starta på nytt {count} gong',

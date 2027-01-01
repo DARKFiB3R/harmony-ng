@@ -12,6 +12,27 @@ export type PluralMessage = Partial<Record<Intl.LDMLPluralRule, string>> & { oth
 export type Message = string | PluralMessage;
 
 const en = {
+  remote_diag: {
+    title: 'Remote diagnostics',
+    hint: 'Large logs take minutes. Check for private details before sharing.',
+    source: 'Log source',
+    flight: 'Flight recorder (if enabled)',
+    ui: 'Remote UI',
+    kernel: 'Kernel',
+    crash: 'Crash log',
+    size: 'Maximum size',
+    collect: 'Collect',
+    download: 'Download last capture',
+    refresh: 'Refresh diagnostics',
+    version: 'Waiting for a compatible remote to report its version.',
+    waiting: 'Waiting for the remote to check in.',
+    sent: 'Request sent…',
+    received: 'Received bytes',
+    bytes: 'bytes',
+    ready: 'Verified. Available for five minutes.',
+    failed: 'Transfer failed. Try a smaller log.',
+    error: 'Diagnostics unavailable. Try again.',
+  },
   terms: {
     activity: 'Activity',
     device: 'Device',
@@ -1497,6 +1518,7 @@ const en = {
     state_incompatible: 'Needs an update',
     state_disk_away: 'Network disk away',
     state_on_demand: 'On demand',
+    state_unused: 'Not used by a device',
     version: 'Version {version}',
     restarts: {
       one: 'restarted {count} time',

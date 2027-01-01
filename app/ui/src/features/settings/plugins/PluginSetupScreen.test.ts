@@ -92,6 +92,14 @@ describe('PluginSetupScreen', () => {
     expect(http.post).not.toHaveBeenCalled();
   });
 
+  it('runs the actions of a plugin that is off because no device uses it', async () => {
+    const http = open({ ...stoppedPlugin, unused: true, manifest: { setup: schema } });
+    const find = await screen.findByRole('button', { name: 'Find the TV' });
+    await waitFor(() => expect(find).toBeEnabled());
+    expect(screen.queryByText('Start this plugin to run setup actions.')).not.toBeInTheDocument();
+    expect(http.post).toHaveBeenCalledTimes(1); // the schema's first action
+  });
+
   it('says so when the plugin has no usable setup page', async () => {
     open({ ...runningPlugin, manifest: { setup: { schema: {} } as unknown as PluginSetup } });
     expect(
