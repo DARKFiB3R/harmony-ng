@@ -38,6 +38,12 @@
     disabled?: boolean;
     /** An edit button beside each command, for administrators. */
     onedit?: (command: DeviceCommand) => void;
+    /** Multi-select mode for bulk delete and bulk IR edits (#1440). */
+    selectable?: boolean;
+    /** Keys of currently selected commands (`commandKey(match)`). */
+    selected?: ReadonlySet<string>;
+    /** Called when a command row is toggled in selection mode. */
+    ontoggle?: (match: CommandMatch) => void;
     /**
      * Every device of the Hub, to find the Home Assistant command a Combined device's `ha`
      * command points at: its label and its control (docs/API.md 3.10, 12.2).
@@ -53,6 +59,9 @@
     sender,
     disabled = false,
     onedit,
+    selectable = false,
+    selected,
+    ontoggle,
     devices = [],
   }: Props = $props();
 
@@ -87,12 +96,28 @@
       ].join(' · ') || undefined}
       badge={commandBadge(device, command)}
       badges={extraBadges(device, command)}
-      disabled={disabled || unsentReason(device, command, devices) !== null}
-      onclick={() =>
-        void sender.send(device, command, { title: commandTitle(device, command, devices) })}
-      trailing={onedit ? editButton : pins ? pinButton : undefined}
+      disabled={!selectable && (disabled || unsentReason(device, command, devices) !== null)}
+      onclick={() => {
+        if (selectable && ontoggle) ontoggle(match);
+        else
+          void sender.send(device, command, { title: commandTitle(device, command, devices) });
+      }}
+      trailing={selectable ? undefined : onedit ? editButton : pins ? pinButton : undefined}
     >
-      {#snippet leading()}<span class="send"><Icon paths={sendPaths} size={20} /></span>{/snippet}
+      {#snippet leading()}
+        {#if selectable}
+          <input
+            type="checkbox"
+            class="bulk-check"
+            checked={selected?.has(commandKey(match)) ?? false}
+            aria-label={command.name}
+            onchange={() => ontoggle?.(match)}
+            onclick={(event) => event.stopPropagation()}
+          />
+        {:else}
+          <span class="send"><Icon paths={sendPaths} size={20} /></span>
+        {/if}
+      {/snippet}
     </ListRow>
     {#snippet pinButton()}
       {#snippet glyph()}<Icon

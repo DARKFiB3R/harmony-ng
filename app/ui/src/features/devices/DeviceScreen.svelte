@@ -33,12 +33,14 @@
   import type { HubHttpClient } from '../../lib/services/http';
   import CommandEditor from './CommandEditor.svelte';
   import CommandList from './CommandList.svelte';
+  import BulkCommandsBar from './BulkCommandsBar.svelte';
   import MacroEditor from './MacroEditor.svelte';
   import EquipmentPanel from './EquipmentPanel.svelte';
   import { panelFor, equipmentPath } from './equipment-panel';
   import DeviceRemote from './DeviceRemote.svelte';
   import {
     choiceKey,
+    commandKey,
     commandMatches,
     commandsEditable,
     deviceCommands,
@@ -48,6 +50,7 @@
     matcher,
     switchableDevices,
     transportChoices,
+    type CommandMatch,
     type TransportChoice,
   } from './devices';
   import { addCommandPath, creatableChoices } from './add/add-command';
@@ -134,6 +137,25 @@
   let macroOpen = $state(false);
   let macro = $state<DeviceCommand | null>(null);
   let sendAllOpen = $state(false);
+  let selecting = $state(false);
+  let selectedKeys = $state<Set<string>>(new Set());
+
+  function toggleSelected(match: CommandMatch): void {
+    const key = commandKey(match);
+    const next = new Set(selectedKeys);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    selectedKeys = next;
+  }
+
+  function selectAllFiltered(): void {
+    selectedKeys = new Set(found.map(commandKey));
+  }
+
+  function exitSelectMode(): void {
+    selecting = false;
+    selectedKeys = new Set();
+  }
 
   function editCommand(command: DeviceCommand): void {
     if (isMacro(command)) editMacro(command);
@@ -357,6 +379,12 @@
         {#if addTo}{@render addButton()}{/if}
         {#if admin && commandsEditable(device)}
           <Button
+            variant="outlined"
+            onclick={() => (selecting ? exitSelectMode() : (selecting = true))}
+          >
+            {selecting ? 'Done' : 'Select'}
+          </Button>
+          <Button
             variant="tonal"
             disabled={macroTargets(commands.map(({ command }) => command)).length === 0}
             onclick={() => editMacro(null)}
@@ -365,6 +393,18 @@
           </Button>
         {/if}
       </div>
+      {#if selecting && admin && commandsEditable(device)}
+        <BulkCommandsBar
+          {device}
+          selectedCommands={found.filter((m) => selectedKeys.has(commandKey(m))).map((m) => m.command)}
+          filteredCount={found.length}
+          {http}
+          {inventory}
+          onselectall={selectAllFiltered}
+          onclear={() => (selectedKeys = new Set())}
+          ondone={exitSelectMode}
+        />
+      {/if}
       {#if choices.length > 1}
         <div class="transports" role="group" aria-label={t('commands.transport_filter')}>
           {#each choices as choice (choiceKey(choice))}
@@ -386,6 +426,9 @@
             {sender}
             disabled={unreachable}
             onedit={admin && commandsEditable(device) ? editCommand : undefined}
+            selectable={selecting && admin && commandsEditable(device)}
+            selected={selectedKeys}
+            ontoggle={toggleSelected}
             devices={inventory.devices ?? []}
           />
         </section>
