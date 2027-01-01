@@ -1837,6 +1837,11 @@ class DoApplyKernel6(unittest.TestCase):
                 self.assertTrue(root.exists(), "the root of the kernel in flash stays")
                 self.assertEqual(root.read_bytes(), waiting)
 
+    def test_rc_sh_turns_the_watermark_boost_off(self):
+        """A 32 MB Hub hung with the boost on, also in the middle of an update (PR #1460)"""
+        text = (REPO_DIR / "build" / "kernel6" / "rc.sh").read_text()
+        self.assertRegex(text, r"(?m)^echo 0 > /proc/sys/vm/watermark_boost_factor$")
+
     def test_scripts_of_an_archive_without_folder_entries(self):
         """BusyBox tar ends with an error for a name that no entry of the archive has (GNU tar accepts a folder's)"""
         func = re.search(r"^unpack_scripts\(\) \{.*?^\}", SCRIPT.read_text(), re.M | re.S).group(0)
