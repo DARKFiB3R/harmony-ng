@@ -1,11 +1,12 @@
 /*
- * test_remote_tile_look.c - a theme's own tile per grid size.
+ * test_remote_tile_look.c - a theme's own tile per grid size and the title in the status bar.
  *
  *  1. grid/tile_<C>x<R>.png is drawn unscaled at the size the documentation gives, the other sizes
  *     use grid/tile.png; the running activity gets its size's overlay.
  *  2. "grid_tiles" places the icon, bad values fall back, and a size without an entry keeps the
  *     standard placement and pitch.
  *  3. No part of the next row shows between the last whole row and the footer.
+ *  4. "header": "title_left": on a Settings subpage the title goes back, elsewhere it does nothing.
  */
 #define _GNU_SOURCE
 #include <assert.h>
@@ -16,6 +17,7 @@
 
 #include "remote/remote_config.h"
 #include "remote/remote_fb.h"
+#include "remote/remote_input.h"
 #include "remote/remote_state.h"
 #include "remote/remote_theme.h"
 #include "remote/remote_ui.h"
@@ -125,7 +127,41 @@ static void check_placement(void) {
     g_tile_style = 0;
 
     write_theme("{\"layout\":\"grid\",\"grid_tiles\":{\"2x3\":{\"icon\":40}}}"); /* not a textured theme */
-    assert(!theme_grid_tile(2, 3) && !g_theme.grid_art);
+    assert(!theme_grid_tile(2, 3) && !g_theme.grid_art && !g_theme.title_left);
+}
+
+static void tap(int x, int y) {
+    g_touch_down_x = x;
+    g_touch_down_y = y;
+    handle_screen_touch_tap(x, y);
+}
+
+static void check_title(void) {
+    for (int footer = 0; footer <= 1; footer++) {
+        write_theme(footer ? "{\"header\":\"title_left\",\"navigation\":\"footer\"}" : "{\"header\":\"title_left\"}");
+        assert(g_theme.title_left && g_theme.footer_navigation == footer);
+        g_current_view = VIEW_SETTINGS;
+        g_settings_subview = SETTINGS_VIEW_DISPLAY;
+        assert(ui_footer_visible() == footer);
+        render_frame();
+        assert(pixel(1, 1) == g_theme.pal.status_bg && pixel(1, HDR_BAR_H - 1) == g_theme.pal.divider);
+        tap(12, 15);
+        assert(g_current_view == VIEW_SETTINGS && g_settings_subview == SETTINGS_VIEW_CATEGORIES);
+        assert(!g_menu_open && !g_link_panel_open);
+
+        g_current_view = VIEW_ACTIVITIES;
+        render_frame();
+        tap(60, 15); /* the title */
+        assert(g_current_view == VIEW_ACTIVITIES && !g_menu_open && !g_link_panel_open);
+        header_layout_t l;
+        header_layout(&l);
+        assert(l.link_x < l.battery_x && ui_header_title_end(&l) > HDR_GEAR_W + 60);
+        tap(l.link_x + l.link_w / 2, 15); /* the signal bars still open the connection panel */
+        assert(g_link_panel_open);
+        g_link_panel_open = false;
+    }
+    write_theme("{\"header\":\"centred\"}");
+    assert(!g_theme.title_left && settings_top() == SETTINGS_LIST_Y && settings_bottom() == FB_HEIGHT);
 }
 
 int main(void) {
@@ -153,9 +189,10 @@ int main(void) {
     }
     check_sizes();
     check_placement();
+    check_title();
 
     snprintf(path, sizeof(path), "rm -rf -- '%s'", root);
     assert(system(path) == 0);
-    puts("PASS: tile art and placement per grid size, no partial row above the footer");
+    puts("PASS: tile art and placement per grid size, no partial row above the footer, title in the status bar");
     return 0;
 }

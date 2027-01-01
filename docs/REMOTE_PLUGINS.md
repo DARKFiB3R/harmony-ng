@@ -107,7 +107,7 @@ over, or removes, a theme folder without one (a built-in one).
   A remote that lacks one refuses the theme at install (`RF_PLUGIN_ERR_NEEDS`) instead of drawing
   it wrong. Known features: `rows.flat`, `rows.glass`, `navigation.footer`, `footer.help`,
   `footer.opacity`, `layout.grid`, `layout.carousel`, `layout.list`, `grid.textured`,
-  `grid.labels`, `grid.wide_icons`, `grid.active_overlay`, `grid.tiles`, `keypad.telephone`, `fonts.large`,
+  `grid.labels`, `grid.wide_icons`, `grid.active_overlay`, `grid.tiles`, `header.title_left`, `keypad.telephone`, `fonts.large`,
   `fonts.display`, `fonts.progress`, `large_text`, `wallpaper`, `glass_controls`, `icon_light`,
   `line_art`, `assets` (`remote_theme_need_ok()` in `remote_plugin.c`). A new firmware feature
   that themes can use adds its name there.

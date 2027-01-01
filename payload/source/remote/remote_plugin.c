@@ -42,7 +42,7 @@ int remote_theme_need_ok(const char *feature) {
     static const char *const known[] = {
         "rows.flat", "rows.glass", "navigation.footer", "footer.help", "footer.opacity",
         "layout.grid", "layout.carousel", "layout.list", "grid.textured", "grid.labels",
-        "grid.wide_icons", "grid.active_overlay", "grid.tiles", "keypad.telephone", "fonts.large",
+        "grid.wide_icons", "grid.active_overlay", "grid.tiles", "header.title_left", "keypad.telephone", "fonts.large",
         "fonts.display", "fonts.progress", "large_text", "wallpaper", "glass_controls",
         "icon_light", "line_art", "assets", NULL
     };

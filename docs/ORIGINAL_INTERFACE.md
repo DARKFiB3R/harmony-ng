@@ -26,6 +26,7 @@ option. No theme name is special.
 | `rows` | `glass` | Tint rounded cards over the background in the device list and command pages. With footer navigation, the scrolling activity list and menu also use these cards. The running activity uses the selected card colour. With footer navigation the title and page markers stay centred between the status icons. |
 | `navigation` | `footer` | Reserve a fixed footer, use continuous activity scrolling, a compact header and a sliding menu, and end the swipe sequence at the last activity page. The saved Home layout still applies: list rows and grid tiles scroll continuously above the footer, and the carousel pages sideways with its card and page dots above it. |
 | `footer_center` | `help` | With footer navigation, replace the gesture handle with Help. A tap runs the same repair as menu Help and can resend commands. The centre stays blank when no activity is running. |
+| `header` | `title_left` | Show the page name at the left of a flat status bar, with the signal, battery and clock at the right and no page markers. Settings pages lose their own heading row; on a Settings subpage, tapping the title goes back. With footer navigation, Settings keeps the footer. |
 | `keypad` | `telephone` | Display digits with letter groups and a centred zero. The two empty cells are skipped for both touch and key navigation. |
 
 For example, add only `"rows": "flat"` to change row styling while keeping

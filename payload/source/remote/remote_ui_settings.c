@@ -83,10 +83,10 @@ int get_settings_sub_count(void) {
 /* Six rows fill the page; a seventh (Apps, while apps are installed) makes them shorter, so
  * every row stays on screen without scrolling (a row too short for its description drops it) */
 static int settings_cat_h(int n) {
-    int h = (FB_HEIGHT - SETTINGS_CAT_Y - (n - 1) * SETTINGS_CAT_GAP) / n;
+    int h = (settings_bottom() - SETTINGS_CAT_Y - (n - 1) * SETTINGS_CAT_GAP) / n;
     return h < SETTINGS_CAT_H ? h : SETTINGS_CAT_H;
 }
-#define SETTINGS_UPDATE_INFO_Y (SETTINGS_LIST_Y + 5)
+#define SETTINGS_UPDATE_INFO_Y (settings_top() + 5)
 #define SETTINGS_UPDATE_INFO_H 36
 
 /* Five to eight whole rows. Leave one pixel between neighbours and a little
@@ -105,21 +105,21 @@ static int settings_group(settings_subview_t page, int i) {
 
 static int settings_list_height(settings_subview_t page, int count) {
     if (page == SETTINGS_VIEW_HOME_LAYOUT)
-        return (ui_content_bottom() - SETTINGS_LIST_Y - 8 - 2 * LAYOUT_GROUP_HEADING -
+        return (ui_content_bottom() - settings_top() - 8 - 2 * LAYOUT_GROUP_HEADING -
                 (count - 1) * LAYOUT_GAP) / count;
     int gaps = count - 1 + settings_group(page, count - 1) * SETTINGS_GROUP_GAP;
-    return (FB_HEIGHT - 5 - (SETTINGS_LIST_Y + 4) - gaps) / count;
+    return (settings_bottom() - 5 - (settings_top() + 4) - gaps) / count;
 }
 
 static int settings_list_y(settings_subview_t page, int i, int height) {
     if (page == SETTINGS_VIEW_HOME_LAYOUT)
-        return SETTINGS_LIST_Y + 4 + i * (height + LAYOUT_GAP) +
+        return settings_top() + 4 + i * (height + LAYOUT_GAP) +
                (1 + settings_group(page, i)) * LAYOUT_GROUP_HEADING;
-    return SETTINGS_LIST_Y + 4 + i * (height + 1) + settings_group(page, i) * SETTINGS_GROUP_GAP;
+    return settings_top() + 4 + i * (height + 1) + settings_group(page, i) * SETTINGS_GROUP_GAP;
 }
 
 static int settings_action_y(int i) {
-    return SETTINGS_BOTTOM_Y - (1 - i) * (SETTINGS_ACTION_H + SETTINGS_ACTION_GAP);
+    return (settings_bottom() - SETTINGS_ACTION_H - 8) - (1 - i) * (SETTINGS_ACTION_H + SETTINGS_ACTION_GAP);
 }
 
 /* Learn infrared: one to three buttons, the last at the bottom */
@@ -136,13 +136,13 @@ static picker_rect_t picker_rect(int i) {
     int pair = FB_WIDTH / 2;
     bool single = i == s_preview_count - 1 && !(slot & 1);
     bool right = ((slot & 1) != 0) != remote_lang_is_rtl();
-    return (picker_rect_t){ right && !single ? pair + 4 : 8, SETTINGS_LIST_Y + 6 + (slot / 2) * 62,
+    return (picker_rect_t){ right && !single ? pair + 4 : 8, settings_top() + 6 + (slot / 2) * 62,
                             single ? FB_WIDTH - 16 : pair - 12, 54 };
 }
 
 static picker_rect_t grid_picker_rect(settings_subview_t page, int i) {
     const int gap = LAYOUT_GAP, margin = LAYOUT_MARGIN;
-    const int top = SETTINGS_LIST_Y + 4;
+    const int top = settings_top() + 4;
     int bottom = ui_content_bottom() - 5;
     bool commands = page == SETTINGS_VIEW_ACTIVITY_GRID;
     int list_h = commands ? 31 : 0, across = commands ? 3 : 2;
@@ -295,7 +295,8 @@ void render_settings_categories(void) {
 }
 
 static void setting_heading(const char *text) {
-    ui_back_heading(text, FB_WIDTH);
+    if (g_theme.title_left) ui_header_title(text);
+    else ui_back_heading(text, FB_WIDTH);
 }
 
 static const char *const grid_sizes[] = {
@@ -319,6 +320,34 @@ static void layout_card(picker_rect_t r, bool selected) {
     fb_round(r.x + 1, r.y + 1, r.w - 2, r.h - 2, 4, face, face);
 }
 
+/* A group's name, in spaced capitals under "header": "title_left". Hebrew has no capitals and
+ * keeps its own spacing. */
+static void layout_group(int x, int y, int w, int h, const char *text, const font_aa_t *font) {
+    if (!g_theme.title_left) {
+        ui_label(x, y, w, h, text, font, RGB_TEAL, false);
+        return;
+    }
+    char caps[96];
+    snprintf(caps, sizeof(caps), "%s", text);
+    int letters = 0;
+    for (unsigned char *p = (unsigned char *)caps; *p; p++) {
+        if (*p >= 'a' && *p <= 'z') *p -= 'a' - 'A';
+        else if (*p == 0xc3 && p[1] >= 0xa0 && p[1] <= 0xbe && p[1] != 0xb7) p[1] -= 0x20; /* à to þ */
+        if ((*p & 0xc0) != 0x80) letters++;
+    }
+    if (remote_lang_is_rtl() || fb_text_width_aa(caps, font) + letters > w) {
+        ui_label(x, y, w, h, caps, font, RGB_TEAL, false);
+        return;
+    }
+    y += (h - font->height) / 2;
+    for (const char *p = caps; *p;) {
+        char letter[5] = { *p++ };
+        for (int n = 1; n < 4 && ((unsigned char)*p & 0xc0) == 0x80; n++) letter[n] = *p++;
+        fb_draw_text_aa(x, y, letter, RGB_TEAL, font);
+        x += fb_text_width_aa(letter, font) + 1;
+    }
+}
+
 static void render_layout(int selected) {
     static const remote_str_id_t labels[] = {
         STR_HOME_SCREEN_STYLE, STR_GRID_SIZE, STR_ACTIVITY_BUTTON_LAYOUT, STR_ROW_SIZE, STR_SHOW_FOOTER
@@ -330,6 +359,10 @@ static void render_layout(int selected) {
         { "settings/softkeys", "footer/devices" },
         { "settings/preferences", "footer/settings" },
         { NULL, "footer/menu" }
+    };
+    static const char *const row_art[] = {
+        "settings/layout_home", "settings/layout_grid", "settings/layout_buttons",
+        "settings/layout_rows", "settings/layout_footer"
     };
     char home_grid[96], activity_grid[96], row_height[96];
     snprintf(home_grid, sizeof(home_grid), "%s", g_home_grid ? grid_sizes[g_home_grid] : tr(STR_DETAIL_THEME));
@@ -359,17 +392,23 @@ static void render_layout(int selected) {
         r.y = settings_list_y(SETTINGS_VIEW_HOME_LAYOUT, i, r.h);
         if (i == SETTINGS_HOME_LAYOUT || i == SETTINGS_ACTIVITY_GRID) {
             const char *group = tr(i == SETTINGS_HOME_LAYOUT ? STR_ACTIVITIES : STR_INSIDE_ACTIVITY);
-            ui_label(r.x + 4, r.y - LAYOUT_GROUP_HEADING, r.w - 8, LAYOUT_GROUP_HEADING,
-                     group, small, RGB_TEAL, false);
+            layout_group(r.x + 4, r.y - LAYOUT_GROUP_HEADING, r.w - 8, LAYOUT_GROUP_HEADING, group, small);
         }
         layout_card(r, i == selected && ui_local_focus());
-        bool icon = setting_icon(rtl ? r.x + r.w - 30 : r.x + 10,
-                                 r.y + (r.h - 20) / 2, 20, icons[i]);
-        int inset = icon ? 39 : 10;
+        /* A theme can draw these rows with its own symbols, a little larger than the shared ones */
+        bool art = setting_icon(rtl ? r.x + r.w - 32 : r.x + 10, r.y + (r.h - 22) / 2, 22,
+                                (setting_icon_t){ row_art[i], NULL });
+        bool icon = art || setting_icon(rtl ? r.x + r.w - 30 : r.x + 10,
+                                        r.y + (r.h - 20) / 2, 20, icons[i]);
+        int inset = art ? 41 : icon ? 39 : 10;
         int end = i == SETTINGS_HOME_FOOTER ? 10 : 23;
         if (i != SETTINGS_HOME_FOOTER)
             fb_chevron(rtl ? r.x + 12 : r.x + r.w - 12, r.y + r.h / 2, rtl, RGB_TEAL);
-        const font_aa_t *title = g_font_main.height + small->height + 3 <= r.h ? &g_font_main : small;
+        /* With the title in the status bar, the name is one step larger while both lines fit */
+        const font_aa_t *title = &g_font_main;
+        if (g_theme.title_left && g_font_size == RF_FONT_NORMAL && g_theme.font_main_large) title = g_theme.font_main_large;
+        if (title->height + small->height + 3 > r.h) title = &g_font_main;
+        if (title->height + small->height + 3 > r.h) title = small;
         int top = r.y + (r.h - title->height - small->height - 1) / 2;
         int x = r.x + (rtl ? end : inset);
         int w = r.w - inset - end;
@@ -457,7 +496,7 @@ static void render_theme_picker(void) {
     if (s_preview_count > SETTINGS_PICKER_PAGE) {
         int pages = (s_preview_count + SETTINGS_PICKER_PAGE - 1) / SETTINGS_PICKER_PAGE;
         int page = first / SETTINGS_PICKER_PAGE;
-        fb_fill_rect(FB_WIDTH - 4, SETTINGS_LIST_Y + 6 + 208 * page / (pages - 1), 2, 32, RGB_TEAL);
+        fb_fill_rect(FB_WIDTH - 4, settings_top() + 6 + 208 * page / (pages - 1), 2, 32, RGB_TEAL);
     }
 }
 
@@ -573,14 +612,23 @@ static void setting_action(int y, int h, int i) {
  * entire message, so changing the text size cannot hide a consequence. */
 static void settings_message(const char *title, const char *a, const char *b,
                              const char *c, const char *d, uint16_t tone) {
-    setting_heading(title);
+    int top = settings_top() + 7;
+    if (g_theme.title_left && !ui_header_title_fits(title)) {
+        /* A warning's title is never cut: it goes above the lines, under the parent page's name */
+        const char *parent = tr(g_settings_subview == SETTINGS_VIEW_SUSPEND ? STR_CAT_POWER : STR_CAT_SYSTEM);
+        if (ui_header_title_fits(parent)) setting_heading(parent);
+        const font_aa_t *face = g_theme.font_title_base;
+        if (!face || fb_text_width_aa(title, face) > FB_WIDTH - 28) face = g_theme.font_main_base;
+        ui_label(14, top - 2, FB_WIDTH - 28, face->height, title, face, RGB_TEAL, false);
+        top += 19;
+    } else setting_heading(title);
     const char *lines[] = {a, b, c, d};
     const font_aa_t *font = &g_font_main;
     for (int i = 0; i < 4; i++)
         if (fb_text_width_aa(lines[i], font) > FB_WIDTH - 28 || font->height > 23)
             font = g_theme.font_main_base;
     for (int i = 0; i < 4; i++) {
-        int y = SETTINGS_LIST_Y + 7 + i * 26 + (26 - font->height) / 2 + (i >= 2 ? 12 : 0);
+        int y = top + i * 26 + (26 - font->height) / 2 + (i >= 2 ? 12 : 0);
         ui_label(14, y, FB_WIDTH - 28, font->height, lines[i], font, i < 2 ? RGB_WHITE : tone, false);
     }
 }
@@ -684,7 +732,7 @@ static void render_settings_ir_learn(void) {
     for (int i = 0; i < 3; i++)
         if (fb_text_width_aa(lines[i], font) > FB_WIDTH - 28 || font->height > 23) font = g_theme.font_main_base;
     for (int i = 0; i < 3; i++) {
-        int y = SETTINGS_LIST_Y + 7 + i * 26 + (26 - font->height) / 2 + (i == 2 ? 8 : 0);
+        int y = settings_top() + 7 + i * 26 + (26 - font->height) / 2 + (i == 2 ? 8 : 0);
         ui_label(14, y, FB_WIDTH - 28, font->height, lines[i], font, i < 2 ? RGB_WHITE : tone, false);
     }
     int n = ui_ir_learn_button_count();

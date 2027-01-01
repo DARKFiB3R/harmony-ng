@@ -84,6 +84,7 @@ typedef struct {
     struct { char id[32], label[48]; } grid_labels[16];
     /* Navigation geometry stays stable across automatic colour changes. */
     bool footer_navigation;
+    bool title_left;           /* theme.json "header": "title_left" */
     bool footer_help;
     bool telephone_keypad;
     bool flat_rows;

@@ -355,7 +355,7 @@ void header_layout(header_layout_t *l) {
     l->nav_x = -1;
     l->nav_w = 0;
 
-    int right = FB_WIDTH - 5;
+    int right = FB_WIDTH - (g_theme.title_left ? 8 : 5);
     l->battery_x = right - fb_text_width_aa("00:00", hdr_font) - 5 - BATT_W;
     bool usb = !strcmp(g_battery_info.powersource, "usb");
     bool sleep = ui_sleep_timer_running();
@@ -365,6 +365,14 @@ void header_layout(header_layout_t *l) {
     int pitch = STATUS_W + 7;
     int x = (l->battery_x + right - (n * pitch - 7)) / 2;
     l->clock_y = n ? 2 : HDR_Y;
+    if (g_theme.title_left) {
+        /* Everything but the title sits at the right: signal, battery, clock */
+        l->link_x = l->battery_x - SEND_DOT_RESERVE - 3 - STATUS_W;
+        if (badge) {
+            l->badge_x = l->battery_x - 4 - l->badge_w;
+            l->link_x = l->badge_x + (l->badge_w - STATUS_W)/2;
+        }
+    }
     l->usb_x = usb ? x : -1;
     if (usb) x += pitch;
     l->sleep_x = sleep ? x : -1;
@@ -455,7 +463,8 @@ void stock_go_home(void) {
 bool ui_footer_visible(void) {
     return g_theme.footer_navigation &&
         (g_current_view == VIEW_ACTIVITIES || g_current_view == VIEW_DEVICES ||
-         g_current_view == VIEW_NUMPAD || g_current_view == VIEW_DEVICE_BROWSER);
+         g_current_view == VIEW_NUMPAD || g_current_view == VIEW_DEVICE_BROWSER ||
+         (g_theme.title_left && g_current_view == VIEW_SETTINGS));
 }
 
 void render_stock_footer(void) {
@@ -474,6 +483,7 @@ void render_stock_footer(void) {
             g_backbuffer[i] = (uint16_t)((r << 11) | (g << 5) | bl);
         }
     }
+    if (g_theme.title_left) fb_fill_rect(0, STOCK_FOOTER_Y, FB_WIDTH, 1, RGB_DIVIDER);
     if(!blit_png_file(14,294,24,24,"/opt/luadraws/appscommon/asset/footer/flip_device.png"))
         fb_draw_rect(19,297,12,18,RGB_WHITE);
     if (g_theme.footer_help) {
@@ -579,6 +589,44 @@ static void draw_battery_number(int x, int y, int percent, uint16_t color, uint1
 
 static ui_heading_t s_heading;
 static void draw_page_title(const header_layout_t *l, ui_view_t page);
+static const char *page_title(ui_view_t page);
+
+/* Whether the page being drawn is one below the Settings list. While it slides, the page
+ * beside the current one is its parent. */
+static bool header_sub_page(ui_view_t page, bool live) {
+    if (page != VIEW_SETTINGS || g_current_view != VIEW_SETTINGS) return false;
+    int row;
+    return (live ? g_settings_subview : settings_parent(&row)) != SETTINGS_VIEW_CATEGORIES;
+}
+
+int ui_header_title_end(const header_layout_t *l) {
+    return (l->badge_x >= 0 && l->badge_x < l->link_x ? l->badge_x : l->link_x) - 4;
+}
+
+/* The status bar's fonts, which do not grow with the list font size */
+static const font_aa_t *header_title_font(const char *title, int *x, int *room) {
+    header_layout_t l;
+    header_layout(&l);
+    *x = ui_footer_visible() ? 8 : HDR_GEAR_W;
+    *room = ui_header_title_end(&l) - *x;
+    const font_aa_t *font = g_theme.font_title_base ? g_theme.font_title_base : &g_font_title;
+    return fb_text_width_aa(title, font) > *room && g_theme.font_main_base ? g_theme.font_main_base : font;
+}
+
+bool ui_header_title_fits(const char *title) {
+    int x, room;
+    const font_aa_t *font = header_title_font(title, &x, &room);
+    return fb_text_width_aa(title, font) <= room;
+}
+
+void ui_header_title(const char *title) {
+    if (!title || !title[0]) return;
+    int x, room;
+    const font_aa_t *font = header_title_font(title, &x, &room);
+    char fitted[96];
+    fb_draw_text_aa(x, (HDR_BAR_H - font->height) / 2, fb_fit_text_aa(fitted, sizeof(fitted), title, font, room),
+                    RGB_WHITE, font);
+}
 
 /* The send light, like the LED of Logitech's remotes: a dot right of the signal bars that
  * lights while a command goes to the Hub (remote_link.h). Where a warning replaces the bars
@@ -666,7 +714,15 @@ void ui_send_indicator_tick(uint64_t now_ms) {
  * false for an adjacent page drawn for a slide */
 static void draw_header(ui_view_t page, bool live) {
     bool footer = ui_footer_visible();
-    if (footer && page != VIEW_ACTIVITIES) {
+    if (g_theme.title_left) {
+        fb_fill_rect(0, 0, FB_WIDTH, HDR_BAR_H - 1, g_theme.pal.status_bg);
+        fb_fill_rect(0, HDR_BAR_H - 1, FB_WIDTH, 1, RGB_DIVIDER);
+        /* The menu key is in the footer; without one the gear opens the menu, and on a
+           Settings page the arrow goes back */
+        if (!footer && header_sub_page(page, live)) fb_chevron(17, 17, true, RGB_WHITE);
+        else if (!footer && !blit_png_file(6, 6, 22, 22, "/opt/luadraws/appscommon/asset/footer/settings.png"))
+            fb_draw_cog(17, 17, RGB_WHITE);
+    } else if (footer && page != VIEW_ACTIVITIES) {
         fb_fill_rect(0, 0, FB_WIDTH, 34, g_theme.pal.status_bg);
     } else {
         /* A single illuminated strip, with a stable baseline for all indicators. */
@@ -706,7 +762,7 @@ static void draw_header(ui_view_t page, bool live) {
 
     int bx = l.battery_x, by = l.clock_y + 2;
     int pct = g_battery_info.percent > 100 ? 100 : g_battery_info.percent;
-    uint16_t fill = g_battery_info.charging ? RGB_TEAL : pct <= 20 ? RGB_RED : RGB_WHITE;
+    uint16_t fill = g_battery_info.charging ? RGB_TEAL : pct <= 20 ? RGB_RED : g_theme.title_left ? RGB_TEAL : RGB_WHITE;
     if (g_battery_display == BATTERY_DISPLAY_PERCENT) {
         draw_battery_percent(bx, by + 1, pct, fill);
     } else if (g_battery_display != BATTERY_DISPLAY_ICON) {
@@ -725,9 +781,12 @@ static void draw_header(ui_view_t page, bool live) {
     struct tm *tm_info = localtime(&now);
     char time_str[16] = "12:00";
     if (tm_info) format_clock(tm_info, time_str, sizeof(time_str));
-    fb_draw_text_aa(FB_WIDTH - 5 - fb_text_width_aa(time_str, hdr_font), l.clock_y, time_str, RGB_WHITE, hdr_font);
+    fb_draw_text_aa(FB_WIDTH - (g_theme.title_left ? 8 : 5) - fb_text_width_aa(time_str, hdr_font), l.clock_y, time_str, RGB_WHITE, hdr_font);
 
-    if (ui_footer_visible() && page != VIEW_ACTIVITIES && !g_theme.glass_rows) render_footer_title(&l);
+    if (g_theme.title_left) {
+        s_heading = (ui_heading_t){0};
+        if (!header_sub_page(page, live)) ui_header_title(page_title(page)); /* a Settings page names itself */
+    } else if (ui_footer_visible() && page != VIEW_ACTIVITIES && !g_theme.glass_rows) render_footer_title(&l);
     else draw_page_title(&l, page);
 }
 

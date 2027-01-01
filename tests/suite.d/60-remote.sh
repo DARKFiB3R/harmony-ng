@@ -69,7 +69,7 @@ build_test -Wall -O2 -I"$REPO_ROOT/payload/source" -I"$REPO_ROOT/payload/source/
     "$SCRIPT_DIR/test_remote_textured_grid.c" "${REMOTE_TEST_SRCS[@]}" -lpthread -lm
 "$BUILD_DIR/test_remote_textured_grid"
 
-# A theme's own tile art and icon placement per grid size
+# A theme's own tile art and icon placement per grid size, and the page title in the status bar
 build_test -Wall -O2 -I"$REPO_ROOT/payload/source" -I"$REPO_ROOT/payload/source/remote" -o "$BUILD_DIR/test_remote_tile_look" \
     "$SCRIPT_DIR/test_remote_tile_look.c" "${REMOTE_TEST_SRCS[@]}" -lpthread -lm
 TILE_LOOK_DIR="$(mktemp -d /tmp/hng_tile_look.XXXXXX)"

@@ -131,7 +131,10 @@ static void draw_page(int page) {
 
 static void check_text(int page, remote_lang_t lang) {
     for (int a = 0; a < s_boxes; a++) {
-        if (s_box[a].y < (page == -1 ? 0 : UI_CONTENT_Y) || s_box[a].y + s_box[a].h > FB_HEIGHT) {
+        bool title = g_theme.title_left && s_box[a].y >= 0 && s_box[a].y + s_box[a].h <= HDR_BAR_H;
+        int bottom = page == -1 ? FB_HEIGHT : settings_bottom();
+        if ((s_box[a].y < (page == -1 ? 0 : UI_CONTENT_Y - 4) && !title) ||
+            (!g_theme.title_left && page != -1 && s_box[a].y < UI_CONTENT_Y) || s_box[a].y + s_box[a].h > bottom) {
             printf("[-] %s, %s: \"%s\" y %d..%d is off the page\n", remote_lang_code(lang), page_name(page),
                    s_box[a].text, s_box[a].y, s_box[a].y + s_box[a].h);
             s_fail = 1;
@@ -192,6 +195,7 @@ static void check_update_overlay(void) {
 }
 
 static void check_settings_layout(void) {
+    const bool footer = g_theme.footer_navigation;
     /* 1. Text fits, with every badge shown */
     g_update_config_available = true;
     g_update_ota_available = true;
@@ -252,7 +256,7 @@ static void check_settings_layout(void) {
             }
         }
         g_remote_skin_id = 0;
-        g_theme.footer_navigation = false;
+        g_theme.footer_navigation = footer;
         g_original_home_activities = true;
         g_home_key_activities = false;
     }
@@ -274,14 +278,14 @@ static void check_settings_layout(void) {
             int y = s_card[i].y, h = s_card[i].h;
             int min_gap = n == 2 ? 10 : 1;
             int min_h = n > 7 ? 29 : (n > 6 ? 34 : 38);
-            if (h < min_h || y < bottom + (i ? min_gap : 0) || y + h > FB_HEIGHT - 5) {
+            if (h < min_h || y < bottom + (i ? min_gap : 0) || y + h > settings_bottom() - (settings_bottom() < FB_HEIGHT ? 4 : 5)) {
                 printf("[-] %s: cramped row %d at y=%d, height %d, previous bottom %d\n",
                        page_name(page), i, y, h, bottom);
                 tap_fail = 1;
             }
             bottom = y + h;
         }
-        for (int y = UI_CONTENT_Y; y < FB_HEIGHT; y++) {
+        for (int y = UI_CONTENT_Y; y < settings_bottom(); y++) {
             int want = -1;
             for (int i = 0; i < n; i++) {
                 if (y >= s_card[i].y && y < s_card[i].y + s_card[i].h) want = i;
@@ -499,6 +503,14 @@ int main(void) {
         printf("[-] Key Backlight Level: two taps set the key lights %d times\n", s_light_updates);
         s_fail = 1;
     }
+    /* The title in the status bar: no heading row, and the footer stays */
+    g_theme.title_left = true;
+    for (int footer = 0; footer <= 1; footer++) {
+        g_theme.footer_navigation = footer;
+        check_settings_layout();
+    }
+    g_theme.title_left = g_theme.footer_navigation = false;
+
     s_pass_actions = true;
     check_grid_pickers();
     check_command_grid_overflow();

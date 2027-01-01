@@ -470,10 +470,16 @@ static int probe_pixel(int x, int y, const header_layout_t *hl, const rf_activit
                        const char **kind_out, int *idx_out, const char **disp_out, char *label, size_t lcap) {
     *kind_out = NULL; *idx_out = -1; *disp_out = "none"; label[0] = '\0';
     if (y < UI_CONTENT_Y) {
+        if (g_theme.title_left && g_current_view == VIEW_SETTINGS &&
+            g_settings_subview != SETTINGS_VIEW_CATEGORIES && x < ui_header_title_end(hl)) {
+            *kind_out = "header"; *idx_out = 3; *disp_out = "go_back";
+            snprintf(label, lcap, "Back"); return (RG_HEADER << 16) | 3;
+        }
         if (!footer && x < HDR_GEAR_W) {
             *kind_out = "header"; *idx_out = 0; *disp_out = "open_menu";
             snprintf(label, lcap, "Menu"); return (RG_HEADER << 16) | 0;
         }
+        if (g_theme.title_left && x < ui_header_title_end(hl)) return 0; /* the title */
 #ifdef SIM_HDR_BADGE
 #ifdef SEND_DOT_RESERVE /* the send light right of the bars opens the panel too */
         int link_end = hl->link_x + hl->link_w + (hl->badge_x < 0 ? SEND_DOT_RESERVE + 3 : 4);
@@ -519,7 +525,7 @@ static int probe_pixel(int x, int y, const header_layout_t *hl, const rf_activit
     }
 #ifdef SIM_HEADING_BACK
     if (y >= UI_CONTENT_Y && y < SETTINGS_LIST_Y &&
-        ((g_current_view == VIEW_SETTINGS && g_settings_subview != SETTINGS_VIEW_CATEGORIES) ||
+        ((g_current_view == VIEW_SETTINGS && !g_theme.title_left && g_settings_subview != SETTINGS_VIEW_CATEGORIES) ||
          (g_current_view == VIEW_DEVICE_BROWSER && g_browse_dev >= 0))) {
         *kind_out = "heading"; *idx_out = 0; *disp_out = "go_back";
         snprintf(label, lcap, "Back"); return (RG_HEADING << 16) | 0;

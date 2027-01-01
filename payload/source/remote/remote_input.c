@@ -467,9 +467,14 @@ void handle_screen_touch_tap(int x, int y) {
         pthread_mutex_lock(&g_render_mutex); /* measures text with the theme fonts, which a theme change frees */
         header_layout(&l);
         pthread_mutex_unlock(&g_render_mutex);
-        if (!ui_footer_visible() && x < HDR_GEAR_W) {
+        if (g_theme.title_left && g_current_view == VIEW_SETTINGS &&
+            g_settings_subview != SETTINGS_VIEW_CATEGORIES && x < ui_header_title_end(&l)) {
+            if (g_touch_down_y < UI_CONTENT_Y && ui_go_back()) render_screen(); /* the title is the way back */
+        } else if (!ui_footer_visible() && x < HDR_GEAR_W) {
             ui_menu_open();
             render_screen();
+        } else if (g_theme.title_left && x < ui_header_title_end(&l)) {
+            /* the title: nothing to open */
         } else if (x < l.link_x + l.link_w + (l.badge_x < 0 ? SEND_DOT_RESERVE + 3 : 4) || /* the send light too */
                    (l.badge_x >= 0 && y >= HDR_BADGE_Y && x < l.badge_x + l.badge_w + 3)) {
             g_link_panel_open = true;
@@ -609,7 +614,7 @@ void handle_screen_touch_tap(int x, int y) {
 
     /* A finger rolling off the gear or first command must not go Back. */
     if (y >= UI_CONTENT_Y && y < SETTINGS_LIST_Y &&
-        ((g_current_view == VIEW_SETTINGS && g_settings_subview != SETTINGS_VIEW_CATEGORIES) ||
+        ((g_current_view == VIEW_SETTINGS && !g_theme.title_left && g_settings_subview != SETTINGS_VIEW_CATEGORIES) ||
          (g_current_view == VIEW_DEVICE_BROWSER && device_browser_in_sub()))) {
         if (g_touch_down_y < UI_CONTENT_Y || g_touch_down_y >= SETTINGS_LIST_Y) return;
         if (ui_go_back())

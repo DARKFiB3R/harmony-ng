@@ -13,6 +13,7 @@ extern "C" {
 
 /* Screen layout below the status bar, shared by drawing and touch handling */
 #define UI_CONTENT_Y      38
+#define STOCK_FOOTER_Y    292
 #define ACT_PAGE_SIZE     5   /* activity cards per page */
 #define ACT_CARD_H        50
 #define ACT_CARD_GAP      4
@@ -28,9 +29,16 @@ extern "C" {
 #define LIST_ROW_GAP      5
 #define SETTINGS_HEADING_Y 42 /* heading of a Settings page, below the status bar */
 #define SETTINGS_LIST_Y   66
+/* With the title in the status bar a Settings page has no heading row of its own, which leaves
+ * room for the footer: the pages keep their height. */
+static inline int settings_top(void) { return g_theme.title_left ? UI_CONTENT_Y - 4 : SETTINGS_LIST_Y; }
+static inline int settings_bottom(void) {
+    return g_theme.title_left && g_theme.footer_navigation ? STOCK_FOOTER_Y : FB_HEIGHT;
+}
 #define SETTINGS_ACTION_H      49
 #define SETTINGS_ACTION_GAP    10
 #define SETTINGS_BOTTOM_Y      (FB_HEIGHT - SETTINGS_ACTION_H - 8)
+#define HDR_BAR_H         34  /* the flat status bar of "header": "title_left", with its line */
 #define HDR_GEAR_W        34  /* touch width of the gear at the left of the status bar */
 #define HDR_BADGE_Y       18  /* warnings and the hit region below the signal */
 #define HDR_STATUS_Y      19  /* lower row of USB / timer / update icons */
@@ -79,6 +87,10 @@ bool ui_panel_pressed(int x, int y, int w, int h);
 void ui_panel_heading(const char *title);
 /* The detail heading is also a way back, leaving all command rows available. */
 void ui_back_heading(const char *title, int width);
+/* "header": "title_left": the page's name at the left of the status bar. Its end is where the
+ * signal bars or the warning start. */
+void ui_header_title(const char *title);
+bool ui_header_title_fits(const char *title); /* in full, without "..." */
 /* Edge-lit surface for a single active target on an otherwise flat list. */
 void ui_highlight(int x, int y, int w, int h, uint16_t tint, bool pressed);
 void ui_confirm_key(int x, int y, int w, int h);
@@ -124,7 +136,6 @@ void render_stock_footer(void);
 void stock_go_home(void);
 void stock_label(int x,int y,int w,int h,const char *label,uint16_t color);
 bool stock_footer_tap(int x, int y);
-#define STOCK_FOOTER_Y 292
 #define STOCK_ICON_X 13
 #define STOCK_ICON_SIZE 44
 #define STOCK_ICON_TOP ((STOCK_ROW_PITCH - STOCK_ICON_SIZE) / 2)
@@ -140,6 +151,7 @@ static inline int ui_content_bottom(void) {
     return g_theme.footer_navigation ? STOCK_FOOTER_Y : FB_HEIGHT;
 }
 void header_layout(header_layout_t *l);
+int ui_header_title_end(const header_layout_t *l);
 /* The status bar clock: "21:05" on the 24-hour clock, "9:05" on the 12-hour one. No AM/PM, so it
  * never needs more than the "00:00" slot header_layout keeps for it. */
 void format_clock(const struct tm *tm, char *out, size_t out_sz);
