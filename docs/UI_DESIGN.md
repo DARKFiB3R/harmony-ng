@@ -253,6 +253,7 @@ to the app and independent of theme and control layout.
 | Network | Settings, Network |
 | Plugins & Marketplace | Settings, Plugins; plugin device types appear in Devices, add device |
 | Users & Auth | Settings, Users and access |
+| Network disk (new) | Settings, Network disk |
 | Backup & Restore | Settings, Backup |
 | System Admin | Settings, System |
 | Hub Management | Settings, Hubs (and the first-run connect screen in the wrapped apps) |
@@ -505,6 +506,7 @@ A list of groups; each row has an icon tile, a title, one line of status and a c
 | Network | "Wi-Fi · 192.168.1.20" | Wi-Fi, Ethernet, discovery (mDNS) |
 | Plugins | "3 installed" | Installed, Marketplace (in both, an update is a link to Updates), Repositories |
 | Users and access | "Sign-in required" | users, roles, tokens, sign-in on or off |
+| Network disk | | the NBD disk for icons, plugins and themes ([NET_DISK.md](NET_DISK.md)): set up, state and space, stop using it |
 | Backup | "Last backup 3 days ago" | download, restore, rolling backups |
 | System | "Uptime 4 d · 2 MB free" | status, storage, services, logs, reboot |
 | Hubs | "Living room" | known Hubs, discover, switch (wrapped apps and multi-Hub users). The page a Hub serves shows that Hub and, as links to their own pages, the other Hubs it finds on the network: it searches when the page opens |

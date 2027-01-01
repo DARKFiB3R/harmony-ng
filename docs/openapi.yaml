@@ -6270,7 +6270,7 @@ paths:
         - System & Status
       summary: The disk on the network
       description: |
-        Holds the themes, the screen preview, the icon archive and, on a Hub with 32 MB RAM, the
+        Holds icons, plugins, themes, the screen preview and, on a Hub with 32 MB RAM, the
         downloads of an update (docs/NET_DISK.md). state is up, connecting, not-ours (other data on
         the disk, nothing was changed), no-package, error or off. total_kb and free_kb only with up.
       responses:
@@ -6286,7 +6286,7 @@ paths:
       description: |
         Runs in the background, GET reports busy until it ends. setup formats an empty disk, and one
         that holds other data only with erase (everything on it is lost). off brings the files back
-        to flash as far as there is room.
+        to flash; the disk stays in use when icons and plugins do not fit there (message).
       requestBody:
         required: true
         content:

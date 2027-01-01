@@ -20,7 +20,9 @@ struct cJSON;
  * An archive on it takes no flash: it stays, and the icons in use are kept on the Hub beside it, so
  * the web apps and the remotes have them without the disk too. So does one on flash while a disk is
  * set up (NET_DISK_CONF): net_disk.sh moves it there. */
+#ifndef NET_DISK_DIR /* host tests */
 #define NET_DISK_DIR "/tmp/netdisk"
+#endif
 #define NET_DISK_ICONS NET_DISK_DIR "/icons.tar.gz"
 #define NET_DISK_CONF "/data/harmony/net_disk.conf"
 

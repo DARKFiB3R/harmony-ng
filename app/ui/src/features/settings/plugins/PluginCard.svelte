@@ -42,6 +42,7 @@
     on_demand: { tone: 'inactive', key: 'plugins.state_on_demand' },
     disabled: { tone: 'inactive', key: 'plugins.state_disabled' },
     incompatible: { tone: 'attention', key: 'plugins.state_incompatible' },
+    disk_away: { tone: 'attention', key: 'plugins.state_disk_away' },
   };
   // The snackbar after each action, and the one when the Hub refuses it.
   const outcomes: Record<PluginAction | 'pull' | 'uninstall', [MessageKey, MessageKey]> = {
@@ -73,7 +74,7 @@
   );
   const meta = $derived(
     [
-      t('plugins.version', { version: plugin.version }),
+      plugin.version ? t('plugins.version', { version: plugin.version }) : '',
       plugin.size_formatted,
       plugin.restarts > 0 ? t('plugins.restarts', { count: plugin.restarts }) : '',
     ]
@@ -121,7 +122,7 @@
     </span>
   {/snippet}
   {#if plugin.description}<p class="text">{plugin.description}</p>{/if}
-  {#if plugin.compatible === false && plugin.incompatible_reason}
+  {#if plugin.compatible === false && !plugin.net_disk_away && plugin.incompatible_reason}
     <p class="text">{t('plugins.incompatible', { reason: plugin.incompatible_reason })}</p>
   {/if}
   {#if deviceType}<p class="text">{t('plugins.device_type', { type: deviceType })}</p>{/if}

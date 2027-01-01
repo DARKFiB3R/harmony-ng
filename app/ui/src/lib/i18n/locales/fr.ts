@@ -1532,6 +1532,7 @@ const fr: Catalog = {
     state_stopped: 'Arrêté',
     state_disabled: 'Désactivé',
     state_incompatible: 'Mise à jour requise',
+    state_disk_away: 'Disque réseau injoignable',
     state_on_demand: 'À la demande',
     version: 'Version {version}',
     restarts: {
@@ -4054,6 +4055,44 @@ const fr: Catalog = {
     copy: 'Copier',
     copied: 'Durées copiées',
     copy_failed: 'Impossible de copier les durées',
+  },
+  net_disk: {
+    title: 'Disque réseau',
+    about:
+      'Un disque de votre réseau domestique pour les icônes, les plugins, les thèmes et les téléchargements de mises à jour, afin de libérer la mémoire du Hub. Sans le disque, le Hub fonctionne, mais ses plugins s’arrêtent.',
+    server: 'Serveur',
+    host: 'Adresse du serveur',
+    host_invalid: 'Saisissez une adresse IP ou un nom d’hôte',
+    port: 'Port',
+    port_invalid: 'Saisissez un port de 1 à 65535',
+    export: 'Nom d’export',
+    export_hint: 'Le nom du disque sur le serveur NBD, un par Hub',
+    export_invalid: 'Saisissez des lettres, chiffres, points, tirets et tirets bas',
+    trust:
+      'Les plugins s’exécutent depuis ce disque, et la connexion n’a ni mot de passe ni chiffrement : utilisez uniquement un serveur sur un réseau domestique de confiance.',
+    use: 'Utiliser ce disque',
+    erase: 'Effacer et utiliser',
+    erase_title: 'Effacer {name} sur {host} ?',
+    erase_message: 'Tout le contenu de ce disque sera perdu.',
+    busy: 'Le Hub déplace ses fichiers. Cela peut prendre quelques minutes.',
+    connected: 'Connecté',
+    away: 'Injoignable',
+    space: 'Espace',
+    space_free: '{free} libres sur {total}',
+    turn_off: 'Ne plus l’utiliser',
+    off_title: 'Ne plus utiliser le disque réseau ?',
+    off_message: 'Le Hub remet ses icônes, plugins et thèmes dans sa propre mémoire.',
+    off_away_message:
+      'Le disque ne répond pas, ses fichiers ne peuvent donc pas être récupérés. Les icônes et plugins qu’il contient manquent jusqu’à ce que vous configuriez de nouveau ce disque.',
+    not_ours: 'Ce disque contient d’autres données. Rien n’a été modifié.',
+    no_package:
+      'Le Hub n’a pas pu télécharger le pilote des disques réseau. Vérifiez sa connexion internet.',
+    no_answer: 'Le serveur ne répond pas. {error}',
+    failed: 'Le disque ne peut pas être utilisé. {error}',
+    load_failed: 'L’état n’a pas pu être lu : {error}',
+    action_failed: 'Le Hub a refusé : {error}',
+    unsupported:
+      'Ce Hub ne peut pas utiliser de disque réseau. Il lui faut un Harmony-NG plus récent.',
   },
   usb_boot: {
     legacy_uboot_ng:

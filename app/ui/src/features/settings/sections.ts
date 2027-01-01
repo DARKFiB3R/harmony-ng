@@ -1,4 +1,5 @@
 import app from '@phosphor-icons/core/assets/regular/app-window.svg?raw';
+import networkDisk from '@phosphor-icons/core/assets/regular/database.svg?raw';
 import backup from '@phosphor-icons/core/assets/regular/archive.svg?raw';
 import bluetooth from '@phosphor-icons/core/assets/regular/bluetooth.svg?raw';
 import system from '@phosphor-icons/core/assets/regular/cpu.svg?raw';
@@ -29,6 +30,7 @@ export const settingsSections: readonly SettingsSection[] = [
   { id: 'bluetooth', titleKey: 'settings.bluetooth', icon: phosphorPaths(bluetooth) },
   { id: 'integrations', titleKey: 'settings.integrations', icon: phosphorPaths(integrations) },
   { id: 'network', titleKey: 'settings.network', icon: phosphorPaths(network) },
+  { id: 'network-disk', titleKey: 'net_disk.title', icon: phosphorPaths(networkDisk) },
   { id: 'plugins', titleKey: 'settings.plugins', icon: phosphorPaths(plugins) },
   { id: 'icons', titleKey: 'icons.title', icon: phosphorPaths(images) },
   { id: 'users', titleKey: 'settings.users', icon: phosphorPaths(users) },

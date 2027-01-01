@@ -13,6 +13,7 @@
 #include <ctype.h>
 #include <unistd.h>
 #include <pthread.h>
+#include <sys/stat.h>
 
 static const char *get_registry_file(void) {
     const char *env = getenv("HARMONY_DATA_DIR");
@@ -125,7 +126,9 @@ uint16_t custom_icon_registry_get_id(const char *icon_name) {
 /* Icons uploaded to the Hub come first, then the stock images: the ones in use kept as files
    (icon_trim.h; the archive may be on a network disk, which can be slow), from the packed icon archive
    (*in_pack set, out_path gets the name in it) or extracted from the icon archive into /tmp.
-   uploaded_only skips the stock images. */
+   uploaded_only skips the stock images. An icon on the network disk (payload/scripts/net_disk.sh) is a
+   link: while the disk is away it still counts as there, so a remote's configuration stays the same and
+   no other image takes its place, but it has no file (out_path). */
 static bool locate_custom_icon_file(const char *norm, char *out_path, size_t out_len, bool uploaded_only,
                                     bool *in_pack) {
     if (in_pack) *in_pack = false;
@@ -157,6 +160,8 @@ static bool locate_custom_icon_file(const char *norm, char *out_path, size_t out
             }
         }
         snprintf(candidate, sizeof(candidate), paths[i], norm);
+        struct stat st;
+        if (access(candidate, R_OK) != 0 && lstat(candidate, &st) == 0 && S_ISLNK(st.st_mode)) return !out_path;
         if (access(candidate, R_OK) == 0) {
             if (out_path && out_len > 0) {
                 strncpy(out_path, candidate, out_len - 1);

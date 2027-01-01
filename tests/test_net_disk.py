@@ -37,6 +37,7 @@ echo "$1" > @/formatted""",
     "mount": 'echo "@/dev/nbd0 @/tmp/netdisk.mnt ext4 rw,noatime 0 0" > @/proc/mounts',
     "umount": ": > @/proc/mounts",
     "modprobe": "exit 0",
+    "wget": 'echo "$*" >> @/actions',
 }
 
 
@@ -112,6 +113,55 @@ class NetDisk(unittest.TestCase):
         self.assertFalse((self.root / "tmp/netdisk").is_symlink())
         self.assertFalse((self.root / "sys/block/nbd0/pid").exists())
 
+    def with_icons_and_a_plugin(self):
+        d = self.root / "data/harmony"
+        for name in ("custom_icons/custom_cat.png", "stock_icons/tv.png", "plugins/demo/manifest.json",
+                     "plugins/demo/demo"):
+            (d / name).parent.mkdir(parents=True, exist_ok=True)
+            (d / name).write_text(name)
+        (d / "stock_icons/names.txt").write_text("tv")
+        (d / "plugins/demo/demo").chmod(0o755)
+        return d
+
+    def test_icons_and_plugins_leave_links_and_come_back(self):
+        d = self.with_icons_and_a_plugin()
+        names = ("custom_icons/custom_cat.png", "stock_icons/tv.png", "plugins/demo")
+        self.run_it("setup", "server", "10809", "disk1")
+        for n in names:
+            self.assertEqual(os.readlink(d / n), f"{self.root}/tmp/netdisk/{n}")
+        self.assertEqual((d / "plugins/demo/demo").read_text(), "plugins/demo/demo")
+        self.assertTrue(os.access(d / "plugins/demo/demo", os.X_OK))
+        self.assertFalse((d / "stock_icons/names.txt").is_symlink())
+        self.assertEqual([p.name for p in (d / "plugins").iterdir()], ["demo"])
+        self.run_it("off")
+        for n in names:
+            self.assertFalse((d / n).is_symlink(), n)
+        self.assertEqual((d / "custom_icons/custom_cat.png").read_text(), "custom_icons/custom_cat.png")
+        self.assertEqual((d / "plugins/demo/demo").read_text(), "plugins/demo/demo")
+        self.assertFalse((self.root / "tmp/netdisk.mnt/plugins/demo").exists())
+
+    def test_off_without_room_stays_in_use(self):
+        d = self.with_icons_and_a_plugin()
+        self.run_it("setup", "server", "10809", "disk1")
+        self.tool(self.root / "path/df", "echo head; echo 'mtd 10176 9200 976 91% /'")
+        self.run_it("off", rc=4)
+        self.assertTrue((d / "plugins/demo").is_symlink())
+        self.assertTrue((self.root / "data/harmony/net_disk.conf").exists())
+        self.assertIn("976 KB are free", self.status()["message"])
+
+    def test_what_is_deleted_on_the_hub_goes_from_the_disk(self):
+        d = self.with_icons_and_a_plugin()
+        self.run_it("setup", "server", "10809", "disk1")
+        (d / "plugins/demo").unlink()
+        (d / "stock_icons/tv.png").unlink()
+        self.run_it("setup", "server", "10809", "disk1")
+        mnt = self.root / "tmp/netdisk.mnt"
+        self.assertFalse((mnt / "plugins/demo").exists() or (mnt / "stock_icons/tv.png").exists())
+        # a factory reset takes the links: uploaded icons are there again
+        (d / "custom_icons/custom_cat.png").unlink()
+        self.run_it("setup", "server", "10809", "disk1")
+        self.assertEqual((d / "custom_icons/custom_cat.png").read_text(), "custom_icons/custom_cat.png")
+
     def test_other_data_is_kept_without_erase(self):
         self.disk.write_bytes(b"\x01" + bytes(2048 * KB - 1))
         before = self.disk.read_bytes()
@@ -169,7 +219,7 @@ class Update(unittest.TestCase):
 
     def sh(self, text, low=True):
         r = self.root
-        funcs = "".join(function_text(n) for n in ("net_dl_drop", "download_big", "store_root", "stored_ok", "net_www"))
+        funcs = "".join(function_text(n) for n in ("net_dl_drop", "download_big", "store_root", "stored_ok", "net_www", "unpack_scripts"))
         head = f"""NET_DL=/tmp/netdisk/ota TMPDIR=/tmp/ota_update K6_ROOT_NEW=/cache/rootfs.sqfs.new
 low_ram() {{ {"true" if low else "false"}; }}
 download_retry() {{ [ ! -e /tmp/full ] || case "$2" in */netdisk/*) return 1 ;; esac; echo "$1" > "$2"; }}
@@ -204,6 +254,27 @@ verify_files() {{ for _v in "$@"; do [ "$(cat "${{_v#*=}}")" = good ] || return 
         self.assertEqual(self.sh("stored_ok hub_rf hub_daemon && echo ok"), "ok")
         (bins / "hub_daemon.new").write_text("bad\n")
         self.assertEqual(self.sh("stored_ok hub_rf hub_daemon && echo ok"), "")
+
+    def test_scripts_of_an_archive_without_folder_entries(self):
+        """BusyBox tar ends with an error for a name that no entry of the archive has"""
+        src = self.root / "src"
+        for f in ("scripts/a.sh", "config/ca", "bin/hub_rf"):
+            (src / f).parent.mkdir(parents=True, exist_ok=True)
+            (src / f).write_text(f)
+        subprocess.run(["tar", "-czf", self.root / "tmp/a.tgz", "-C", src, "scripts/a.sh", "config/ca", "bin/hub_rf"],
+                       check=True)
+        (self.root / "tmp/out").mkdir()
+        tar = """TAR=bb_tar
+bb_tar() {
+  command tar "$@" || return 1
+  [ "$1" = -xzf ] || return 0
+  _a=$2; shift 4
+  for _n in "$@"; do command tar -tzf "$_a" | grep -qx "$_n/*" || return 1; done
+}
+"""
+        self.assertEqual(self.sh(tar + "unpack_scripts /tmp/a.tgz /tmp/out && echo ok"), "ok")
+        self.assertEqual(sorted(p.name for p in (self.root / "tmp/out").rglob("*") if p.is_file()), ["a.sh", "ca"])
+        self.assertEqual(self.sh(tar + "bb_tar -xzf /tmp/a.tgz -C /tmp/out scripts || echo error"), "error")
 
     def test_themes_of_an_update_go_to_the_disk(self):
         pkg = self.root / "tmp/ota_update/www"

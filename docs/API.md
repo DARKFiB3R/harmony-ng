@@ -372,8 +372,7 @@ when it has U-Boot-NG (`update.sh stick-convert`), and keeps running the old way
 - `POST /api/usb-storage` (scan, set-up, back to the flash) is gone: such a request gets no route.
 
 #### `GET /api/net-disk`
-The disk on the network for the themes, the screen preview, the icon archive and the downloads of an
-update (Linux 6.18 system, [NET_DISK.md](NET_DISK.md)).
+The disk on the network for icons, plugins, themes, the screen preview and the downloads of an update (Linux 6.18 system, [NET_DISK.md](NET_DISK.md)).
 - **Response `200 OK`**:
   ```json
   {"ok": true, "busy": false, "state": "up", "host": "192.168.1.20", "port": 10809, "export": "hub1",
@@ -388,7 +387,8 @@ update (Linux 6.18 system, [NET_DISK.md](NET_DISK.md)).
   - `{"action": "setup", "host": "192.168.1.20", "port": 10809, "export": "hub1"}`: `port` is 10809
     when left out. An empty disk is formatted. `"erase": true` also formats one that holds other data:
     **everything on it is lost**.
-  - `{"action": "off"}`: the files come back to flash as far as there is room.
+  - `{"action": "off"}`: the files come back to flash. When icons and plugins do not fit, the disk stays
+    in use and `message` says so.
   - `400`: a value is missing or not allowed; `409`: a change runs already.
 
 #### `GET /api/usb-boot`

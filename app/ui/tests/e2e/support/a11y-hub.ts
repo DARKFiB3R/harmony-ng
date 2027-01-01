@@ -157,6 +157,7 @@ const answers: Record<string, unknown> = {
     cache_used_kb: 51200,
     cache_shared: true,
   },
+  '/api/net-disk': { ok: true, busy: false, state: 'off' },
   '/api/usb-storage': { ok: true, mode: 'flash' },
   '/api/kernel-packages': { ok: true, build: '', packages: [], busy: false, message: '' },
   '/api/logs': { ok: true, source: 'daemon', logs: 'hub_daemon: started' },

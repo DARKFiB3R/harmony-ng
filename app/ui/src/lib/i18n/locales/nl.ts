@@ -1526,6 +1526,7 @@ const nl: Catalog = {
     state_stopped: 'Gestopt',
     state_disabled: 'Uitgeschakeld',
     state_incompatible: 'Update nodig',
+    state_disk_away: 'Netwerkschijf niet bereikbaar',
     state_on_demand: 'Op aanvraag',
     version: 'Versie {version}',
     restarts: {
@@ -4037,6 +4038,43 @@ const nl: Catalog = {
     copy: 'Kopiëren',
     copied: 'Tijden gekopieerd',
     copy_failed: 'De tijden konden niet worden gekopieerd',
+  },
+  net_disk: {
+    title: 'Netwerkschijf',
+    about:
+      'Een schijf in je thuisnetwerk voor pictogrammen, plug-ins, thema’s en updatedownloads, zodat de opslag van de Hub vrij blijft. Zonder de schijf werkt de Hub, maar plug-ins erop staan stil.',
+    server: 'Server',
+    host: 'Serveradres',
+    host_invalid: 'Vul een IP-adres of hostnaam in',
+    port: 'Poort',
+    port_invalid: 'Vul een poort van 1 tot 65535 in',
+    export: 'Exportnaam',
+    export_hint: 'De naam van de schijf op de NBD-server, één per Hub',
+    export_invalid: 'Vul letters, cijfers, punten, streepjes en lage streepjes in',
+    trust:
+      'Plug-ins draaien vanaf deze schijf, en de verbinding heeft geen wachtwoord en geen versleuteling: gebruik alleen een server in een vertrouwd thuisnetwerk.',
+    use: 'Deze schijf gebruiken',
+    erase: 'Wissen en gebruiken',
+    erase_title: '{name} op {host} wissen?',
+    erase_message: 'Alles op deze schijf gaat verloren.',
+    busy: 'De Hub verplaatst zijn bestanden. Dit kan een paar minuten duren.',
+    connected: 'Verbonden',
+    away: 'Niet bereikbaar',
+    space: 'Ruimte',
+    space_free: '{free} vrij van {total}',
+    turn_off: 'Niet meer gebruiken',
+    off_title: 'De netwerkschijf niet meer gebruiken?',
+    off_message: 'De Hub zet zijn pictogrammen, plug-ins en thema’s terug in zijn eigen opslag.',
+    off_away_message:
+      'De schijf antwoordt niet, dus de bestanden kunnen niet terug. Pictogrammen en plug-ins erop ontbreken tot je deze schijf weer instelt.',
+    not_ours: 'Op deze schijf staan andere gegevens. Er is niets gewijzigd.',
+    no_package:
+      'De Hub kon het stuurprogramma voor netwerkschijven niet downloaden. Controleer de internetverbinding.',
+    no_answer: 'De server antwoordt niet. {error}',
+    failed: 'De schijf kan niet worden gebruikt. {error}',
+    load_failed: 'De status kon niet worden gelezen: {error}',
+    action_failed: 'De Hub weigerde: {error}',
+    unsupported: 'Deze Hub kan geen netwerkschijf gebruiken. Er is een nieuwere Harmony-NG nodig.',
   },
   usb_boot: {
     legacy_uboot_ng:

@@ -1909,6 +1909,8 @@ export interface InstalledPlugin {
   /** False: built for another Harmony-NG or platform, so the Hub does not start it. */
   compatible: boolean;
   incompatible_reason?: string;
+  /** Its files are on the network disk, which is away: only its id is known. */
+  net_disk_away?: boolean;
   pid?: number;
   device_definition?: PluginDeviceDefinition;
   manifest?: { pairing?: PluginPairing; setup?: PluginSetup; homepage?: string; author?: string };

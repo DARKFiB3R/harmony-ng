@@ -1514,6 +1514,7 @@ const it: Catalog = {
     state_stopped: 'Arrestato',
     state_disabled: 'Disattivato',
     state_incompatible: 'Serve un aggiornamento',
+    state_disk_away: 'Disco di rete non raggiungibile',
     state_on_demand: 'Su richiesta',
     version: 'Versione {version}',
     restarts: {
@@ -4006,6 +4007,43 @@ const it: Catalog = {
     copy: 'Copia',
     copied: 'Tempi copiati',
     copy_failed: 'Impossibile copiare i tempi',
+  },
+  net_disk: {
+    title: 'Disco di rete',
+    about:
+      'Un disco nella rete domestica per icone, plugin, temi e download degli aggiornamenti, così la memoria dell’Hub resta libera. Senza il disco l’Hub funziona, ma i suoi plugin si fermano.',
+    server: 'Server',
+    host: 'Indirizzo del server',
+    host_invalid: 'Inserisci un indirizzo IP o un nome host',
+    port: 'Porta',
+    port_invalid: 'Inserisci una porta da 1 a 65535',
+    export: 'Nome di esportazione',
+    export_hint: 'Il nome del disco sul server NBD, uno per ogni Hub',
+    export_invalid: 'Inserisci lettere, cifre, punti, trattini e trattini bassi',
+    trust:
+      'I plugin vengono eseguiti da questo disco e la connessione non ha password né crittografia: usa solo un server in una rete domestica affidabile.',
+    use: 'Usa questo disco',
+    erase: 'Cancella e usa',
+    erase_title: 'Cancellare {name} su {host}?',
+    erase_message: 'Tutto il contenuto di questo disco va perso.',
+    busy: 'L’Hub sta spostando i suoi file. Può richiedere alcuni minuti.',
+    connected: 'Connesso',
+    away: 'Non raggiungibile',
+    space: 'Spazio',
+    space_free: '{free} liberi su {total}',
+    turn_off: 'Smetti di usarlo',
+    off_title: 'Smettere di usare il disco di rete?',
+    off_message: 'L’Hub riporta icone, plugin e temi nella propria memoria.',
+    off_away_message:
+      'Il disco non risponde, quindi i suoi file non si possono riportare indietro. Le icone e i plugin che contiene mancano finché non configuri di nuovo questo disco.',
+    not_ours: 'Questo disco contiene altri dati. Non è stato modificato nulla.',
+    no_package:
+      'L’Hub non ha potuto scaricare il driver per i dischi di rete. Controlla la sua connessione a internet.',
+    no_answer: 'Il server non risponde. {error}',
+    failed: 'Il disco non si può usare. {error}',
+    load_failed: 'Impossibile leggere lo stato: {error}',
+    action_failed: 'L’Hub ha rifiutato: {error}',
+    unsupported: 'Questo Hub non può usare un disco di rete. Serve un Harmony-NG più recente.',
   },
   usb_boot: {
     legacy_uboot_ng:

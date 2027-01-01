@@ -19,6 +19,7 @@
 #include "ota_source.h"
 #include "platform.h"
 #include "ota_verify.h"
+#include "icon_trim.h" /* NET_DISK_DIR */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -616,6 +617,26 @@ static int installed_remote(const char *plugin_id) {
     int remote = m && is_remote_manifest(m);
     cJSON_Delete(m);
     return remote;
+}
+
+/* A plugin folder on the network disk (payload/scripts/net_disk.sh): <id> is a link there, which
+ * leads nowhere while the disk is away. Any other link is no plugin. */
+static int on_net_disk(const char *path) {
+    char to[256];
+    ssize_t n = readlink(path, to, sizeof(to) - 1);
+    if (n <= 0) return 0;
+    to[n] = '\0';
+    return strncmp(to, NET_DISK_DIR "/plugins/", strlen(NET_DISK_DIR "/plugins/")) == 0;
+}
+
+static int net_disk_up(void) {
+    struct stat st;
+    return lstat(NET_DISK_DIR, &st) == 0;
+}
+
+/* the lstat() of path is a plugin's folder, here or on the network disk */
+static int is_plugin_tree(const char *path, const struct stat *st) {
+    return S_ISDIR(st->st_mode) || (S_ISLNK(st->st_mode) && on_net_disk(path));
 }
 
 static int is_plugin_enabled(const char *plugin_id);
@@ -1980,7 +2001,7 @@ int plugin_mgr_uninstall(const char *plugin_id) {
     char plug_dir[256];
     snprintf(plug_dir, sizeof(plug_dir), "%s/%s", HARMONY_PLUGINS_DIR, plugin_id);
     struct stat st;
-    if (stat(plug_dir, &st) != 0 || !S_ISDIR(st.st_mode)) return PLUGIN_ERR_NOT_FOUND;
+    if (lstat(plug_dir, &st) != 0 || !is_plugin_tree(plug_dir, &st)) return PLUGIN_ERR_NOT_FOUND;
     if (pthread_mutex_trylock(&s_install_lock) != 0) return PLUGIN_ERR_BUSY;
     /* no start of this plugin (watchdog, restart) while its folder goes */
     if (!busy_take(plugin_id)) {
@@ -1989,7 +2010,8 @@ int plugin_mgr_uninstall(const char *plugin_id) {
     }
 
     od_purge_id(plugin_id, "the plugin was uninstalled");
-    if (do_stop(plugin_id) != 0) {
+    int stopped = do_stop(plugin_id);
+    if (stopped != 0 && !(stopped == PLUGIN_ERR_NOT_FOUND && on_net_disk(plug_dir))) {
         busy_drop(plugin_id);
         pthread_mutex_unlock(&s_install_lock);
         return -1;
@@ -2073,7 +2095,7 @@ static int replace_plugin_dir(const char *plug_id, const char *src_dir, const ch
     recover_replaced_dir(plug_id);
     struct stat st;
     int had_old = lstat(dest_dir, &st) == 0;
-    if ((had_old ? !S_ISDIR(st.st_mode) : errno != ENOENT) ||
+    if ((had_old ? !is_plugin_tree(dest_dir, &st) : errno != ENOENT) ||
         !lstat(old_dir, &st) || errno != ENOENT || !lstat(new_dir, &st) || errno != ENOENT) {
         busy_drop(plug_id);
         if (err_msg) snprintf(err_msg, err_msg_sz, "A previous plugin update could not be recovered; check the plugin folder and try again");
@@ -2108,7 +2130,8 @@ static int replace_plugin_dir(const char *plug_id, const char *src_dir, const ch
     if (plugin_space(0, err_msg, err_msg_sz)) goto done;
     atomic_file_sync_dir(new_dir);
 
-    if (had_old && do_stop(plug_id) != 0) {
+    int stopped = had_old ? do_stop(plug_id) : 0;
+    if (stopped != 0 && !(stopped == PLUGIN_ERR_NOT_FOUND && on_net_disk(dest_dir))) {
         if (err_msg) snprintf(err_msg, err_msg_sz, "Could not stop the installed plugin");
         goto done;
     }
@@ -2190,7 +2213,7 @@ static void recover_replaced_dir(const char *id) {
     if (lstat(dest, &st) != 0) {
         if (errno != ENOENT) return;
         if (!lstat(old, &st)) {
-            if (!S_ISDIR(st.st_mode)) {
+            if (!is_plugin_tree(old, &st)) {
                 unlink(old);
                 delete_dir_recursive(nw);
                 return;
@@ -2204,9 +2227,9 @@ static void recover_replaced_dir(const char *id) {
             if (errno == ENOENT) delete_dir_recursive(nw);
             return;
         }
-    } else if (!S_ISDIR(st.st_mode)) {
+    } else if (!is_plugin_tree(dest, &st)) {
         return;
-    } else if (start_failed(dest) && !lstat(old, &st) && S_ISDIR(st.st_mode)) {
+    } else if (start_failed(dest) && !lstat(old, &st) && is_plugin_tree(old, &st)) {
         /* cut after the mark, before the version that did not start left <id> */
         delete_dir_recursive(nw);
         if (rename(dest, nw) || rename(old, dest)) return;
@@ -2298,6 +2321,8 @@ void plugin_mgr_shutdown(void) {
     }
 }
 
+static int s_net_disk, s_net_disk_changed; /* main loop only */
+
 /* Restarts of a plugin that keeps dying: 20 s, 40 s, ... up to 5 min apart */
 #define WD_SLOTS 16
 #define WD_MAX_DELAY_S 300
@@ -2335,8 +2360,28 @@ static int wd_restarts(const char *id) {
     return 0;
 }
 
+/* The plugins on the network disk when it goes: their programs would wait for pages that do not
+ * come, and the disk cannot be mounted again while one runs. nothing here waits */
+static void net_disk_plugins_stop(void) {
+    DIR *d = opendir(HARMONY_PLUGINS_DIR);
+    if (!d) return;
+    struct dirent *de;
+    while ((de = readdir(d)) != NULL) {
+        char path[300];
+        snprintf(path, sizeof(path), "%s/%s", HARMONY_PLUGINS_DIR, de->d_name);
+        if (!is_safe_plugin_id(de->d_name) || !on_net_disk(path)) continue;
+        if (take_kid(de->d_name) > 0) printf("[*] Plugin '%s' stops: the network disk is away\n", de->d_name);
+        sweep_leftovers(de->d_name, 0);
+    }
+    closedir(d);
+}
+
 /* Every second from the main loop: nothing here waits */
 void plugin_mgr_tick(void) {
+    int disk = net_disk_up();
+    if (!disk && s_net_disk) net_disk_plugins_stop();
+    if (disk != s_net_disk) s_net_disk_changed = 1; /* plugin_mgr_watchdog_tick() */
+    s_net_disk = disk;
     reap_leftovers(0);
     /* /tmp is RAM: a log over the limit starts again (plugins write it with O_APPEND). At the
      * 10 s watchdog tick a plugin writing 2 MB/s reached 19 MB first. Every log of the run
@@ -2366,10 +2411,23 @@ void plugin_mgr_watchdog_tick(void) {
 
     time_t now = time(NULL);
     time_t now_mono = mono_s();
+    int disk_back = s_net_disk_changed && s_net_disk;
+    s_net_disk_changed = 0;
     struct dirent *de;
     while ((de = readdir(d)) != NULL) {
         if (de->d_name[0] == '.') continue;
         if (!is_safe_plugin_id(de->d_name)) continue;
+        char where[300];
+        snprintf(where, sizeof(where), "%s/%s", HARMONY_PLUGINS_DIR, de->d_name);
+        if (on_net_disk(where)) {
+            if (!net_disk_up()) continue; /* started again once the disk is back */
+            if (disk_back) {
+                meta_load(de->d_name);
+                output_ids_refresh(de->d_name);
+                int w = wd_slot(de->d_name);
+                if (w >= 0) s_wd[w].restarts = s_wd[w].next_try = 0;
+            }
+        }
         plugin_meta_t meta;
         if (!meta_get(de->d_name, &meta)) meta_load(de->d_name); /* a folder put there by hand */
         if (plugin_mgr_is_on_demand(de->d_name)) {
@@ -2443,6 +2501,27 @@ cJSON *plugin_mgr_get_installed_json(void) {
         snprintf(mpath, sizeof(mpath), "%s/%s/manifest.json", HARMONY_PLUGINS_DIR, de->d_name);
         size_t flen = 0;
         char *mtxt = read_file_text_alloc(mpath, 32768, &flen);
+        mpath[strlen(mpath) - strlen("/manifest.json")] = '\0';
+        if (!mtxt && on_net_disk(mpath)) {
+            /* installed, but only the link is here: what the list needs to show it */
+            cJSON *o = cJSON_CreateObject();
+            cJSON_AddStringToObject(o, "id", de->d_name);
+            cJSON_AddStringToObject(o, "name", de->d_name);
+            cJSON_AddStringToObject(o, "version", "");
+            cJSON_AddStringToObject(o, "kind", "device");
+            cJSON_AddBoolToObject(o, "enabled", 1);
+            cJSON_AddBoolToObject(o, "running", 0);
+            cJSON_AddBoolToObject(o, "on_demand", 0);
+            cJSON_AddBoolToObject(o, "stopped", 0);
+            cJSON_AddNumberToObject(o, "restarts", 0);
+            cJSON_AddBoolToObject(o, "compatible", 0);
+            cJSON_AddStringToObject(o, "incompatible_reason", "its files are on the network disk, which does not answer");
+            cJSON_AddBoolToObject(o, "net_disk_away", 1);
+            cJSON_AddObjectToObject(o, "manifest");
+            cJSON_AddNumberToObject(o, "size_bytes", 0);
+            cJSON_AddStringToObject(o, "size_formatted", "0 B");
+            cJSON_AddItemToArray(arr, o);
+        }
         if (!mtxt) continue;
 
         cJSON *manifest = cJSON_Parse(mtxt);
