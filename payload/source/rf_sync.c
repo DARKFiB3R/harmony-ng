@@ -302,7 +302,7 @@ void rf_build_settings_push_ex(rf_frame_t *f, uint8_t slot, int bright, int time
     payload[19] = (uint8_t)(power_debug ? 1 : 2);
     payload[20] = (uint8_t)(language >= 0 && language <= 6 ? language : 0);
     payload[21] = (uint8_t)(rf_theme_name((uint8_t)theme) ? theme : 0);
-    payload[22] = (uint8_t)(rf_layout_name((uint8_t)layout) ? layout : 0);
+    payload[22] = (uint8_t)(rf_home_layout(layout) ? layout : 0);
     payload[23] = (uint8_t)((physical_nav >= RF_NAV_KEYS_NONE && physical_nav <= RF_NAV_KEYS_PER_ACTIVITY) ? physical_nav : RF_NAV_KEYS_NONE); /* RF_NAV_KEYS_* */
     int fsz = (font_size >= RF_FONT_NORMAL && font_size <= RF_FONT_XLARGE) ? font_size : RF_FONT_NORMAL;
     int key_ack = (slot >= 1 && slot <= MAX_PAIRED_REMOTES && g_slot_key_ack[slot - 1]) ? RF_SET_KEY_ACK_ENABLED : 0;
