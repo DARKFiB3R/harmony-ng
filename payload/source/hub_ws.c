@@ -230,33 +230,35 @@ void handle_ws_client_message(int cfd) {
     /* 4095 bytes for every client; 65535 for one that upgraded with an admin token while
      * authentication was on, as the Home Assistant bridge does (API.md 12.1), and then only for
      * an ha_catalog or a device_state report (below: the action is known once the frame is
-     * read). Main loop only: the
-     * large buffer is static, not on its stack. */
-    static char big[HA_BRIDGE_FRAME_MAX + 1];
+     * read). Allocated per call so idle Hubs do not reserve 64 KB in BSS. */
     char small[4096];
     int large = (ws_client_flags(cfd) & WS_FLAG_ADMIN_TOKEN) != 0;
-    char *buf = large ? big : small;
-    size_t cap = large ? sizeof(big) : sizeof(small);
+    char *big = large ? (char *)malloc(HA_BRIDGE_FRAME_MAX + 1) : NULL;
+    char *buf = big ? big : small;
+    size_t cap = big ? (HA_BRIDGE_FRAME_MAX + 1) : sizeof(small);
     int opcode = 0;
     int len = ws_read_frame(cfd, buf, cap, &opcode);
-    if (len == WS_READ_AGAIN) return; /* nothing to read after all: keep the client */
+    if (len == WS_READ_AGAIN) { free(big); return; } /* nothing to read after all: keep the client */
     if (len < 0 || opcode == WS_OP_CLOSE) {
+        free(big);
         ws_remove_client(cfd);  /* closes the socket (it used to be closed twice here) */
         return;
     }
     /* past 4095 bytes only a text frame (an ha_catalog or a device_state, checked below): a binary frame, a ping
      * or any other frame that long closes the connection, as it does for every other client */
     if (len >= (int)sizeof(small) && opcode != WS_OP_TEXT) {
+        free(big);
         ws_remove_client(cfd);
         return;
     }
 
     if (opcode == WS_OP_PING) {
         ws_send_pong(cfd, buf, (size_t)len);
+        free(big);
         return;
     }
 
-    if (opcode != WS_OP_TEXT || len == 0) return; /* pongs and other control frames: traffic only */
+    if (opcode != WS_OP_TEXT || len == 0) { free(big); return; } /* pongs and other control frames: traffic only */
 
     /* A command sent right after the REST call that ended its credential: the main loop may read
      * it before its next tick, so check here first */
@@ -266,14 +268,16 @@ void handle_ws_client_message(int cfd) {
     ws_client_use_cred(cfd, http_auth_session_use);
     ws_auth_recheck();
     /* closed by the check (the fd number may already belong to a new client) */
-    if (ws_client_gen(cfd) != gen) return;
+    if (ws_client_gen(cfd) != gen) { free(big); return; }
     int role = ws_get_client_role(cfd);
     if (role <= 0) { /* a client without a role: nothing runs without one */
+        free(big);
         ws_remove_client(cfd);
         return;
     }
 
     cJSON *root = cJSON_Parse(buf);
+    free(big);
     /* past 4095 bytes only the bridge's two large messages: a catalog (ha_catalog, 12.2) and a
      * device state report (device_state, 13.4: while an instance is stored only the bridge's
      * connection reports as ha, and a report names all its devices); any other action that long,

@@ -139,7 +139,9 @@ echo 1 > /proc/sys/vm/overcommit_memory
 
 # Hardware version & Bluetooth (skip if Bluetooth disabled)
 BT_DIS="/data/harmony/bt_disabled.conf"
-if [ ! -f "$BT_DIS" ]; then
+if [ -f /tmp/harmony_sup ]; then
+	: # hub_btstack talks to the chip itself, and hub_sup loads its PSKEYs (build/kernel6/rc.sh)
+elif [ ! -f "$BT_DIS" ]; then
 (
 	MFG_DATA=/dev/$(grep mfg /proc/mtd | cut -d: -f1)
 	HW_VERSION=$(sed -n '/hw_ver/{N N N N s/^[^0-9]*\([0-9][0-9]\)/\1/p}' $MFG_DATA 2>/dev/null)

@@ -10,8 +10,9 @@ extern "C" {
 
 /*
  * The IR protocol table of the keycode encoder (ir_encoder.c): the record types of
- * ir_protocols_gen.h, and the whole table as one set of pointers. The Hub compiles the generated
- * table in (ir_protocols_gen.h); a screen remote gets the same table from the Hub as a file
+ * ir_protocols_gen.h, and the whole table as one set of pointers. The Hub's programs map
+ * it from one shared file (ir_tables_mmap.h, built by tools/gen_ir_tables_bin.c); host builds
+ * compile it in (ir_protocols_gen.h); a screen remote gets the same table from the Hub as a file
  * (RF blob kind RF_BLOB_KIND_IR_PROTOCOLS) and loads it with ir_tables_load(), so
  * both encode a keycode the same way.
  */
@@ -108,16 +109,17 @@ void ir_tables_free(ir_tables_t *t);
 /* CRC-32 (IEEE 802.3, reflected, init and final xor 0xFFFFFFFF), the same as rf_crc32() */
 uint32_t ir_tables_crc32(const uint8_t *data, size_t len);
 
-/* The encoder's table (ir_encoder.c): the compiled one on the Hub; on a remote (built with
- * IR_TABLES_NO_BUILTIN) an empty one until ir_encoder_set_tables(). Never NULL. */
+/* The encoder's table (ir_encoder.c): the compiled one in a host build; on the Hub and on a
+ * remote (built with IR_TABLES_NO_BUILTIN) an empty one until ir_encoder_set_tables(). Never NULL. */
 const ir_tables_t *ir_encoder_tables(void);
 /* Puts t in place for the encoder (NULL: the compiled one, or the empty one) and returns the one
  * it replaces (NULL when that was the compiled or empty one), which the caller may free once no
  * encode runs with it any more. */
 const ir_tables_t *ir_encoder_set_tables(const ir_tables_t *t);
 
-/* The compiled table for a program that does not link the encoder (hub_rf packs it for the
- * remotes): ir_tables_builtin.c */
+/* The table for a program that does not link the encoder (hub_rf packs it for the remotes): the
+ * mapped file on the Hub, empty (no protocols) without it; the compiled one in a host build.
+ * ir_tables_builtin.c */
 const ir_tables_t *ir_tables_builtin(void);
 
 #ifdef __cplusplus

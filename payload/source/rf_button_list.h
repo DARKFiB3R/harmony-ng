@@ -95,6 +95,8 @@ int rf_build_button_list_ex(const cJSON *map, rf_button_entry_t *out, int max, i
                             const char *const *act_ids, int n_act_ids);
 int rf_build_button_list_opts(const cJSON *map, rf_button_entry_t *out, int max, int help_keys, int sleep_menu,
                               int favorites_cap, const char *const *act_ids, int n_act_ids);
+int rf_build_button_list_np(const cJSON *map, rf_button_entry_t *out, int max, int help_keys, int sleep_menu,
+                            int favorites_cap, int now_playing, const char *const *act_ids, int n_act_ids);
 
 /* The map entry the Hub's key lookup falls back to for a key the running activity does not bind,
  * and with no activity running (rf_keymap.c fallback_activity_obj()): "-1", else "default", else

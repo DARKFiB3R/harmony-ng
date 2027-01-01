@@ -476,13 +476,28 @@ Enables or disables the RF CC2544 daemon `hub_rf`.
 
 #### `POST /api/services/bt-toggle` or `POST /api/bt-toggle`
 Enables or disables the Bluetooth stack `hub_btstack`. Off writes `/data/harmony/bt_disabled.conf`
-and stops `hub_btstack`; the supervisor in `init.sh` keeps it stopped while the file exists. On
+and stops `hub_btstack`; the supervisor (`hub_sup`, or the loop in `init.sh`: 1.6.1) keeps it stopped while the file exists. On
 removes the file and the supervisor starts it again within about 5 s. `GET /api/services` reports
 `bt_enabled` from the file and `bt_running` from the process list.
 - **Request Body**: `{"enable": true}`
 - **Response `200 OK`**: `{"ok": true, "bt_enabled": true, "bt_running": false}`. `bt_enabled` is
   the new setting; `bt_running` is the process at the time of the answer, so right after "on" it is
   usually still `false`: read `GET /api/services` again to see the supervisor start it.
+
+#### 1.6.1 The supervisor
+The services are started, and started again when they end (after 5 s, then 10 s, up to 80 s), by
+`hub_sup` (`payload/source/hub_sup.c`) or by the loop in `init.sh`. `rc.sh` of the Linux 6.18
+system chooses at each boot:
+
+- `hub_sup`, a small program, also runs the network checks (`network_manager.sh check_once`: every
+  30 s, every 3 s while something is wrong). `hub_btstack --bcsp` then has the Bluetooth chip on
+  `/dev/ttyS0` itself: no `hci0`, `hci_uart`, `bluetooth` or `hciattach`. `/tmp/harmony_sup` marks such a
+  boot, and `/tmp/harmony_sup_go` says that `init.sh` lets the services start. `rc.sh`, PID 1,
+  starts `hub_sup` again when it ends; after five ends within a minute of the start the loop in
+  `init.sh` takes over until the next restart.
+- the loop in `init.sh`, with the kernel's Bluetooth: when the file `/data/harmony/hub_sup_disabled`
+  is there (make it over SSH, then restart the Hub), with a Bluetooth adapter besides `default`
+  (6.10), on an older root file system, and with the programs of an older version.
 
 ### 1.7 Hub Logs
 #### `GET /api/logs?source={daemon|btstack|rf|system|network}`
@@ -502,7 +517,7 @@ Returns tail (up to 12KB) of requested daemon or system log.
 (start and stop, activity switch steps and who asked for them, links, battery reports, errors; no line per key), `2`
 developer (also a line per key press, MQTT and HBUS details), `3` debug (also the
 radio frames and sync requests of hub_rf, and the debug flag below). hub_btstack only follows the
-debug flag. `init.sh` cuts `/tmp/harmony-init.log` and `/tmp/harmony-network.log` at 64 KB and keeps
+debug flag. The supervisor cuts `/tmp/harmony-init.log` and `/tmp/harmony-network.log` at 64 KB and keeps
 the last 16 KB in `<log>.1` at levels 0 and 1, at 256 KB keeping 64 KB at levels 2 and 3;
 `GET /api/logs` adds the end of `<log>.1` when the live file holds less than 12 KB. Going back
 from level 2 or 3 to 0 or 1 cuts a log over 64 KB at the next check (within 20 s): fetch the log
@@ -1556,7 +1571,10 @@ again for the time that is set, else without a limit), `btReconnectDelaySec`, `b
 `mqttPulseMs` (milliseconds, default 1000); only `POST /api/device-mqtt-test` also takes `mqttPulse`.
 With `btAutoReconnect` on, the Hub connects the host when an activity that uses the device becomes
 the current one, and after a command to the device. Help, a restart of the activity and asking for
-the running activity again connect a host that is not connected as well. A device with a
+the running activity again connect a host that is not connected as well. With `btAutoReconnect` set
+to `0`/`false`, the Hub does not reconnect the host automatically on Hub restart, when the host's
+link closes, or when pairing mode ends — it connects on demand when a command or button press is sent
+to the device. A device with a
 `btTriggerCommandName` waits for that command instead, which may be a step of the start itself; a
 step counts only in an activity that uses the device. A power off during `btReconnectDelaySec` ends the
 wait, and the host is not connected. A command to the device itself connects its host too.
@@ -1576,9 +1594,16 @@ A Bluetooth host can also carry its own advertised identity (6.2, `hub_btstack` 
   `40` ms. `hub_btstack` reads it from `devices.json` on file change (no restart needed). Explicit
   holds (`KEYDOWN`, `KBD_DOWN`, `CONSUMER_DOWN`, `PS3_DOWN`) still stay down up to `10 s`. A value
   outside `10` to `1000` or of the wrong type answers `400`.
+- `btKeepBond`: boolean (also accepts `0`/`1` or `"true"`/`"false"`/`"0"`/`"1"`). When `true`,
+  `hub_btstack` keeps the local SSP bonding flag even if this host sends `auth_req=0x00` (No
+  Bonding) during Secure Simple Pairing, so both sides persist the link key for reconnects.
+  Default when absent, `null`, `""`, or `false` is off (`false` is not stored). Invalid values
+  answer `400`. `hub_btstack` reads it from `devices.json` on file change (no restart needed).
+  For initial pairing before the host's `bdaddr` is known, pass `"keepBond": true` to
+  `POST /api/bt-pairing` (6.2).
 
 `null` or `""` on `btName` removes it, so the default applies again; `null` or `""` on
-`btVendorId`, `btProductId` or `btKeyHoldMs` does the same for its default. A value that cannot be used answers
+`btVendorId`, `btProductId`, `btKeyHoldMs` or `btKeepBond` does the same for its default. A value that cannot be used answers
 `400`. A device template sends these fields through its `bt.settings` (`vendor_id`, `product_id`,
 `name`, harmony-ng-plugins `devices/README.md`); the Hub checks them like any save. A host usually keeps the SDP records it
 read while pairing: after changing them, pair the host again (or make it read the records again).
@@ -4253,7 +4278,8 @@ Puts hub HID keyboard emulator into pairing/discoverable mode for target device.
     "name": "Harmony Keyboard",
     "deviceId": "70321456",
     "profile": "keyboard",
-    "pages": ["keyboard", "media", "mouse"]
+    "pages": ["keyboard", "media", "mouse"],
+    "keepBond": false
   }
   ```
   - `deviceId` (read from `targetDev` first, when the body has it): the device the new host is
@@ -4281,13 +4307,18 @@ Puts hub HID keyboard emulator into pairing/discoverable mode for target device.
     (`hosts[].paired_pages`, the report IDs of its descriptor) and the pages switched on
     (`hosts[].pages`, within those), in `/data/harmony/bt_host_profiles`; `POST /api/bt-connect`
     changes the pages switched on.
+  - `keepBond` (optional boolean, default `false`): when `true`, `hub_btstack` keeps the local SSP
+    bonding flag for this pairing session even if the host sends `auth_req=0x00` (No Bonding), so
+    both sides persist the link key. Useful during initial pairing before the host's `bdaddr` is
+    stored in `devices.json` (pair with `btKeepBond: true` on the device for later re-pairings).
   - Turning pairing mode on disconnects the connected hosts (their link keys are kept). It ends by
     itself after 180 s, or with `"enable": false`.
 - **Response `200 OK`**: `{"ok": true, "pairing": true, "profile": "keyboard", "pages": ["keyboard", "media"]}`
-  (`pages` for the `keyboard` profile, in the shape of the request and of `hosts[].pages`)
+  (`pages` for the `keyboard` profile, in the shape of the request and of `hosts[].pages`; `keepBond: true` when enabled)
 - **Error `400`**: `"enable": true` without a target device
   (`"Target device is required for Bluetooth pairing"`), a `profile` other than `keyboard`
-  and `ps3`, or `pages` that is not a non-empty array of `keyboard`, `media`, `mouse`.
+  and `ps3`, `pages` that is not a non-empty array of `keyboard`, `media`, `mouse`, or a
+  non-boolean `keepBond`.
 
 ### 6.2a Pairing PIN
 #### `POST /api/bt-pairing-pin`
@@ -4670,7 +4701,7 @@ came (one sent before `hub_daemon` listened), and every 30 s anyway (a lost last
 gap). An older `hub_btstack` ignores the word. A `HELLO` with another process id ends every
 request of the old process (no answer comes for them), and `hub_daemon` checks once a second that
 the process of the last `HELLO` still runs: when it is gone, its links are unknown and no ids are
-added until the next `HELLO` (`init.sh` restarts `hub_btstack` within seconds). Request ids start
+added until the next `HELLO` (the supervisor restarts `hub_btstack` within seconds). Request ids start
 from a different number in every `hub_daemon` run, and `hub_btstack` drops a request whose id
 comes again, so a reply meant for the `hub_daemon` before never answers a new request.
 
@@ -4800,7 +4831,8 @@ address), `manufacturer` and `roles`.
 `configured`: the file exists. `running`, `state`, `manufacturer` (the controller's company id;
 `page` needs 10 CSR, 15 Broadcom, 305 Cypress or 9 Infineon), `local_addr` and `hci_in_use` come
 from each instance's status file. `present` lists every `hciN` (bus `usb`, `uart`, `sdio`, ...),
-with the adapter it is (by address, else by `hci`) or `null`.
+with the adapter it is (by address, else by `hci`) or `null`. With `hub_sup` the kernel has none: the
+Hub's own chip is listed as `hci0`, with the address `hub_btstack` read from it.
 
 **POST `/api/bt/adapters`** (admin): the object of `bt_adapters.json` (`adapters`, `roles`). It is
 checked as `hub_btstack` checks the file (`400` with the reason otherwise), saved normalized
@@ -4810,8 +4842,9 @@ once; each adapter's `hub_btstack` is started or stopped by the supervisor.
 A backup (9) holds the link keys of the `default` instance only: hosts paired with another
 adapter are paired again after a restore.
 
-**Starting the instances.** On a Hub, `init.sh` runs `default` as always (the CSR chip, attached
-over the UART) and starts `hub_btstack --instance <id>` for every other id
+**Starting the instances.** Without another adapter, `hub_sup` runs `default`, which talks to the CSR
+chip on the UART itself (1.6.1). With one, from the next restart of the Hub, `init.sh` runs `default`
+(the chip attached to the kernel over the UART) and starts `hub_btstack --instance <id>` for every other id
 `hub_btstack --list-instances` prints, each with its own restart backoff. A USB adapter that is
 not plugged in makes its instance exit (code 3); it is tried again at the backoff (up to 80 s).
 When `bt_adapters.json` changes every `hub_btstack` is restarted (each reads its roles at its
@@ -7523,15 +7556,12 @@ With authentication on, each request is checked before its route runs:
 - **`user` role**: only the routes below; any other route, method or alias answers `403`
   `{"ok":false,"error":"Forbidden: Admin access required"}`. The check compares the exact path, so
   an alias that is not listed (for example `/api/interlock-reset`, `/api/activity-reset`,
-  `/ir/commands-batch`) needs the admin role even when its twin is listed. (When built with
-  `HARMONY_NOW_PLAYING_V2=1`, capability `now_playing`, `GET /api/media/now-playing`,
-  `GET /api/media/cover/<hash>`, `POST /api/media/control`, and WebSocket actions `media_control`
-  and `media_watch` are also permitted for `user`.)
+  `/ir/commands-batch`) needs the admin role even when its twin is listed.
 
   | Method | Paths |
   | --- | --- |
-  | `GET`, `HEAD` | `/api/status`, `/api/auth/me`, `/api/auth/tokens` (11.6, own tokens only), `/api/activities`, `/api/sequences` (`GET` only), `/api/activity`, `/api/current_activity`, `/api/devices`, `/api/inventory`, `/api/ha-bridge`, `/api/ha-bridge/icons`, `/api/device-state` (13.5), `/api/activity/help` (4.11), `/api/icons`, `/api/icons/...`, `/api/icons/archive`, `/api/custom-icons`, `/api/plugins/app-themes` (PLUGINS.md), `/api/ui-remote-layout`, `/api/sleep-timer` (4.4a), `/api/rf/layer` (`GET` only), `/api/activity-keys` (`GET` only), `/api/favorites` (`GET` only), `/api/hubs` (`GET` only), `/assets/...` |
-  | `POST` | `/api/auth/logout`, `/api/auth/tokens` (11.6, own tokens only), `/api/activity`, `/api/activity-start`, `/api/activity-stop`, `/api/activity-restart` (4.3b), `/api/poweroff`, `/api/activity-cancel`, `/api/activity/step-answer` (4.3a), `/api/device-power` (4.4b), `/api/activity/help/fix` (4.11), `/api/sleep-timer` (4.4a), `/api/sequences/run`, `/api/ir-send`, `/ir/send`, `/api/ir-raw`, `/api/button-press`, `/api/mqtt-publish`, `/api/bt-key`, `/api/bt-text`, `/api/bt-mouse`, `/api/v1/bt/mouse`, `/api/rf/layer`, `/api/activity-key`, `/api/favorite` |
+  | `GET`, `HEAD` | `/api/status`, `/api/auth/me`, `/api/auth/tokens` (11.6, own tokens only), `/api/activities`, `/api/sequences` (`GET` only), `/api/activity`, `/api/current_activity`, `/api/devices`, `/api/inventory`, `/api/ha-bridge`, `/api/ha-bridge/icons`, `/api/device-state` (13.5), `/api/media/now-playing`, `/api/media/cover/...`, `/api/activity/help` (4.11), `/api/icons`, `/api/icons/...`, `/api/icons/archive`, `/api/custom-icons`, `/api/plugins/app-themes` (PLUGINS.md), `/api/ui-remote-layout`, `/api/sleep-timer` (4.4a), `/api/rf/layer` (`GET` only), `/api/activity-keys` (`GET` only), `/api/favorites` (`GET` only), `/api/hubs` (`GET` only), `/assets/...` |
+  | `POST` | `/api/auth/logout`, `/api/auth/tokens` (11.6, own tokens only), `/api/activity`, `/api/activity-start`, `/api/activity-stop`, `/api/activity-restart` (4.3b), `/api/poweroff`, `/api/activity-cancel`, `/api/activity/step-answer` (4.3a), `/api/device-power` (4.4b), `/api/activity/help/fix` (4.11), `/api/sleep-timer` (4.4a), `/api/sequences/run`, `/api/ir-send`, `/ir/send`, `/api/ir-raw`, `/api/button-press`, `/api/mqtt-publish`, `/api/bt-key`, `/api/bt-text`, `/api/bt-mouse`, `/api/v1/bt/mouse`, `/api/rf/layer`, `/api/activity-key`, `/api/favorite`, `/api/media/control` |
   | `DELETE` | `/api/auth/tokens` (11.6, own tokens only), `/api/sleep-timer` (4.4a) |
 
   `/api/bt-key` and `/api/bt-text` are not REST routes: the two entries only decide whether a
@@ -7544,7 +7574,7 @@ With authentication on, each request is checked before its route runs:
   `cancel_activity`/`reset_interlock` (`/api/activity-cancel`), `device_power`
   (`/api/device-power`), `activity_step_answer` (`/api/activity/step-answer`), `activity_help_fix` (`/api/activity/help/fix`), `activity_help_list`
   (twin `GET /api/activity/help`, in the `GET` row), `bt_key`, `bt_text`, `bt_mouse`, `ir_raw`, `activity_key`
-  (`/api/activity-key`), `favorite` (`/api/favorite`), and `get_sleep_timer` and `sleep_timer`
+  (`/api/activity-key`), `favorite` (`/api/favorite`), `media_control` (`/api/media/control`), `media_watch`, and `get_sleep_timer` and `sleep_timer`
   (`GET` and `POST /api/sleep-timer`). `ir_capture`, `rf_wake`, `rf_sleep`, `sync`, `update_check`, `update_apply`, `update_channel`,
   `activity_help`, `activity_help_answer` and `device_state` (13.4, twin `POST /api/device-state`,
   which is admin only like every route not in the `POST` row) are admin only, and so is

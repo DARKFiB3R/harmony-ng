@@ -9,6 +9,7 @@ updates/harmony_clearpad.ko
 updates/harmony_tps6507x.ko
 updates/harmony_drv2605.ko
 updates/harmony_cc2544.ko
+updates/harmony_cc2544_prog.ko
 updates/harmony_juniper_pm.ko
 updates/harmony_ir.ko
 updates/harmony_stc3115.ko

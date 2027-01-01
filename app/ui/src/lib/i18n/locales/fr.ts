@@ -2554,6 +2554,9 @@ const fr: Catalog = {
     bt_key_hold_hint:
       'Durée pendant laquelle chaque appui Bluetooth reste enfoncé avant relâchement (10–1000 ms, 40 ms par défaut). Ne modifie pas les appuis longs explicites.',
     bt_key_hold_invalid: 'Saisissez un nombre entier entre 10 et 1000 ms.',
+    bt_keep_bond: 'Conserver l’appairage même si l’hôte n’en demande pas',
+    bt_keep_bond_detail:
+      'Conserve l’indicateur d’appairage SSP du Hub si cet hôte envoie « sans appairage » lors du jumelage, afin que les deux côtés enregistrent la clé de liaison.',
     calibrate: 'Mesurer le délai',
     calibrate_intro:
       'Éteignez l’appareil puis lancez : le Hub envoie la commande ci-dessous et mesure le temps que l’hôte met à se connecter.',
@@ -3742,6 +3745,9 @@ const fr: Catalog = {
     pages: 'Ce que le Hub envoie à l’hôte',
     pages_hint:
       'Clavier, touches de télécommande et multimédia (flèches, volume, lecture) et souris. Laissez le clavier désactivé pour une TV qui masque son clavier à l’écran quand un clavier est connecté.',
+    keep_bond: 'Conserver l’appairage même si l’hôte n’en demande pas',
+    keep_bond_detail:
+      'Conserve l’indicateur d’appairage SSP du Hub si l’hôte envoie « sans appairage » pendant ce jumelage, afin que les deux côtés enregistrent la clé de liaison.',
     page_keyboard: 'Clavier',
     page_media: 'Touches télécommande et multimédia',
     page_mouse: 'Souris',

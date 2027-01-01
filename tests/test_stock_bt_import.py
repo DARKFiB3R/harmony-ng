@@ -460,6 +460,14 @@ class ApplyTest(unittest.TestCase):
             f"#!/bin/sh\necho 'hci0:\tType: UART'\necho '\tBD Address: {ADAPTER}  ACL MTU: 1021:8'\n")
         self.assertEqual(sbi.hub_bt_addr(hub), ADAPTER)
 
+    def test_the_address_when_hub_btstack_has_the_chip(self):
+        # hub_sup: no hci0
+        hub = self.hub(bt_addr=None)
+        hub.path("/tmp/hub_btstack_status.json").write_text(f'{{\n  "pid": 1,\n  "addr": "{ADAPTER}",\n  "hosts": []\n}}\n')
+        self.assertEqual(sbi.hub_bt_addr(hub), "", "left by an earlier boot's service")
+        hub.path("/tmp/harmony_sup").touch()
+        self.assertEqual(sbi.hub_bt_addr(hub), ADAPTER)
+
     def test_no_answer_in_time_is_a_lost_link(self):
         hub = sbi.Hub.__new__(sbi.Hub)
         hub.base = ["ssh", "hub"]

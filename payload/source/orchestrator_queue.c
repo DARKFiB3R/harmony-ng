@@ -142,7 +142,10 @@ static int command_uses_bt(const char *dev, const char *id, const char *name, co
     cJSON *cmd = hw_device_command_copy_ref(dev, 0, id, name, transport, plugin);
     const char *code = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(cmd, "keyCode"));
     if (!code || !code[0]) code = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(cmd, "raw"));
-    int bt = code && strncmp(code, BT_SCRIPT_PREFIX, BT_SCRIPT_PREFIX_LEN) == 0;
+    int bt = code && (strncmp(code, BT_SCRIPT_PREFIX, BT_SCRIPT_PREFIX_LEN) == 0 ||
+                      strncasecmp(code, "HID:", 4) == 0 ||
+                      strncasecmp(code, "G:HID", 5) == 0 ||
+                      strncasecmp(code, "PS3:", 4) == 0);
     hw_macro_step_t ms[HW_MACRO_MAX_STEPS];
     int n = bt || in_macro ? 0 : hw_macro_parse_steps(cmd, ms, HW_MACRO_MAX_STEPS);
     cJSON_Delete(cmd);
@@ -154,10 +157,12 @@ static int command_uses_bt(const char *dev, const char *id, const char *name, co
 /* 1 when a step in steps[from..to) goes to dev over Bluetooth: its link has to stay open for it */
 static int power_steps_use_bt(const orch_step_t *steps, size_t from, size_t to, const struct ir_device *dev) {
     for (size_t k = from; k < to; k++) {
-        if (steps[k].device_id[0] && strcmp(steps[k].device_id, dev->id) != 0) continue;
+        const char *did = (!steps[k].device_id[0] || strcmp(steps[k].device_id, "0") == 0)
+                              ? dev->id : steps[k].device_id;
+        if (strcmp(did, dev->id) != 0) continue;
         if (steps[k].type == STEP_ACT_BTHID) return 1;
         if (steps[k].type == STEP_ACT_DEVICE_CMD &&
-            command_uses_bt(steps[k].device_id, steps[k].command_id, steps[k].command_name, steps[k].transport,
+            command_uses_bt(did, steps[k].command_id, steps[k].command_name, steps[k].transport,
                             steps[k].plugin, 0))
             return 1;
     }

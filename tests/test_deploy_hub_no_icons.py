@@ -38,7 +38,7 @@ sys.path.insert(0, str(REPO_DIR / "tests"))
 
 import deploy_hub  # noqa: E402
 
-QUESTION = "Build icons.tar.gz now"
+QUESTION = "Your Hub's configuration needs"
 
 
 class Recorder:
@@ -68,7 +68,7 @@ class DeployNoIcons(unittest.TestCase):
             payload = self.tmp / "icon.png"
             payload.write_bytes(b"png")
             with tarfile.open(path, "w:gz") as tar:
-                tar.add(payload, arcname="icon.png")
+                tar.add(payload, arcname="home.png")
         return path
 
     def run_icons(self, no_icons: bool, dry_run: bool = False, archive: bool = False,
@@ -100,6 +100,7 @@ class DeployNoIcons(unittest.TestCase):
             return reply
 
         d.deploy_file_if_changed = upload
+        d.upload = upload
         out = io.StringIO()
         with mock.patch.object(deploy_hub.subprocess, "run", side_effect=fake_run), \
              mock.patch("builtins.input", side_effect=fake_input), \
@@ -130,7 +131,9 @@ class DeployNoIcons(unittest.TestCase):
         rec = self.run_icons(no_icons=True, archive=True)
         self.assertEqual(rec.questions, [])
         self.assertFalse(rec.extracted)
-        self.assertIn(("icons.tar.gz", "/cache/icons.tar.gz"), rec.uploads, rec.output)
+        self.assertIn(("stock_icons_subset.tar.gz", "/tmp/stock_icons_subset.tar.gz"), rec.uploads, rec.output)
+        self.assertNotIn(("icons.tar.gz", "/cache/icons.tar.gz"), rec.uploads, rec.output)
+        self.assertTrue(any("tar -xzf '/tmp/stock_icons_subset.tar.gz' -C /data/harmony/stock_icons" in c for c in rec.ssh), rec.ssh)
 
     def test_dry_run_with_the_option_does_not_ask_nor_offer(self):
         rec = self.run_icons(no_icons=True, dry_run=True)
@@ -141,7 +144,7 @@ class DeployNoIcons(unittest.TestCase):
 
     def test_dry_run_without_the_option_says_it_would_offer(self):
         rec = self.run_icons(no_icons=False, dry_run=True)
-        self.assertIn("would offer to build it", rec.output)
+        self.assertIn("would offer to download and transfer only", rec.output)
         self.assertEqual(rec.questions, [])
 
     def test_the_hub_has_its_icons_nothing_is_asked_nor_uploaded(self):
@@ -185,9 +188,11 @@ class DeployNoIcons(unittest.TestCase):
         self.assertIn(("icons.tar.gz", "/cache/icons.tar.gz"), rec.uploads, rec.output)
         self.assertTrue(any("echo 1 > /data/harmony/icons_keep" in c for c in rec.ssh), rec.ssh)
 
-    def test_needed_uploads_without_the_mark(self):
+    def test_needed_uploads_subset_without_full_archive_or_mark(self):
         rec = self.run_icons(no_icons=False, archive=True, need="needed")
-        self.assertIn(("icons.tar.gz", "/cache/icons.tar.gz"), rec.uploads, rec.output)
+        self.assertIn(("stock_icons_subset.tar.gz", "/tmp/stock_icons_subset.tar.gz"), rec.uploads, rec.output)
+        self.assertIn("Transferred 1 needed icon(s)", rec.output)
+        self.assertNotIn(("icons.tar.gz", "/cache/icons.tar.gz"), rec.uploads, rec.output)
         self.assertFalse(any("echo 1 > /data/harmony/icons_keep" in c for c in rec.ssh), rec.ssh)
 
     def run_main(self, *extra: str) -> dict:

@@ -29,6 +29,8 @@
 
 int g_log_level = 0;
 
+void http_api_media_ws_close(int fd) { (void)fd; }
+
 static int g_fail = 0;
 static void check(const char *name, int ok) {
     printf("  %s %s\n", ok ? "PASS" : "FAIL", name);

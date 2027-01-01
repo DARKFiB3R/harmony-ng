@@ -71,6 +71,8 @@ int rf_send_frame_acked(rf_frame_t *f, int timeout_ms) {
 }
 int rf_write_cmd(const uint8_t *cmd, size_t len) { (void)cmd; (void)len; return 0; }
 void rf_pending_settings_sent(uint8_t slot) { (void)slot; }
+void rf_now_playing_poll(void) {}
+void rf_now_playing_abort_cover_wait(int timeout_ms) { (void)timeout_ms; }
 unsigned rf_radio_queued(uint8_t slot, uint32_t *reports) { (void)slot; if (reports) *reports = 0; return 0; }
 void rf_radio_queue_reset(uint8_t slot) { (void)slot; }
 bool rf_radio_pairs(void) { return false; }

@@ -27,6 +27,9 @@ on:
       - 'tools/backup_skip.py'
       - 'tools/diagnose.py'
       - 'tools/progress.py'
+      - 'tools/icon_subset.py'
+      - 'tools/network_conflict.py'
+      - 'tools/host_usb_stick.py'
       - 'docs/INSTALL_HUB_EVENTS.md'
       # the logos the window shows
       - 'docs/images/logo.png'

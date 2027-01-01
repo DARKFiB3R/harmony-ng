@@ -2478,6 +2478,9 @@ const en = {
     bt_key_hold_hint:
       'How long each Bluetooth tap stays pressed before release (10–1000 ms, default 40 ms). Does not affect explicit holds.',
     bt_key_hold_invalid: 'Enter a whole number between 10 and 1000 ms.',
+    bt_keep_bond: 'Keep bond when host asks for none',
+    bt_keep_bond_detail:
+      'Keep the Hub’s SSP bonding flag if this host sends no-bonding during pairing, so both sides save the link key.',
     calibrate: 'Measure the delay',
     calibrate_intro:
       'Turn the device off, then start: the Hub sends the command below and times how long the host takes to connect.',
@@ -3627,6 +3630,9 @@ const en = {
     pages: 'What the Hub sends the host',
     pages_hint:
       'Keyboard, remote and media keys (arrows, volume, playback), and mouse. Leave the keyboard off for a TV that hides its on-screen keyboard while a keyboard is connected.',
+    keep_bond: 'Keep bond when host asks for none',
+    keep_bond_detail:
+      'Keep the Hub’s SSP bonding flag if the host sends no-bonding during this pairing, so both sides save the link key.',
     page_keyboard: 'Keyboard',
     page_media: 'Remote and media keys',
     page_mouse: 'Mouse',

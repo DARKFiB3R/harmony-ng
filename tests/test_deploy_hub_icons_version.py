@@ -57,12 +57,12 @@ class IconArchive(unittest.TestCase):
             with self.subTest(md5=md5):
                 text, asked = self.run_step(self.make(md5))
                 self.assertEqual(len(asked), 1)
-                self.assertIn("Build icons.tar.gz now", asked[0])
+                self.assertIn("Your Hub's configuration needs", asked[0])
 
     def test_dry_run_without_an_archive_says_it_would_ask(self):
         text, asked = self.run_step(self.make(None, dry_run=True))
         self.assertEqual(asked, [])
-        self.assertIn("would offer to build it", text)
+        self.assertIn("would offer to download and transfer only", text)
 
 
 class VersionSync(unittest.TestCase):

@@ -2541,6 +2541,9 @@ const nl: Catalog = {
     bt_key_hold_hint:
       'Hoe lang elke Bluetooth-toetsdruk ingedrukt blijft vóór loslaten (10–1000 ms, standaard 40 ms). Heeft geen invloed op expliciet ingedrukt houden.',
     bt_key_hold_invalid: 'Voer een geheel getal tussen 10 en 1000 ms in.',
+    bt_keep_bond: 'Koppeling behouden als de host er geen vraagt',
+    bt_keep_bond_detail:
+      'Behoudt de SSP-koppelingsvlag van de Hub als deze host tijdens het koppelen geen koppeling meldt, zodat beide kanten de sleutel opslaan.',
     calibrate: 'Wachttijd meten',
     calibrate_intro:
       'Zet het apparaat uit en start: de Hub stuurt het commando hieronder en meet hoe lang de host nodig heeft om te verbinden.',
@@ -3727,6 +3730,9 @@ const nl: Catalog = {
     pages: 'Wat de Hub naar de host stuurt',
     pages_hint:
       'Toetsenbord, afstandsbedienings- en mediatoetsen (pijlen, volume, afspelen) en muis. Laat het toetsenbord uit voor een tv die zijn schermtoetsenbord verbergt zolang er een toetsenbord verbonden is.',
+    keep_bond: 'Koppeling behouden als de host er geen vraagt',
+    keep_bond_detail:
+      'Behoudt de SSP-koppelingsvlag van de Hub als de host tijdens deze koppeling geen koppeling meldt, zodat beide kanten de sleutel opslaan.',
     page_keyboard: 'Toetsenbord',
     page_media: 'Afstandsbedienings- en mediatoetsen',
     page_mouse: 'Muis',

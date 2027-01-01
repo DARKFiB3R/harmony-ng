@@ -1013,8 +1013,8 @@ void send_version_report_rf(void) {
      * RF_CAP9_*; payload[10]: the remote plugin (app) API, payload[11]: the theme package API (0 on
      * the stock kernel).
      * payload[8] belongs to another capability (HARMONY_RF_PROTOCOL.md 5.1) and stays 0. */
-    payload[7] = (uint8_t)((RF_CAP_NAV_KEYS | RF_CAP_UI_STATE | RF_CAP_HA_DEVICES | RF_CAP_PLUGIN_CONTROLS |
-                            RF_CAP_KEY_FEEDBACK | remote_ir_caps()) >> 16);
+    payload[7] = (uint8_t)((RF_CAP_NAV_KEYS | RF_CAP_UI_STATE | RF_CAP_HA_DEVICES | RF_CAP_NOW_PLAYING |
+                            RF_CAP_PLUGIN_CONTROLS | RF_CAP_KEY_FEEDBACK | remote_ir_caps()) >> 16);
     payload[9] = RF_CAP9_DEVICE_ICONS | RF_CAP9_STEP_STATE | RF_CAP9_RECEIVER | RF_CAP9_HA_LIGHT_COLOR |
                  RF_CAP9_HA_OWN_ORDER | RF_CAP9_HA_CLIMATE | RF_CAP9_ACT_PAGES | RF_CAP9_ACT_APPS;
     payload[10] = remote_plugin_api_version();

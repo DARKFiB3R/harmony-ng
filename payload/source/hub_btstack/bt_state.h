@@ -189,6 +189,8 @@ extern bool g_host_pairing;
 extern uint8_t g_pairing_profile;
 /* BT_PAGE_* the current pairing session offers (pair_host_on pages=...) */
 extern uint8_t g_pairing_pages;
+/* Keep local SSP bonding flag when peer sends auth_req=0x00 (pair_host_on keep_bond=1) */
+extern bool g_pairing_keep_bond;
 extern bool g_pairing_new_key_valid;
 extern bd_addr_t g_pairing_new_key_addr;
 extern char g_host_name[64];

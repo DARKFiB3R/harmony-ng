@@ -98,7 +98,7 @@ bool remote_stream_active(void) {
 void remote_stream_tick(uint64_t now_ms) {
     if (!s_stream_active || ms_since(now_ms, s_stream_last_ms) < STREAM_QUIET_MS) return;
     s_stream_active = false;
-    if (!g_is_ota_updating && !remote_blob_streaming() && !remote_plugin_blob_active()) remote_rf_set_power_mode(RF_PM_ACTIVE);
+    if (!g_is_ota_updating && !remote_cover_stream_active() && !remote_blob_streaming() && !remote_plugin_blob_active()) remote_rf_set_power_mode(RF_PM_ACTIVE);
     printf("[*] Streamed config push ended (%u frames in order)\n", (unsigned)s_stream_contig);
 }
 
@@ -249,8 +249,365 @@ static void handle_receiver_frame(const rf_frame_t *f) {
     g_receiver = stage;
     if (g_screen_on) g_screen_dirty = true;
 }
+/* ---- Now Playing (RF_MSG_NOW_PLAYING 0x3F & RF_MSG_MEDIA_CONTROL 0x48) ---- */
+
+static uint32_t np_get_u24_le(const uint8_t *p) {
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16);
+}
+
+static uint32_t utf8_next_cp(const unsigned char **pp) {
+    const unsigned char *p = *pp;
+    if (*p == 0) return 0;
+    if (*p < 0x80) { *pp = p + 1; return *p; }
+    if ((*p & 0xE0) == 0xC0 && (p[1] & 0xC0) == 0x80) {
+        *pp = p + 2;
+        return ((uint32_t)(p[0] & 0x1F) << 6) | (uint32_t)(p[1] & 0x3F);
+    }
+    if ((*p & 0xF0) == 0xE0 && (p[1] & 0xC0) == 0x80 && (p[2] & 0xC0) == 0x80) {
+        *pp = p + 3;
+        return ((uint32_t)(p[0] & 0x0F) << 12) | ((uint32_t)(p[1] & 0x3F) << 6) | (uint32_t)(p[2] & 0x3F);
+    }
+    if ((*p & 0xF8) == 0xF0 && (p[1] & 0xC0) == 0x80 && (p[2] & 0xC0) == 0x80 && (p[3] & 0xC0) == 0x80) {
+        *pp = p + 4;
+        return ((uint32_t)(p[0] & 0x07) << 18) | ((uint32_t)(p[1] & 0x3F) << 12) |
+               ((uint32_t)(p[2] & 0x3F) << 6) | (uint32_t)(p[3] & 0x3F);
+    }
+    *pp = p + 1;
+    return 0xFFFD;
+}
+
+/* Fold Latin Extended-A (U+0100..U+017F) and typographic quotes/dashes/ellipsis to ASCII
+ * (docs/NOW_PLAYING_DESIGN.md section 7). */
+static const char *fold_cp_ascii(uint32_t cp) {
+    if (cp >= 0x0100 && cp <= 0x017F) {
+        static const char *const ext_a[128] = {
+            "A","a","A","a","A","a","C","c","C","c","C","c","C","c","D","d",
+            "D","d","E","e","E","e","E","e","E","e","E","e","G","g","G","g",
+            "G","g","G","g","H","h","H","h","I","i","I","i","I","i","I","i",
+            "I","i","IJ","ij","J","j","K","k","k","L","l","L","l","L","l","L",
+            "l","L","l","N","n","N","n","N","n","n","N","n","O","o","O","o",
+            "O","o","OE","oe","R","r","R","r","R","r","S","s","S","s","S","s",
+            "S","s","T","t","T","t","T","t","U","u","U","u","U","u","U","u",
+            "U","u","U","u","W","w","Y","y","Y","Z","z","Z","z","Z","z","s"
+        };
+        return ext_a[cp - 0x0100];
+    }
+    switch (cp) {
+        case 0x2018: case 0x2019: case 0x201A: case 0x2032: return "'";
+        case 0x201C: case 0x201D: case 0x201E: case 0x2033: return "\"";
+        case 0x2010: case 0x2011: case 0x2012: case 0x2013: case 0x2014: case 0x2015: case 0x2212: return "-";
+        case 0x2026: return "...";
+        case 0x00A0: return " ";
+        default: return NULL;
+    }
+}
+
+void rf_np_fold_text(char *dst, size_t dst_sz, const char *src) {
+    if (!dst || dst_sz == 0) return;
+    size_t out = 0;
+    const unsigned char *p = (const unsigned char *)(src ? src : "");
+    while (*p && out + 1 < dst_sz) {
+        const unsigned char *prev = p;
+        uint32_t cp = utf8_next_cp(&p);
+        const char *rep = fold_cp_ascii(cp);
+        if (rep) {
+            size_t rl = strlen(rep);
+            if (out + rl >= dst_sz) break;
+            memcpy(dst + out, rep, rl);
+            out += rl;
+        } else {
+            size_t cl = (size_t)(p - prev);
+            if (out + cl >= dst_sz) break;
+            memcpy(dst + out, prev, cl);
+            out += cl;
+        }
+    }
+    dst[out] = '\0';
+}
+
+int rf_np_has_unrenderable(const char *s) {
+    const unsigned char *p = (const unsigned char *)(s ? s : "");
+    while (*p) {
+        uint32_t cp = utf8_next_cp(&p);
+        if (cp == 0xFFFD) return 1;
+        if (cp >= 0x20 && cp <= 0x7E) continue;
+        if (cp >= 0xA0 && cp <= 0xFF) continue;
+        return 1;
+    }
+    return 0;
+}
+
+static struct {
+    bool valid;
+    uint8_t gen;
+    char title[RF_NP_TEXT_MAX + 1];
+    char title0[RF_NP_TEXT_PART + 1];
+    char title1[RF_NP_TEXT_PART + 1];
+    char artist0[RF_NP_TEXT_PART + 1];
+    char artist1[RF_NP_TEXT_PART + 1];
+    char app[RF_NP_APP_MAX + 1];
+} s_np_stage;
+
+static bool s_np_shown_valid = false;
+static uint8_t s_np_shown_gen = 0;
+
+static struct {
+    bool inflight;
+    uint8_t counter;
+    uint8_t seq;
+    uint8_t tries;
+    uint64_t sent_ms;
+    rf_frame_t frame;
+} s_mc_tx;
+
+static pthread_mutex_t s_mc_lock = PTHREAD_MUTEX_INITIALIZER;
+
+static void np_apply_part_buf(char *dst, size_t dst_sz, const uint8_t *src, uint8_t len) {
+    if (len > RF_NP_TEXT_PART) len = RF_NP_TEXT_PART;
+    if (len >= dst_sz) len = (uint8_t)(dst_sz - 1);
+    if (len) memcpy(dst, src, len);
+    dst[len] = '\0';
+}
+
+static void np_join_parts(char *dst, size_t dst_sz, const char *p0, const char *p1) {
+    char raw[RF_NP_TEXT_MAX + 1];
+    snprintf(raw, sizeof(raw), "%s%s", p0 ? p0 : "", p1 ? p1 : "");
+    rf_np_fold_text(dst, dst_sz, raw);
+}
+
+static const char *np_fallback_dev_name(const char *dev_id) {
+    if (!dev_id || !dev_id[0]) return "";
+    for (int i = 0; i < g_rf_device_count; i++) {
+        if (strncmp(g_rf_devices[i].id, dev_id, RF_NP_ID_LEN) == 0) return g_rf_devices[i].name;
+    }
+    return "";
+}
+
+void rf_np_reset_for_tests(void) {
+    memset(&s_np_stage, 0, sizeof(s_np_stage));
+    memset(&g_now_playing, 0, sizeof(g_now_playing));
+    s_np_shown_valid = false;
+    s_np_shown_gen = 0;
+    pthread_mutex_lock(&s_mc_lock);
+    memset(&s_mc_tx, 0, sizeof(s_mc_tx));
+    pthread_mutex_unlock(&s_mc_lock);
+}
+
+void rf_now_playing_clear(void) {
+    memset(&s_np_stage, 0, sizeof(s_np_stage));
+    memset(&g_now_playing, 0, sizeof(g_now_playing));
+    s_np_shown_valid = false;
+    s_np_shown_gen = 0;
+    if (ui_now_playing_active()) ui_now_playing_close();
+    if (np_view_visible() || g_screen_on) g_screen_dirty = true;
+}
+
+void rf_np_on_activity_sync(const char *act_id, uint8_t sync_state) {
+    /* Only clear on "-1" when payload[24] is 0x00 or 0x01 (NOT 0x02/0x03 power-off target). */
+    if (act_id && strcmp(act_id, "-1") == 0 &&
+        (sync_state == RF_ACT_SYNC_COMPLETE || sync_state == RF_ACT_SYNC_QUERY)) {
+        rf_now_playing_clear();
+    }
+}
+
+void rf_handle_now_playing_frame(const rf_frame_t *f) {
+    if (!f) return;
+    uint8_t part = f->payload[0];
+    uint8_t gen = f->payload[1];
+
+    if (part <= RF_NP_PART_APP) {
+        if (!s_np_stage.valid || s_np_stage.gen != gen) {
+            memset(&s_np_stage, 0, sizeof(s_np_stage));
+            s_np_stage.valid = true;
+            s_np_stage.gen = gen;
+        }
+        uint8_t len = f->payload[2];
+        switch (part) {
+            case RF_NP_PART_TITLE:   np_apply_part_buf(s_np_stage.title0, sizeof(s_np_stage.title0), &f->payload[3], len); break;
+            case RF_NP_PART_TITLE2:  np_apply_part_buf(s_np_stage.title1, sizeof(s_np_stage.title1), &f->payload[3], len); break;
+            case RF_NP_PART_ARTIST:  np_apply_part_buf(s_np_stage.artist0, sizeof(s_np_stage.artist0), &f->payload[3], len); break;
+            case RF_NP_PART_ARTIST2: np_apply_part_buf(s_np_stage.artist1, sizeof(s_np_stage.artist1), &f->payload[3], len); break;
+            case RF_NP_PART_APP:     np_apply_part_buf(s_np_stage.app, sizeof(s_np_stage.app), &f->payload[3], len); break;
+            default: break;
+        }
+        return;
+    }
+
+    if (part == RF_NP_PART_META) {
+        uint8_t state = (uint8_t)(f->payload[2] & 0x0Fu);
+        uint8_t repeat = (uint8_t)((f->payload[2] >> 4) & 0x0Fu);
+        if (state == RF_NP_STOPPED || state > RF_NP_PAUSED) {
+            rf_now_playing_clear();
+            return;
+        }
+        uint8_t prev_state = g_now_playing.state;
+        bool same_shown = (s_np_shown_valid && s_np_shown_gen == gen);
+
+        if (!same_shown) {
+            char new_title[RF_NP_TEXT_MAX + 1] = {0};
+            char new_artist[RF_NP_TEXT_MAX + 1] = {0};
+            char new_app[RF_NP_APP_MAX + 1] = {0};
+            if (s_np_stage.valid && s_np_stage.gen == gen) {
+                np_join_parts(new_title, sizeof(new_title), s_np_stage.title0, s_np_stage.title1);
+                np_join_parts(new_artist, sizeof(new_artist), s_np_stage.artist0, s_np_stage.artist1);
+                rf_np_fold_text(new_app, sizeof(new_app), s_np_stage.app);
+            }
+            memset(&g_now_playing, 0, sizeof(g_now_playing));
+            memcpy(g_now_playing.device_id, &f->payload[3], RF_NP_ID_LEN);
+            g_now_playing.device_id[RF_NP_ID_LEN] = '\0';
+            if (rf_np_has_unrenderable(new_app)) new_app[0] = '\0';
+            if (rf_np_has_unrenderable(new_artist)) new_artist[0] = '\0';
+            if (rf_np_has_unrenderable(new_title)) {
+                const char *fb = new_app[0] ? new_app : np_fallback_dev_name(g_now_playing.device_id);
+                snprintf(new_title, sizeof(new_title), "%s", fb ? fb : "");
+            }
+            snprintf(g_now_playing.title, sizeof(g_now_playing.title), "%s", new_title);
+            snprintf(g_now_playing.artist, sizeof(g_now_playing.artist), "%s", new_artist);
+            snprintf(g_now_playing.app, sizeof(g_now_playing.app), "%s", new_app);
+            memset(&s_np_stage, 0, sizeof(s_np_stage));
+            s_np_shown_valid = true;
+            s_np_shown_gen = gen;
+        } else {
+            memcpy(g_now_playing.device_id, &f->payload[3], RF_NP_ID_LEN);
+            g_now_playing.device_id[RF_NP_ID_LEN] = '\0';
+        }
+
+        g_now_playing.gen = gen;
+        g_now_playing.state = state;
+        g_now_playing.repeat = repeat;
+        g_now_playing.flags = f->payload[7];
+        g_now_playing.volume = f->payload[8];
+        g_now_playing.controls = (uint16_t)((uint16_t)f->payload[9] | ((uint16_t)f->payload[10] << 8));
+        g_now_playing.elapsed_s = (g_now_playing.flags & RF_NP_F_ELAPSED) ? np_get_u24_le(&f->payload[11]) : 0;
+        g_now_playing.duration_s = (g_now_playing.flags & RF_NP_F_DURATION) ? np_get_u24_le(&f->payload[14]) : 0;
+        g_now_playing.updated_ms = get_monotonic_ms();
+        if (g_now_playing.flags & RF_NP_F_COVER) {
+            memcpy(g_now_playing.cover_bytes, &f->payload[17], 8);
+            snprintf(g_now_playing.cover_hex, sizeof(g_now_playing.cover_hex),
+                     "%02x%02x%02x%02x%02x%02x%02x%02x",
+                     g_now_playing.cover_bytes[0], g_now_playing.cover_bytes[1],
+                     g_now_playing.cover_bytes[2], g_now_playing.cover_bytes[3],
+                     g_now_playing.cover_bytes[4], g_now_playing.cover_bytes[5],
+                     g_now_playing.cover_bytes[6], g_now_playing.cover_bytes[7]);
+        } else {
+            memset(g_now_playing.cover_bytes, 0, 8);
+            g_now_playing.cover_hex[0] = '\0';
+        }
+        if (g_np_auto_open && prev_state == RF_NP_STOPPED && state == RF_NP_PLAYING && !ui_now_playing_active()) {
+            ui_now_playing_open();
+        }
+        if (np_view_visible() || ui_now_playing_active()) g_screen_dirty = true;
+        return;
+    }
+
+    if (part == RF_NP_PART_TIME) {
+        if (!s_np_shown_valid || s_np_shown_gen != gen) return;
+        uint8_t state = (uint8_t)(f->payload[2] & 0x0Fu);
+        uint8_t repeat = (uint8_t)((f->payload[2] >> 4) & 0x0Fu);
+        if (state == RF_NP_STOPPED || state > RF_NP_PAUSED) {
+            rf_now_playing_clear();
+            return;
+        }
+        uint8_t tflags = (uint8_t)(f->payload[3] & ~RF_NP_F_COVER);
+        g_now_playing.state = state;
+        g_now_playing.repeat = repeat;
+        g_now_playing.flags = (uint8_t)((g_now_playing.flags & RF_NP_F_COVER) | tflags);
+        g_now_playing.volume = f->payload[4];
+        g_now_playing.elapsed_s = (tflags & RF_NP_F_ELAPSED) ? np_get_u24_le(&f->payload[5]) : 0;
+        g_now_playing.duration_s = (tflags & RF_NP_F_DURATION) ? np_get_u24_le(&f->payload[8]) : 0;
+        g_now_playing.updated_ms = get_monotonic_ms();
+        if (np_view_visible() || ui_now_playing_active()) g_screen_dirty = true;
+    }
+}
+
+int rf_send_media_control(uint8_t control, uint8_t act_flags, int32_t value) {
+    if (control >= 13 || !g_now_playing.device_id[0]) return -1;
+    pthread_mutex_lock(&s_mc_lock);
+    if (s_mc_tx.inflight) {
+        pthread_mutex_unlock(&s_mc_lock);
+        return -1; /* one in flight (Section 7) */
+    }
+    uint8_t next_c = (uint8_t)(s_mc_tx.counter >= 255 ? 1 : s_mc_tx.counter + 1);
+    if (next_c == 0) next_c = 1;
+    s_mc_tx.counter = next_c;
+    uint8_t seq = ++g_tx_seq;
+    uint8_t p[25] = {0};
+    memcpy(&p[0], g_now_playing.device_id, RF_NP_ID_LEN);
+    p[4] = control;
+    p[5] = act_flags;
+    uint32_t uv = (uint32_t)value;
+    p[6] = (uint8_t)(uv & 0xFFu);
+    p[7] = (uint8_t)((uv >> 8) & 0xFFu);
+    p[8] = (uint8_t)((uv >> 16) & 0xFFu);
+    p[9] = (uint8_t)((uv >> 24) & 0xFFu);
+    p[10] = next_c;
+
+    rf_build_frame(&s_mc_tx.frame, g_remote_slot, RF_MSG_MEDIA_CONTROL, seq, RF_FLAG_ACK_REQ, p, 11);
+    s_mc_tx.seq = seq;
+    s_mc_tx.tries = 1;
+    s_mc_tx.inflight = true;
+    s_mc_tx.sent_ms = get_monotonic_ms();
+    rf_frame_t copy = s_mc_tx.frame;
+    pthread_mutex_unlock(&s_mc_lock);
+
+    rf_send_frame(&copy);
+    return 0;
+}
+
+void rf_np_note_control_ack(uint8_t seq, uint8_t status) {
+    pthread_mutex_lock(&s_mc_lock);
+    if (!s_mc_tx.inflight || s_mc_tx.seq != seq) {
+        pthread_mutex_unlock(&s_mc_lock);
+        return;
+    }
+    s_mc_tx.inflight = false;
+    pthread_mutex_unlock(&s_mc_lock);
+    if (status != RF_MC_ACK_OK) {
+        g_now_playing.cmd_failed = true;
+        g_now_playing.err_until_ms = get_monotonic_ms() + 1500ULL;
+        g_screen_dirty = true;
+    } else {
+        g_now_playing.cmd_failed = false;
+    }
+}
+
+void rf_np_tick_control(uint64_t now_ms) {
+    rf_frame_t resend;
+    int do_send = 0;
+    int failed = 0;
+    pthread_mutex_lock(&s_mc_lock);
+    if (s_mc_tx.inflight && now_ms >= s_mc_tx.sent_ms && now_ms - s_mc_tx.sent_ms >= 300ULL) {
+        if (s_mc_tx.tries >= 3) {
+            s_mc_tx.inflight = false;
+            failed = 1;
+        } else {
+            s_mc_tx.tries++;
+            s_mc_tx.sent_ms = now_ms;
+            resend = s_mc_tx.frame;
+            do_send = 1;
+        }
+    }
+    pthread_mutex_unlock(&s_mc_lock);
+    if (do_send) rf_send_frame(&resend);
+    if (failed) {
+        g_now_playing.cmd_failed = true;
+        g_now_playing.err_until_ms = now_ms + 1500ULL;
+        g_screen_dirty = true;
+    }
+}
+
 static void handle_hub_frame_body(const rf_frame_t *f) {
     switch (f->msg_type) {
+        case RF_MSG_NOW_PLAYING: {
+            rf_handle_now_playing_frame(f);
+            if (f->flags & RF_FLAG_ACK_REQ) {
+                rf_frame_t ack;
+                rf_build_ack(&ack, g_remote_slot, f->seq, 0x00);
+                rf_send_frame(&ack);
+            }
+            break;
+        }
+
         case RF_MSG_RECEIVER_INFO: {
             handle_receiver_frame(f);
             if (f->flags & RF_FLAG_ACK_REQ) {
@@ -305,6 +662,7 @@ static void handle_hub_frame_body(const rf_frame_t *f) {
             }
 
             uint8_t sync_state = f->payload[24];
+            rf_np_on_activity_sync(act_id, sync_state);
 
             /* The Hub started a switch: the switch screen follows it until its end notice. A sync
                query answered mid-switch says the same (a remote that woke or restarted). */
@@ -1168,6 +1526,7 @@ static void handle_hub_frame_body(const rf_frame_t *f) {
             rf_unpair_note_ack(f->payload[0], f->payload[1]);
             remote_blob_note_ack(f); /* a blob to the Hub (a learned code) */
             remote_ha_note_ack(f->payload[0], f->payload[1]);
+            rf_np_note_control_ack(f->payload[0], f->payload[1]);
             break;
 
         /* Home Assistant devices (docs/HARMONY_RF_PROTOCOL.md 5.3) */
@@ -1482,6 +1841,7 @@ void *rf_rx_worker(void *arg) {
                     (f.msg_type >= RF_MSG_BUTTON_PRESS && f.msg_type <= RF_MSG_SLEEP_REQ) ||
                     (f.msg_type >= RF_MSG_OTA_START && f.msg_type <= RF_MSG_ICON_END) ||
                     f.msg_type == RF_MSG_RECEIVER_INFO ||
+                    f.msg_type == RF_MSG_NOW_PLAYING ||
                     (f.msg_type >= RF_MSG_BLOB_START && f.msg_type <= RF_MSG_PLUGIN_DATA) ||
                     f.msg_type == RF_MSG_ACK || f.msg_type == RF_MSG_PING) {
                     g_last_hub_frame_ms = get_monotonic_ms();

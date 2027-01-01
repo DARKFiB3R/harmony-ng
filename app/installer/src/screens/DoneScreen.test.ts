@@ -55,6 +55,25 @@ describe('DoneScreen', () => {
     expect(screen.queryByText(/no way back/)).not.toBeInTheDocument();
   });
 
+  it('says that the USB stick failed, though the install is ok', async () => {
+    const { backend } = await done({});
+    expect(screen.queryByText(/Could not prepare the USB stick/)).not.toBeInTheDocument();
+    backend.emit({
+      kind: 'event',
+      event: {
+        type: 'step',
+        id: 'usb_stick',
+        status: 'failed',
+        message: 'english',
+        key: 'error.usb_stick_format',
+        params: { error: 'No space left' },
+      },
+    });
+    expect(
+      await screen.findByText('Could not prepare the USB stick: No space left'),
+    ).toBeInTheDocument();
+  });
+
   it('after a repair: the Hub, or the remote it found', async () => {
     await done({}, false, true);
     expect(screen.getByRole('heading', { name: 'The Hub is repaired' })).toBeInTheDocument();

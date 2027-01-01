@@ -46,14 +46,28 @@ describe('StartScreen', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Start' }));
     expect(backend.start).toHaveBeenLastCalledWith(
       READY.script,
-      { device: 'hub', hubIp: null, startFresh: false, skipBackup: false, ubootNg: true },
+      {
+        device: 'hub',
+        hubIp: null,
+        startFresh: false,
+        skipBackup: false,
+        ubootNg: true,
+        usbStick: false,
+      },
       expect.any(Function),
     );
     await userEvent.click(fresh);
     await userEvent.click(screen.getByRole('button', { name: 'Start' }));
     expect(backend.start).toHaveBeenLastCalledWith(
       READY.script,
-      { device: 'hub', hubIp: null, startFresh: true, skipBackup: false, ubootNg: true },
+      {
+        device: 'hub',
+        hubIp: null,
+        startFresh: true,
+        skipBackup: false,
+        ubootNg: true,
+        usbStick: false,
+      },
       expect.any(Function),
     );
   });
@@ -66,7 +80,32 @@ describe('StartScreen', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Start' }));
     expect(backend.start).toHaveBeenLastCalledWith(
       READY.script,
-      { device: 'hub', hubIp: null, startFresh: false, skipBackup: false, ubootNg: false },
+      {
+        device: 'hub',
+        hubIp: null,
+        startFresh: false,
+        skipBackup: false,
+        ubootNg: false,
+        usbStick: false,
+      },
+      expect.any(Function),
+    );
+  });
+
+  it('prepares a USB stick only with USB recovery', async () => {
+    const { backend } = await show();
+    const recovery = screen.getByRole('switch', { name: /USB recovery/ });
+    const stick = screen.getByRole('switch', { name: /Prepare a USB boot stick/ });
+    await userEvent.click(recovery);
+    await userEvent.click(stick);
+    expect(recovery).toBeChecked();
+    expect(stick).toBeChecked();
+    await userEvent.click(recovery);
+    expect(stick).not.toBeChecked();
+    await userEvent.click(screen.getByRole('button', { name: 'Start' }));
+    expect(backend.start).toHaveBeenLastCalledWith(
+      READY.script,
+      expect.objectContaining({ ubootNg: false, usbStick: false }),
       expect.any(Function),
     );
   });
@@ -128,7 +167,14 @@ describe('StartScreen', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Start' }));
     expect(backend.start).toHaveBeenLastCalledWith(
       READY.script,
-      { device: 'hub', hubIp: null, startFresh: false, skipBackup: false, ubootNg: true },
+      {
+        device: 'hub',
+        hubIp: null,
+        startFresh: false,
+        skipBackup: false,
+        ubootNg: true,
+        usbStick: false,
+      },
       expect.any(Function),
     );
   });

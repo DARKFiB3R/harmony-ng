@@ -17,8 +17,9 @@
  * time (including pre-silence, trailer, and 500 carrier cycles) is bounded to 9.5 s in ir_i2s.c. */
 #define IR_MAX_SEQUENCE_US 9500000ULL
 
-/* The protocol table the keycode encoder reads (ir_tables.h): the compiled one on the Hub, the
- * file the Hub sent on a screen remote (built with IR_TABLES_NO_BUILTIN, empty until loaded) */
+/* The protocol table the keycode encoder reads (ir_tables.h): the compiled one in a host build.
+ * Built with IR_TABLES_NO_BUILTIN it is empty until ir_encoder_set_tables(): with the file
+ * hub_daemon maps, or the one the Hub sent on a screen remote */
 #ifndef IR_TABLES_NO_BUILTIN
 static const ir_tables_t s_tables_default = IR_TABLES_FROM_GEN;
 #else

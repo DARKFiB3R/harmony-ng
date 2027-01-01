@@ -244,6 +244,8 @@ int bt_pairing_request(const cJSON *in, cJSON **out) {
     char target_dev[64] = {0};
     const char *profile = "keyboard";
     int bad_profile = 0;
+    int keep_bond = 0;
+    int bad_keep_bond = 0;
     char pages[24] = "";
     int pages_bits = 7;
     int pages_rc = 0;
@@ -260,6 +262,11 @@ int bt_pairing_request(const cJSON *in, cJSON **out) {
             else if (cJSON_IsNumber(je)) enable = je->valueint;
             else if (cJSON_IsString(je)) enable = (atoi(je->valuestring) != 0 || strcmp(je->valuestring, "true") == 0 || strcmp(je->valuestring, "1") == 0);
         }
+        cJSON *jk = cJSON_GetObjectItem(params, "keepBond");
+        if (jk && !cJSON_IsNull(jk)) {
+            if (cJSON_IsBool(jk)) keep_bond = cJSON_IsTrue(jk) ? 1 : 0;
+            else bad_keep_bond = 1;
+        }
         cJSON *jn = cJSON_GetObjectItem(params, "name");
         if (jn && cJSON_IsString(jn) && jn->valuestring[0]) {
             strncpy(name, jn->valuestring, sizeof(name) - 1);
@@ -274,6 +281,9 @@ int bt_pairing_request(const cJSON *in, cJSON **out) {
     }
     if (bad_profile) {
         return bt_err(out, 400, "profile must be \"keyboard\" or \"ps3\"");
+    }
+    if (bad_keep_bond) {
+        return bt_err(out, 400, "keepBond must be a boolean");
     }
     if (pages_rc < 0) {
         return bt_err(out, 400, "pages must be a non-empty array of \"keyboard\", \"media\", \"mouse\"");
@@ -302,14 +312,25 @@ int bt_pairing_request(const cJSON *in, cJSON **out) {
             if (bt_instance_path(pend, sizeof(pend), ids[i], "/tmp/bt_pending_pair_device") == 0) unlink(pend);
         }
     }
-    char pipe_cmd[160];
+    char pipe_cmd[192];
     /* hub_btstack reads each option once before the name: a name that starts like one
-     * ("pages=x TV") gets both options named first, so it stays whole. Otherwise the keyboard
-     * with every page keeps the old line (an older hub_btstack takes "profile=" for the name). */
-    int opt_name = strncasecmp(name, "pages=", 6) == 0 || strncasecmp(name, "profile=", 8) == 0;
-    if (enable && opt_name) snprintf(pipe_cmd, sizeof(pipe_cmd), "pair_host_on profile=%s pages=%s %s\n", profile,
-                                     pages_rc > 0 ? pages : "kbd+media+mouse", name);
-    else if (enable && strcmp(profile, "ps3") == 0) snprintf(pipe_cmd, sizeof(pipe_cmd), "pair_host_on profile=ps3 %s\n", name);
+     * ("pages=x TV") gets options named first, so it stays whole. Otherwise the keyboard
+     * with every page (and keepBond false) keeps the old line (an older hub_btstack takes
+     * "profile=" or "keep_bond=" for the name). */
+    int opt_name = strncasecmp(name, "pages=", 6) == 0 || strncasecmp(name, "profile=", 8) == 0 ||
+                   strncasecmp(name, "keep_bond=", 10) == 0;
+    if (enable && (opt_name || keep_bond)) {
+        char opts[96] = "";
+        size_t used = 0;
+        if (opt_name || strcmp(profile, "ps3") == 0)
+            used += (size_t)snprintf(opts + used, sizeof(opts) - used, "profile=%s ", profile);
+        if (opt_name || (strcmp(profile, "ps3") != 0 && pages_rc > 0 && pages_bits != 7))
+            used += (size_t)snprintf(opts + used, sizeof(opts) - used, "pages=%s ",
+                                     pages_rc > 0 ? pages : "kbd+media+mouse");
+        if (keep_bond || strncasecmp(name, "keep_bond=", 10) == 0)
+            used += (size_t)snprintf(opts + used, sizeof(opts) - used, "keep_bond=%d ", keep_bond ? 1 : 0);
+        snprintf(pipe_cmd, sizeof(pipe_cmd), "pair_host_on %s%s\n", opts, name);
+    } else if (enable && strcmp(profile, "ps3") == 0) snprintf(pipe_cmd, sizeof(pipe_cmd), "pair_host_on profile=ps3 %s\n", name);
     else if (enable && pages_rc > 0 && pages_bits != 7) snprintf(pipe_cmd, sizeof(pipe_cmd), "pair_host_on pages=%s %s\n", pages, name);
     else if (enable) snprintf(pipe_cmd, sizeof(pipe_cmd), "pair_host_on %s\n", name);
     else snprintf(pipe_cmd, sizeof(pipe_cmd), "pair_host_off\n");
@@ -320,6 +341,7 @@ int bt_pairing_request(const cJSON *in, cJSON **out) {
     cJSON_AddBoolToObject(st, "ok", 1);
     cJSON_AddBoolToObject(st, "pairing", enable);
     if (enable) cJSON_AddStringToObject(st, "profile", profile);
+    if (enable && keep_bond) cJSON_AddBoolToObject(st, "keepBond", 1);
     if (enable && bt_route_multi()) cJSON_AddStringToObject(st, "adapter", inst);
     if (enable && strcmp(profile, "ps3") != 0) {
         /* the shape of /api/bt-status hosts[].pages and of the request */
@@ -822,7 +844,8 @@ int http_api_remotes_handle(int client_fd, const char *method, const char *clean
     if (strcmp(clean_path, "/api/rf/key-run") == 0 || strcmp(clean_path, "/api/rf/key-list") == 0 ||
         strcmp(clean_path, "/api/rf/favorite-list") == 0 || strcmp(clean_path, "/api/rf/ha-bridge") == 0 ||
         strcmp(clean_path, "/api/rf/ha-state") == 0 || strcmp(clean_path, "/api/rf/ha-icons") == 0 ||
-        strcmp(clean_path, "/api/rf/picture") == 0) {
+        strcmp(clean_path, "/api/rf/picture") == 0 ||
+        strcmp(clean_path, "/api/rf/now-playing") == 0 || strcmp(clean_path, "/api/rf/media-watch") == 0) {
         send_json_error(client_fd, 404, "Not found");
         close(client_fd);
         return 1;
@@ -1408,8 +1431,25 @@ int http_api_remotes_handle(int client_fd, const char *method, const char *clean
         /* a default adapter without addr and hci is the UART controller with other adapters, as
          * hub_btstack picks it (bt_instance.c), else hci0 */
         int implicit_dev = 0;
+        /* with hub_sup hub_btstack has the UART itself and there is no hciN. Not asked for one: the
+         * socket makes the kernel load bluetooth.ko. The chip is told as the hci0 it would be. */
+        int devs = access("/tmp/harmony_sup", F_OK) == 0 ? 0 : BT_HCI_DEV_MAX;
+        if (devs == 0) {
+            cJSON *bs = bt_route_status_of("default", NULL);
+            const cJSON *la = cJSON_GetObjectItemCaseSensitive(bs, "addr");
+            if (cJSON_IsString(la) && la->valuestring[0]) {
+                cJSON *h = cJSON_CreateObject();
+                cJSON_AddStringToObject(h, "hci", "hci0");
+                cJSON_AddStringToObject(h, "addr", la->valuestring);
+                cJSON_AddStringToObject(h, "bus", "uart");
+                cJSON_AddBoolToObject(h, "up", 1);
+                cJSON_AddStringToObject(h, "adapter", "default");
+                cJSON_AddItemToArray(present, h);
+            }
+            cJSON_Delete(bs);
+        }
         if (bt_adapters_multi(&cfg)) {
-            for (int dev = 0; dev < BT_HCI_DEV_MAX; dev++) {
+            for (int dev = 0; dev < devs; dev++) {
                 int bus = 0;
                 if (bt_adapters_hci_info(dev, NULL, &bus, NULL) == 0 && bus == 3) {
                     implicit_dev = dev;
@@ -1417,7 +1457,7 @@ int http_api_remotes_handle(int client_fd, const char *method, const char *clean
                 }
             }
         }
-        for (int dev = 0; dev < BT_HCI_DEV_MAX; dev++) {
+        for (int dev = 0; dev < devs; dev++) {
             char addr[18];
             int bus = 0, up = 0;
             if (bt_adapters_hci_info(dev, addr, &bus, &up) != 0) continue;

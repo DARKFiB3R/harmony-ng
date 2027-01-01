@@ -39,6 +39,10 @@ bool bt_identity_for(const char *addr, const bt_identity_t *in, bt_identity_t *o
  * Returns HUB_BT_KEY_HOLD_MS_DEFAULT (40 ms) when absent or invalid. */
 uint32_t bt_identity_key_hold_ms(const char *addr);
 
+/* Per-device SSP bonding override (btKeepBond in devices.json, docs/API.md 3.2): when true,
+ * keep the local SSP bonding flag even if the peer sends auth_req=0x00 (No Bonding). */
+bool bt_identity_keep_bond(const char *addr);
+
 #ifdef __cplusplus
 }
 #endif

@@ -18,6 +18,7 @@ export const STEP_IDS = [
   'kernel6',
   'deploy',
   'verify',
+  'usb_stick',
 ] as const;
 export type StepId = (typeof STEP_IDS)[number];
 
@@ -30,7 +31,7 @@ export type Device = 'hub' | 'remote' | 'recovery';
 /** The steps of each device's installer, in order: the remote's USB network, the Hub's Wi-Fi. */
 export const DEVICE_STEPS: Readonly<Record<Device, readonly StepId[]>> = {
   hub: STEP_IDS.filter((id) => id !== 'network'),
-  remote: STEP_IDS.filter((id) => id !== 'wifi'),
+  remote: STEP_IDS.filter((id) => id !== 'wifi' && id !== 'usb_stick'),
   recovery: ['detect', 'kernel6', 'verify'],
 };
 export type StepStatus = 'start' | 'progress' | 'done' | 'skipped' | 'failed';
@@ -140,6 +141,10 @@ export interface ResultEvent {
   speed?: LinkSpeed;
   /** The end of the diagnostics, which install nothing: no `hub`, no `remote`. */
   diagnosed?: true;
+  /** True when the user disconnected a conflicting network for USB and should reconnect it now. */
+  reconnect_network?: boolean;
+  /** True when a host-side USB boot stick was prepared and is ready to plug into the Hub. */
+  usb_stick_ready?: boolean;
   error?: ResultError;
 }
 
@@ -218,6 +223,8 @@ export type StartOptions =
       skipBackup: boolean;
       /** Install U-Boot-NG, the USB recovery bootloader (a Pro 2400: over the network). */
       ubootNg: boolean;
+      /** Prepare a removable USB stick plugged into this computer to boot the Hub over USB. */
+      usbStick?: boolean;
     }
   /** install_remote.py, beside install_hub.py: every remote answers at the same address. */
   | {

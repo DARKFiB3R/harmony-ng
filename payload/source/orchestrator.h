@@ -51,8 +51,8 @@ typedef struct {
     char plugin[64];
     char value[33]; /* STEP_VALUE_MAX (step_value.h): the step's fixed value (12.4), "" none */
     union {
-        char pronto_hex[512]; /* STEP_ACT_IR_PRONTO */
-        step_cond_t cond;     /* STEP_ACT_IF */
+        const char *pronto_hex; /* STEP_ACT_IR_PRONTO */
+        step_cond_t cond;       /* STEP_ACT_IF */
     };
     uint8_t ir_ports;
     uint8_t ir_repeats;

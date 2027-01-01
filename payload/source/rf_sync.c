@@ -4,6 +4,7 @@
 #include "rf_config_push.h"
 #include "rf_sleep.h"
 #include "rf_receiver.h"
+#include "rf_now_playing.h"
 #include "rf_cmdstate.h"
 #include "rf_step_state.h"
 #include "rf_spi.h"
@@ -768,10 +769,20 @@ static int icon_push_file_unlocked(int target_slot, const char *file_path, const
 /* One icon transfer at a time: the remote keeps one icon receiver, and the config push and the
  * RF API both send icons. A transfer takes seconds; the next one waits on the lock. */
 static pthread_mutex_t s_icon_tx_lock = PTHREAD_MUTEX_INITIALIZER;
+static int s_icon_push_active = 0;
+
+bool rf_icon_push_active(void) {
+    return __atomic_load_n(&s_icon_push_active, __ATOMIC_ACQUIRE) != 0;
+}
 
 int rf_push_custom_icon_file(int target_slot, const char *file_path, const char *id_str) {
     pthread_mutex_lock(&s_icon_tx_lock);
+    __atomic_store_n(&s_icon_push_active, 1, __ATOMIC_RELEASE);
+    /* Section 6: stop any running cover stream and wait for it to finish before sending
+     * a custom icon's ICON_START, so the two transfers never share g_icon_rx_file. */
+    rf_now_playing_abort_cover_wait(2000);
     int rc = icon_push_file_unlocked(target_slot, file_path, id_str);
+    __atomic_store_n(&s_icon_push_active, 0, __ATOMIC_RELEASE);
     pthread_mutex_unlock(&s_icon_tx_lock);
     return rc;
 }
@@ -825,6 +836,7 @@ void *activity_sync_worker(void *arg) {
             }
             rf_sleep_poll(); /* the sleep timer icon on the remotes */
             rf_receiver_poll(); /* the volume and sound mode on the remotes */
+            rf_now_playing_poll(); /* Now Playing state, media_watch, and streamed covers */
             rf_cmdstate_poll(); /* the reported state of commands on the remotes' buttons */
         }
         usleep(200000);

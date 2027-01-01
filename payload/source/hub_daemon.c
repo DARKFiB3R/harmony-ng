@@ -6,6 +6,8 @@
 #include "activity_step_file.h"
 #include "device_command.h"
 #include "ir_i2s.h"
+#include "ir_tables.h"
+#include "ir_tables_mmap.h"
 #include "hw_action.h"
 #include "hw_macro.h"
 #include "sequence_store.h"
@@ -309,6 +311,11 @@ int main(int argc, char **argv) {
     HUB_LOG_NOTICE("   hub_daemon — Unified Harmony Hub (level: %s)", hub_log_level_name(g_log_level));
     HUB_LOG_NOTICE("=========================================");
 
+#ifdef IR_TABLES_NO_BUILTIN
+    /* the encoder's protocol table is the file hub_rf maps too: before any thread encodes */
+    ir_encoder_set_tables(ir_tables_mmap_default());
+#endif
+
     /* 1. Hardware, Config Store & Orchestrator Core */
     config_store_init();
     /* Home Assistant bridge: its stored instance, and the write gate of the config store */
@@ -364,7 +371,7 @@ int main(int argc, char **argv) {
     }
 
     hub_events_init();
-    orch_init();
+    if (orch_init() != 0) HUB_LOG_ERROR("Orch: no memory for the step queues");
     hw_set_macro_handler(hw_macro_start);
     hw_set_bt_script_handler(bt_script_start_to);
     hw_set_remote_ir_handler(hub_cmd_remote_ir_send); /* "RF remote" commands (IR_PORT_REMOTE) */

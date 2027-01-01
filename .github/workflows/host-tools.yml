@@ -29,6 +29,8 @@ on:
       - 'payload/source/harmony_limits.h'
       - 'payload/source/harmony_version.h'
       - 'payload/source/icon_trim.c'
+      - 'payload/source/ir_tables_mmap.h'
+      - 'payload/source/media_cover.h'
       - 'payload/source/ota_channel.h'
       - 'payload/source/ota_keys.h'
       - 'payload/source/remote/remote_state.h'

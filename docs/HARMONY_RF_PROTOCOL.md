@@ -273,7 +273,7 @@ All application messages are encapsulated in the payload section of Report `0x12
 | `0x3C` | `RF_MSG_HA_BRIDGE` | Hub -> Remote | Whether the Home Assistant bridge is connected, and the icons chosen for Home Assistant (ACK'd); only to remotes that report `RF_CAP_HA_DEVICES` (5.3) |
 | `0x3D` | `RF_MSG_HA_VALUE` | Remote -> Hub | Send a Home Assistant `slider` or `select` command with a value from the device pages (ACK'd, 5.3) |
 | `0x3E` | `RF_MSG_HA_STATE` | Hub -> Remote | A Home Assistant device's state: availability, power, level, volume, mute, input, a light's white and colour, and a thermostat's mode, fan speed and room temperature (ACK'd); only to remotes that report `RF_CAP_HA_DEVICES` (5.3) |
-| `0x3F` | (reserved) | | Taken by a proposal not on main yet (avias8's Now Playing, #959); not to be used for anything else |
+| `0x3F` | `RF_MSG_NOW_PLAYING` | Hub -> Remote | Now Playing session text parts (`0x00`..`0x04`), `META` (`0x05`), and `TIME` (`0x06`) (ACK'd); only to remotes that report `RF_CAP_NOW_PLAYING` (`docs/NOW_PLAYING_DESIGN.md` §7) |
 | `0x40` | `RF_MSG_BLOB_START` | Both | Start of a blob transfer (ACK'd), a plugin package (remote plugins, only to remotes that report a theme or plugin API in `payload[10..11]` of the version report) or an IR kind: kind, format, size, CRC-32; the ACK says how the data may come and where to resume. See "Blob transfer and infrared from the remote" below |
 | `0x41` | `RF_MSG_BLOB_CHUNK` | Both | A blob's chunk by index, up to 22 bytes (ACK'd, stop-and-wait); Hub to remote, the windowed OTA data frames may carry the blob instead |
 | `0x42` | `RF_MSG_BLOB_END` | Both | End of a blob: the first 20 bytes of its SHA-256 (ACK'd); the receiver checks and installs it before the ACK |
@@ -282,6 +282,7 @@ All application messages are encapsulated in the payload section of Report `0x12
 | `0x45` | `RF_MSG_PLUGIN_DATA` | Both | Remote plugins: fragments of one gateway message between an app on the remote and the Hub (ACK'd) |
 | `0x46` | `RF_MSG_DEVICE_CMD_ICONS` | Hub -> Remote | Icons and `icon_only`/`confirm` flags for up to 7 consecutive device-page entries (ACK'd, not a config chunk); only to remotes that report `RF_CAP9_DEVICE_ICONS` in `VERSION_REPORT` `payload[9]` |
 | `0x47` | `RF_MSG_KEY_FEEDBACK` | Hub -> Remote | A key's long press fired: the remote gives a pulse of its vibration motor (issue #748). Sent once, no ACK; only to remotes that report `RF_CAP_KEY_FEEDBACK` |
+| `0x48` | `RF_MSG_MEDIA_CONTROL` | Remote -> Hub | Send a standard media control (`0..12`) for the device shown on the Now Playing screen (ACK'd: `0x00` sent, `0x01` no device, `0x02` unsupported, `0x03` unavailable; `docs/NOW_PLAYING_DESIGN.md` §7) |
 | `0x49` | `RF_MSG_RECEIVER_INFO` | Hub -> Remote | Volume, mute, sound mode, input and incoming signal of the device on the remote's volume keys, or of a device linked to it (ACK'd); only to remotes that report `RF_CAP9_RECEIVER` in `VERSION_REPORT` `payload[9]` |
 | `0x4A` | `RF_MSG_STEP_STATE` | Hub -> Remote | The step a running activity switch is at, and its result (no ACK); only to remotes that report `RF_CAP9_STEP_STATE` in `VERSION_REPORT` `payload[9]` |
 | `0x4B` | `RF_MSG_FIX_REQUEST` | Remote -> Hub | Help: the list of single fixes of the running activity, or one fix of it |
@@ -361,8 +362,9 @@ The remote sets no ACK request flag on `RF_MSG_BATTERY_STATUS`, `RF_MSG_REMOTE_C
     and draws the reported state of commands on its buttons and device rows.
   - `0x04` (`RF_CAP_HA_DEVICES`, `0x040000`): takes Home Assistant devices in the config push
     and sends their values (5.3).
-  - `0x08`: reserved for a proposal not on main yet (avias8's Now Playing, #959); not
-    to be used for anything else.
+  - `0x08` (`RF_CAP_NOW_PLAYING`, `0x080000`): supports `RF_MSG_NOW_PLAYING` (`0x3F`),
+    `RF_MSG_MEDIA_CONTROL` (`0x48`), `RF_ATYPE_NOW_PLAYING` (`0x06`), and streamed cover icons
+    (icon type `3`, `RF_PUSH_STREAMED` in `RF_PM_TRANSFER`, RAM cache `/tmp/media_covers`).
   - `0x10` (`RF_CAP_NAV_KEYS`, `0x100000`): takes navigation keys per activity
     (`RF_ACT_FLAG_NAV_KEYS` of `RF_MSG_ACT_FLAGS`) and the value `2` of `SETTINGS_PUSH`
     `payload[23]`. Only such a remote gets `2`.
@@ -1503,8 +1505,8 @@ a theme or plugin API (`payload[10..11]` of `RF_MSG_VERSION_REPORT`) gets them; 
   22-byte chunk to resume from. The Hub sends up to 4 `RF_MSG_WAKE` first and both sides use power
   mode `0x30` for the transfer, as for an OTA.
 - Large frames, bursts: the same data frames with 59 data bytes, for a remote whose CC2544 has the fast
-  receive loop (a Hub and a remote with stock CC2544 firmware keep 26-byte frames and window 64; window
-  112 is for the nRF52840 dongle only). `remote_ui` offers large frames in the START ACK
+  receive loop (`tools/cc2544/fast_v72.asm`, see docs/REMOTE.md; a Hub and a remote with stock CC2544
+  firmware keep 26-byte frames and window 64; window 112 is for the nRF52840 dongle only). `remote_ui` offers large frames in the START ACK
   (`payload[9]` = 59, `[10..12]` = the chunk to resume from in that size). The remote cannot tell which
   CC2544 firmware it runs, so if no large chunk is confirmed within 2 s, the Hub falls back to small
   frames and retries large frames after 10 minutes.
@@ -1521,6 +1523,21 @@ a theme or plugin API (`payload[10..11]` of `RF_MSG_VERSION_REPORT`) gets them; 
   - Hub's SPI: `2D <session << 4 | address entry, 0 to 5> 00 00 <61 bytes>`. The third byte back is `0xA0` + free
     slots of 11, 7 for more; with none free the exchange ends after 4 bytes.
   - On the remote, `RF_LARGE_MIXED` frames are XOR-unmixed before handling.
+  - Air: the ACK to an ordinary poll offers a burst, `03 13 4E <n> <session>`. The remote's CC2544 polls with 9
+    bytes, `00 4E <next> <map, 4 bytes> <room> <round>`: `next` is the number of the first frame it misses, bit i
+    of `map` says that it has `next + 1 + i`. After the ACK follow up to `room` NO_ACK frames of 62 bytes,
+    `<number, 6 bits | 0x40 mixed | 0x80 last> <61 bytes>`, those it does not have. An ordinary frame that goes
+    with the ACK of such a poll takes the burst's place. Another session (never 0) says that the numbers mean
+    other frames now; with the same one the remote goes on with what it has.
+  - The CC2544 loses some contents nearly every time, so with an odd `round` the 61 bytes are XORed with
+    `x = 0x5A`, `x = 109 x + 89` for each next byte, marked by `0x40`.
+  - The remote waits 7.6 ms for the first and the next frame of a burst, also when the poll got no ACK. What it
+    sends into a running burst is lost, as the burst's next frame passes for its ACK: with 1.2 and 2 ms this took
+    1 of 100 key presses during a transfer. A poll without the radio's "task done" is stopped after 3.9 ms.
+  - The remote's CC2544 receives a burst with its dc offset measured at the start only (register `0x607E` =
+    `0x50`). With the value written back after each frame (`0x90`) it lost about 5 % of them on every channel.
+  - Remote's SPI: one exchange carries k = 1 to 7 frames of 64 bytes by DMA, without pauses between bytes. The
+    first byte is `0x20 + k`, and each frame, `<number> <61 bytes>`, begins at the second byte of its 64.
 - Data: the OTA data frames (header `0x60`, 26 bytes, windowed, see the RF OTA transfer above),
   which a remote takes while a blob is open and no OTA runs; or `RF_MSG_BLOB_CHUNK` (`0x41`, ACK'd,
   `payload[0..1]` chunk index, `payload[2]` length, `payload[3..24]` up to 22 bytes; the ACK carries

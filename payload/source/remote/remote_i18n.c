@@ -717,6 +717,50 @@ static const char * const g_remote_strings[STR_COUNT][REMOTE_LANG_COUNT] = {
     { "Unpair anyway", "Trotzdem trennen", "Dissocier quand meme", "Toch ontkoppelen", "Desvincular igual", "Dissocia comunque", "בטל צימוד בכל זאת" },
     /* STR_TRY_AGAIN */
     { "Try again", "Erneut versuchen", "Reessayer", "Opnieuw proberen", "Reintentar", "Riprova", "נסה שוב" },
+    /* STR_NOW_PLAYING */
+    { "Now Playing", "Wiedergabe", "Lecture en cours", "Nu aan het spelen", "Reproduciendo", "In riproduzione", "מתנגן כעת" },
+    /* STR_NOTHING_PLAYING */
+    { "Nothing Playing", "Nichts aktiv", "Rien en lecture", "Niets aan het spelen", "Nada reproduciendo", "Nessuna riproduzione", "אין ניגון" },
+    /* STR_NP_START_HINT */
+    { "Start playback to control it here", "Wiedergabe starten zur Steuerung", "Lancez la lecture pour controler", "Start afspelen om te bedienen", "Inicia la reproduccion aqui", "Avvia per controllare qui", "הפעל מדיה לשליטה מכאן" },
+    /* STR_PAUSED */
+    { "Paused", "Pausiert", "En pause", "Gepauzeerd", "En pausa", "In pausa", "מושהה" },
+    /* STR_FAILED */
+    { "Failed", "Fehlgeschlagen", "Echec", "Mislukt", "Error", "Non riuscito", "נכשל" },
+    /* STR_MUTE */
+    { "Mute", "Stumm", "Muet", "Dempen", "Silencio", "Muto", "השתק" },
+    /* STR_VOL_DOWN */
+    { "Vol -", "Laut -", "Vol -", "Vol -", "Vol -", "Vol -", "עוצמה -" },
+    /* STR_VOL_UP */
+    { "Vol +", "Laut +", "Vol +", "Vol +", "Vol +", "Vol +", "עוצמה +" },
+    /* STR_RADIO_SPEED */
+    { "Faster radio", "Schnellerer Funk", "Radio plus rapide", "Snellere radio", "Radio mas rapida", "Radio piu veloce", "רדיו מהיר" },
+    /* STR_RADIO_GAIN */
+    { "Faster updates and pictures", "Schnellere Updates und Bilder", "Mises a jour plus rapides", "Snellere updates en beelden", "Actualiza mas rapido", "Aggiornamenti piu veloci", "עדכונים ותמונות מהר יותר" },
+    /* STR_RADIO_IF_HUB */
+    { "if your Hub supports it.", "wenn der Hub es kann.", "si le Hub le permet.", "als de Hub het kan.", "si el Hub lo permite.", "se l'Hub lo supporta.", "אם הרכזת תומכת בכך." },
+    /* STR_RADIO_IS_ON */
+    { "The faster radio is on.", "Schnellerer Funk ist an.", "La radio rapide est active.", "De snellere radio is aan.", "La radio rapida esta activa.", "La radio veloce e attiva.", "הרדיו המהיר פעיל." },
+    /* STR_RADIO_BACK */
+    { "Put the original back?", "Original wiederherstellen?", "Remettre l'original ?", "Origineel terugzetten?", "Volver al original?", "Ripristinare l'originale?", "להחזיר את המקור?" },
+    /* STR_RADIO_ABOUT_A_MINUTE */
+    { "No Hub for about a minute.", "Ca. 1 Minute ohne Hub.", "Sans Hub environ 1 minute.", "Ca. 1 minuut geen Hub.", "Sin Hub cerca de 1 minuto.", "Senza Hub circa 1 minuto.", "כדקה ללא רכזת." },
+    /* STR_RADIO_KEEP_BATTERY */
+    { "Keep the battery in.", "Akku nicht entfernen.", "Ne pas retirer la batterie.", "Laat de batterij zitten.", "No quite la bateria.", "Non togliere la batteria.", "אין להוציא את הסוללה." },
+    /* STR_RADIO_INSTALL */
+    { "Install", "Installieren", "Installer", "Installeren", "Instalar", "Installa", "התקן" },
+    /* STR_RADIO_RESTORE */
+    { "Restore original", "Wiederherstellen", "Restaurer", "Herstellen", "Restaurar", "Ripristina", "שחזר מקור" },
+    /* STR_RADIO_WRITING */
+    { "Changing the radio", "Funk wird umgestellt", "Radio en cours", "Radio wordt aangepast", "Cambiando la radio", "Modifica della radio", "הרדיו מתעדכן" },
+    /* STR_RADIO_DONE */
+    { "Radio changed", "Funk umgestellt", "Radio modifiee", "Radio aangepast", "Radio cambiada", "Radio modificata", "הרדיו עודכן" },
+    /* STR_RADIO_FAILED */
+    { "Radio change failed", "Funk: Fehler", "Echec radio", "Radio aanpassen mislukt", "Error de radio", "Errore radio", "עדכון הרדיו נכשל" },
+    /* STR_RADIO_UNKNOWN */
+    { "Unknown radio firmware", "Unbekannte Funk-Firmware", "Firmware radio inconnu", "Onbekende radiofirmware", "Firmware de radio desconocido", "Firmware radio sconosciuto", "קושחת רדיו לא מוכרת" },
+    /* STR_RADIO_UNAVAILABLE */
+    { "Update the remote's system", "Zuerst System aktualisieren", "Mettez le systeme a jour", "Werk eerst het systeem bij", "Actualice el sistema", "Aggiorna prima il sistema", "יש לעדכן את מערכת השלט" },
 };
 
 /* Match the effective language: an English fallback must use English geometry too. */

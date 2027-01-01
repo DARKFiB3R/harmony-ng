@@ -217,6 +217,40 @@ int main(void) {
     CHECK(cJSON_GetObjectItemCaseSensitive(dev_of(root, 3), "repeatPerHold") == NULL, "none added to a device without it");
     cJSON_Delete(root);
 
+    printf("[-] plugin device linked to a Bluetooth host keeps bt* settings\n");
+    root = cJSON_Parse("{\"devices\":["
+                       "{\"id\":\"1\",\"name\":\"Pad\",\"type\":\"plugin:pad\",\"plugin\":\"pad\","
+                       "\"bdaddr\":\"AA:BB:CC:DD:EE:01\",\"btKeepBond\":true,\"btAutoReconnect\":0,"
+                       "\"btKeyHoldMs\":120,\"btName\":\"Pad\",\"btVendorId\":\"0x000D\",\"btProductId\":4660},"
+                       "{\"id\":\"2\",\"name\":\"IRTV\",\"type\":\"IR\",\"controlPort\":1,"
+                       "\"bdaddr\":\"AA:BB:CC:DD:EE:02\"}]}");
+    sanitize_devices_json(root);
+    cJSON *pad = dev_of(root, 0);
+    cJSON *irtv = dev_of(root, 1);
+    CHECK(cJSON_IsString(cJSON_GetObjectItemCaseSensitive(pad, "bdaddr")) &&
+          strcmp(cJSON_GetObjectItemCaseSensitive(pad, "bdaddr")->valuestring, "AA:BB:CC:DD:EE:01") == 0,
+          "plugin device keeps bdaddr");
+    CHECK(cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(pad, "btKeepBond")), "plugin device keeps btKeepBond");
+    CHECK(cJSON_IsNumber(cJSON_GetObjectItemCaseSensitive(pad, "btAutoReconnect")) &&
+          cJSON_GetObjectItemCaseSensitive(pad, "btAutoReconnect")->valueint == 0,
+          "plugin device keeps btAutoReconnect 0");
+    CHECK(cJSON_IsNumber(cJSON_GetObjectItemCaseSensitive(pad, "btKeyHoldMs")) &&
+          cJSON_GetObjectItemCaseSensitive(pad, "btKeyHoldMs")->valueint == 120,
+          "plugin device keeps btKeyHoldMs");
+    CHECK(cJSON_IsString(cJSON_GetObjectItemCaseSensitive(pad, "btName")) &&
+          strcmp(cJSON_GetObjectItemCaseSensitive(pad, "btName")->valuestring, "Pad") == 0,
+          "plugin device keeps btName");
+    CHECK(cJSON_GetObjectItemCaseSensitive(pad, "btVendorId") &&
+          cJSON_GetObjectItemCaseSensitive(pad, "btVendorId")->valueint == 13 &&
+          cJSON_GetObjectItemCaseSensitive(pad, "btProductId") &&
+          cJSON_GetObjectItemCaseSensitive(pad, "btProductId")->valueint == 4660,
+          "plugin device keeps btVendorId/btProductId");
+    CHECK(strcmp(cJSON_GetObjectItemCaseSensitive(irtv, "bdaddr")->valuestring, "AA:BB:CC:DD:EE:02") == 0 &&
+          cJSON_GetObjectItemCaseSensitive(irtv, "btAutoReconnect") == NULL &&
+          cJSON_GetObjectItemCaseSensitive(irtv, "btKeepBond") == NULL,
+          "linked IR device keeps bdaddr without adding unset bt* fields");
+    cJSON_Delete(root);
+
     printf("[-] timezones\n");
     CHECK(timezone_is_known("Europe/Rome"), "Europe/Rome known");
     CHECK(timezone_is_known("CET-1CEST,M3.5.0,M10.5.0/3"), "POSIX string known");

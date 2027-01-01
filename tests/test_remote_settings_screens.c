@@ -129,7 +129,8 @@ static void check_text(int page, remote_lang_t lang) {
                    s_box[a].text, s_box[a].y, s_box[a].y + s_box[a].h);
             s_fail = 1;
         }
-        if (page >= SETTINGS_VIEW_FACTORY_RESET && page <= SETTINGS_VIEW_SUSPEND && strstr(s_box[a].text, "...")) {
+        if (((page >= SETTINGS_VIEW_FACTORY_RESET && page <= SETTINGS_VIEW_SUSPEND) || page == SETTINGS_VIEW_RADIO) &&
+            strstr(s_box[a].text, "...")) {
             printf("[-] %s, %s: incomplete warning \"%s\"\n", remote_lang_code(lang), page_name(page), s_box[a].text);
             s_fail = 1;
         }
@@ -198,6 +199,8 @@ static void check_settings_layout(void) {
                 check_text(page, g_language);
             }
             check_update_overlay();
+            draw_page(SETTINGS_VIEW_RADIO);
+            check_text(SETTINGS_VIEW_RADIO, g_language);
             g_factory_reset_stage = 1;
             draw_page(SETTINGS_VIEW_FACTORY_RESET);
             check_text(SETTINGS_VIEW_FACTORY_RESET, g_language);
@@ -456,7 +459,8 @@ int main(void) {
         STR_NOTICE_REBOOTING, STR_NOTICE_RESTARTING, STR_NO_GESTURES, STR_PRESS_AGAIN_TO_CONFIRM,
         STR_PRESS_AGAIN_TO_RESEND_OFF, STR_RESTARTING_ACTIVITY, STR_SENDING_POWER_OFF_AGAIN,
         STR_TAP_AGAIN_TO_CONFIRM, STR_OTA_CHECK_FAILED, STR_OTA_INSTALL_FAILED, STR_OTA_INTERRUPTED,
-        STR_UNPAIR_NO_ANSWER, STR_UPDATE_IN_PROGRESS,
+        STR_UNPAIR_NO_ANSWER, STR_UPDATE_IN_PROGRESS, STR_RADIO_DONE, STR_RADIO_FAILED, STR_RADIO_UNKNOWN,
+        STR_RADIO_UNAVAILABLE,
     };
     const font_aa_t *base = g_theme.font_main_base ? g_theme.font_main_base : &g_font_main;
     for (size_t n = 0; n < sizeof(notices) / sizeof(notices[0]); n++) {

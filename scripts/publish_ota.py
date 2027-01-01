@@ -54,6 +54,8 @@ HUB_BINARIES = [
     "hub_fetch",
     "hub_rf",
     "hub_btstack",
+    "hub_cover",
+    "hub_sup",
     "hub_sntp",
 ]
 
@@ -344,6 +346,13 @@ def package_ota(output_dir: Path, version: str, ota_installable: bool = True, ch
             md5, sha = get_file_hashes(dst)
             manifest_files[f"kernel6/{name}"] = {"size": dst.stat().st_size, "md5": md5, "sha256": sha}
 
+    # The IR protocol table of hub_daemon and hub_rf goes into scripts/ of both archives: every
+    # update.sh installs all of scripts/ into /data/harmony, also one that does not know the file.
+    # Without it a Hub sends only a few infrared protocols.
+    ir_table = find_candidate_file("ir_protocols.bin", MIPS_SEARCH_PATHS)
+    if not ir_table and find_candidate_file("hub_daemon", MIPS_SEARCH_PATHS):
+        sys.exit("[-] No ir_protocols.bin beside the Hub binaries: build them with build/compile_all.sh")
+
     # 5. Unified Hub OTA bundle (hub_ota.tar.gz)
     hub_tar = output_dir / "hub_ota.tar.gz"
     print(f"[*] Creating unified Hub OTA package {hub_tar.name}...")
@@ -363,6 +372,8 @@ def package_ota(output_dir: Path, version: str, ota_installable: bool = True, ch
             for f in scripts_dir.iterdir():
                 if f.is_file():
                     tar.add(f, arcname=f"scripts/{f.name}")
+        if ir_table:
+            tar.add(ir_table, arcname="scripts/ir_protocols.bin")
         # The platform mark as a script file: every update.sh installs scripts/ into /data/harmony,
         # so also the one of 4.0.0 beta-2 and older replaces a mark a Hub kept from v4-time64 after it
         # went back with such a beta's bundle (init.sh starts no service when it differs from the root file system's).
@@ -437,6 +448,8 @@ def package_ota(output_dir: Path, version: str, ota_installable: bool = True, ch
             for f in sorted(scripts_dir.iterdir()):
                 if f.is_file():
                     star.add(f, arcname=f"scripts/{f.name}")
+        if ir_table:
+            star.add(ir_table, arcname="scripts/ir_protocols.bin")
         if major >= 4:
             data = (build_platform() + "\n").encode("ascii")
             info = tarfile.TarInfo("scripts/platform")

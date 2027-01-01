@@ -402,7 +402,7 @@ fn disk_digest(path: &Path) -> Result<String, Error> {
     Ok(hex(&hash.finalize()))
 }
 
-fn timestamp(at: SystemTime) -> String {
+pub(crate) fn timestamp(at: SystemTime) -> String {
     let secs = at.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
     let (days, rest) = (secs / 86_400, secs % 86_400);
     // Days since 1970-01-01 to civil date (Howard Hinnant's algorithm).
@@ -590,7 +590,7 @@ struct Partial {
     committed: bool,
 }
 
-fn create(path: &Path) -> io::Result<File> {
+pub(crate) fn create(path: &Path) -> io::Result<File> {
     let mut opts = OpenOptions::new();
     opts.write(true).create_new(true);
     #[cfg(unix)]

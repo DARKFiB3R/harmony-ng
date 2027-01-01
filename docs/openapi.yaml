@@ -1817,7 +1817,7 @@ paths:
                 powerOnSequence: {type: array, items: {type: object}}
                 powerOffSequence: {type: array, items: {type: object}}
                 bdaddr: {type: string, description: "Bluetooth host address of a Bluetooth device (older name btHost)"}
-                btAutoReconnect: {type: boolean, default: true, description: "Connect the Bluetooth host when an activity that uses the device starts (not with a trigger command set), when a command is sent to it, or when the trigger command is sent"}
+                btAutoReconnect: {type: boolean, default: true, description: "Connect the Bluetooth host when an activity that uses the device starts (not with a trigger command set), when a command is sent to it, or when the trigger command is sent. When false/0, the Hub also skips automatic reconnect on Hub restart, when the link closes, and when exiting pairing mode (on-demand connect on command/button press only)."}
                 btReconnectDurationSec: {type: integer, description: "The Hub tries to connect the host for this many seconds (0 or missing: as long as the activity runs, at most 120 s for the connect at the activity start)"}
                 btReconnectDelaySec: {type: integer, description: "Seconds before the reconnect starts after the trigger command (2 when missing); a power off meanwhile ends the wait"}
                 btTriggerDeviceId: {type: string, description: "Device whose command starts the reconnect"}
@@ -1826,6 +1826,7 @@ paths:
                 btProductId: {oneOf: [{type: integer, minimum: 0, maximum: 65535}, {type: string, description: "\"0xC52B\" (hex) or decimal digits, 0 to 65535"}, {type: "null"}], description: "Product id of the Device ID SDP record advertised to this Bluetooth host (docs/API.md 3.2): as btVendorId; default 0xC52B"}
                 btName: {oneOf: [{type: string}, {type: "null"}], description: "Bluetooth name advertised to this host in the GAP name and HID SDP record (docs/API.md 3.2): 1 to 63 bytes of printable text, outer spaces trimmed. null, \"\" or left out with no stored value: the Hub default (\"Harmony Keyboard\", or the name the last pairing used); left out, the stored value is kept; a value that cannot be used answers 400"}
                 btKeyHoldMs: {oneOf: [{type: integer, minimum: 10, maximum: 1000}, {type: string, description: "Numeric string 10 to 1000"}, {type: "null"}], description: "Per-device Bluetooth HID tap hold duration in milliseconds (docs/API.md 3.2): applies to keyboard, consumer, PS3, mouse click, and raw pipe taps (not explicit holds). null, \"\" or left out with no stored value: default 40 ms; left out, the stored value is kept; invalid or out of range answers 400"}
+                btKeepBond: {oneOf: [{type: boolean}, {type: integer, enum: [0, 1]}, {type: string, description: "\"true\", \"false\", \"1\", \"0\" or \"\""}, {type: "null"}], description: "When true, keep the local SSP bonding flag even if this Bluetooth host sends auth_req=0x00 (No Bonding) during pairing (docs/API.md 3.2). false, null or \"\" removes the setting (default false); left out, the stored value is kept; invalid values answer 400"}
                 plugin: {type: string, description: "Id of the plugin this device belongs to (a safe id: letters, digits, - and _; 400 otherwise). Only this field or a type plugin:<id> makes a device a plugin device; it then has no controlPort."}
                 plugins: {oneOf: [{type: object}, {type: "null"}], description: "Combined devices: object mapping <plugin_id> to its config object for multiple plugins on one device."}
                 config: {oneOf: [{type: object}, {type: string}], description: "Plugin device settings (the plugin's config_fields), an object or that object as a JSON string. A top-level key is copied into config only for a plugin device and only when its config_fields declare it."}
@@ -4190,6 +4191,10 @@ paths:
                   minItems: 1
                   items: {type: string, enum: [keyboard, media, mouse]}
                   description: "HID pages a keyboard-profile host gets (default every page): SDP record, class of device and reports follow them; a key of a missing page goes as the other page's key of the same meaning, else it is dropped. Kept per host (hosts[].paired_pages, the record it paired with; hosts[].pages, the pages switched on). The reply names them as a list (pages)."
+                keepBond:
+                  type: boolean
+                  default: false
+                  description: "When true, keep the local SSP bonding flag for this pairing session even if the host sends auth_req=0x00 (No Bonding). Returned as keepBond: true when enabled."
             example:
               enable: true
               name: Harmony Keyboard
@@ -4205,7 +4210,7 @@ paths:
                 pairing: true
                 profile: keyboard
         '400':
-          description: enable true without a device (Target device is required for Bluetooth pairing), a profile other than keyboard and ps3, or pages not a non-empty array of keyboard, media, mouse
+          description: enable true without a device (Target device is required for Bluetooth pairing), a profile other than keyboard and ps3, pages not a non-empty array of keyboard, media, mouse, or non-boolean keepBond
 
   /api/bt-pairing-pin:
     post:

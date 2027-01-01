@@ -266,7 +266,7 @@ settings_files() {
   for _file in /data/harmony/* /data/harmony/config/*; do
     [ -f "$_file" ] && [ ! -L "$_file" ] && [ ! -x "$_file" ] || continue
     case "${_file##*/}" in
-      cacert.pem|platform|VERSION|latest_version|remote_ui.version|installed_build|kernel_retry) continue ;;
+      cacert.pem|ir_protocols.bin|platform|VERSION|latest_version|remote_ui.version|installed_build|kernel_retry) continue ;;
       reboot_counter|install_switch|ota_plugins_moved|update_*|*.gz) continue ;;
       current_activity|config_version|remote_plugins.json|ethernet.conf*) continue ;;
       *.new|*.tmp|*.tmp.*|*.corrupt-*) continue ;;
@@ -425,6 +425,9 @@ remove_added() {
   settings_files | while read -r _file; do
     sed 's/^[^ ]* //' "$PREV/settings" | grep -qxF -- "$_file" || rm -f "$_file"
   done
+  # hub_sup, when the init.sh that comes back is from before it
+  _init=/data/harmony/init.sh
+  [ ! -f "$PREV/files$_init" ] || grep -q harmony_sup_go "$PREV/files$_init" || rm -f /data/harmony/bin/hub_sup
 }
 
 # put_back: every previous file beside its place under a second name (no room needed), then the switch

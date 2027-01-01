@@ -134,7 +134,8 @@ typedef enum {
     SETTINGS_VIEW_SUSPEND,
     SETTINGS_VIEW_THEME_SCHEDULE,
     SETTINGS_VIEW_THEME_PICKER,
-    SETTINGS_VIEW_IR_LEARN       /* System > Learn infrared (remote_ui_ir_learn.c) */
+    SETTINGS_VIEW_IR_LEARN,      /* System > Learn infrared (remote_ui_ir_learn.c) */
+    SETTINGS_VIEW_RADIO          /* System > Faster radio (remote_radio.h) */
 } settings_subview_t;
 
 
@@ -294,6 +295,57 @@ typedef struct {
     char input[24];      /* the selected input's name on the Hub: "TV" */
 } remote_receiver_t;
 extern remote_receiver_t g_receiver;
+
+/* Now Playing session (RF_MSG_NOW_PLAYING, docs/NOW_PLAYING_DESIGN.md sections 6-8). */
+typedef struct {
+    uint8_t state;                  /* RF_NP_STOPPED / _PLAYING / _PAUSED */
+    uint8_t repeat;                 /* RF_NP_REPEAT_* */
+    uint8_t gen;                    /* track generation from Hub */
+    uint8_t flags;                  /* RF_NP_F_* */
+    uint8_t volume;                 /* 0..100 (valid when flags & RF_NP_F_VOLUME) */
+    uint16_t controls;              /* bits 0..12 (media_control.h) */
+    uint32_t elapsed_s;
+    uint32_t duration_s;
+    uint64_t updated_ms;            /* monotonic ms when elapsed_s was stored */
+    uint8_t cover_bytes[8];
+    char cover_hex[17];             /* 16 lowercase hex chars, or "" */
+    char device_id[RF_NP_ID_LEN + 1];
+    char title[RF_NP_TEXT_MAX + 1];
+    char artist[RF_NP_TEXT_MAX + 1];
+    char app[RF_NP_APP_MAX + 1];
+    uint64_t err_until_ms;          /* transient feedback when 0x48 fails/times out */
+    bool cmd_failed;
+} remote_now_playing_t;
+extern remote_now_playing_t g_now_playing;
+extern bool g_np_auto_open;         /* optional setting, off by default (Section 8.2) */
+
+void rf_np_fold_text(char *dst, size_t dst_sz, const char *src);
+int rf_np_has_unrenderable(const char *s);
+void rf_handle_now_playing_frame(const rf_frame_t *f);
+void rf_now_playing_clear(void);
+void rf_np_on_activity_sync(const char *act_id, uint8_t sync_state);
+int rf_send_media_control(uint8_t control, uint8_t act_flags, int32_t value);
+void rf_np_note_control_ack(uint8_t seq, uint8_t status);
+void rf_np_tick_control(uint64_t now_ms);
+void rf_np_reset_for_tests(void);
+
+int np_matching_dev_idx(const rf_activity_t *act);
+bool np_has_session(void);
+bool np_view_visible(void);
+uint32_t np_current_elapsed_s(void);
+void np_format_time(uint32_t sec, char *out, size_t sz);
+void np_draw_mini_status(int x, int cy, uint16_t col, uint8_t state);
+void np_draw_dock_bar(int x, int y, int w, int h, bool has_receiver);
+void np_draw_hero_card(const rf_activity_t *act, int x, int card_y, int card_bot, int np_dev_idx);
+void ui_now_playing_open(void);
+void ui_now_playing_close(void);
+bool ui_now_playing_active(void);
+void ui_now_playing_render(void);
+bool ui_now_playing_touch_down(int x, int y);
+bool ui_now_playing_touch_move(int x, int y);
+bool ui_now_playing_touch_up(int x, int y);
+bool ui_now_playing_tap(int x, int y);
+bool ui_now_playing_key(uint16_t rf_code);
 void receiver_track(void);
 int receiver_strip_h(void);
 void render_receiver_strip(void);

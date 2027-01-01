@@ -113,6 +113,21 @@ describe('deviceForm', () => {
     expect(formProblem(tv, { ...deviceForm(tv), btKeyHoldMs: 5 })).toBeNull();
   });
 
+  it('reads and sends btKeepBond', () => {
+    expect(deviceForm(player).btKeepBond).toBe(false);
+    expect(deviceForm({ ...player, btKeepBond: true }).btKeepBond).toBe(true);
+    expect(
+      edited(player, (form) => {
+        form.btKeepBond = true;
+      }),
+    ).toEqual({ btKeepBond: true });
+    expect(
+      edited({ ...player, btKeepBond: true }, (form) => {
+        form.btKeepBond = false;
+      }),
+    ).toEqual({ btKeepBond: null });
+  });
+
   it('reads and sends the Bluetooth identity of a host', () => {
     expect(deviceForm(player)).toMatchObject({ btName: '', btVendorId: '', btProductId: '' });
     const identified = deviceForm({

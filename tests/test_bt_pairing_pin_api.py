@@ -131,6 +131,26 @@ def main():
             check("connect_host 00:11:22:33:44:02 pages=kbd" in sent, "connect_host <addr> pages=kbd", str(sent))
             check(sum("connect_host" in s for s in sent) == 1, "nothing is sent for refused pages", str(sent))
 
+            print("[-] POST /api/bt-pairing keepBond")
+            mark = log_len(log_path)
+            st, r = hub.http_post("/api/bt-pairing", {"enable": True, "deviceId": "3", "name": "Gamepad",
+                                                      "keepBond": True})
+            check(st == 200 and r.get("keepBond") is True, "keepBond true: 200 and echoed", "%s %s" % (st, r))
+            st, r = hub.http_post("/api/bt-pairing", {"enable": True, "deviceId": "3", "name": "Plain",
+                                                      "keepBond": False})
+            check(st == 200 and "keepBond" not in r, "keepBond false: 200, omitted", "%s %s" % (st, r))
+            st, r = hub.http_post("/api/bt-pairing", {"enable": True, "deviceId": "3", "name": "keep_bond=x Pad"})
+            check(st == 200, "name starting with keep_bond=: 200", "%s %s" % (st, r))
+            for bad in ("true", 1, []):
+                st, _ = hub.http_post("/api/bt-pairing", {"enable": True, "deviceId": "3", "keepBond": bad})
+                check(st == 400, "keepBond %r: 400" % (bad,), str(st))
+            time.sleep(0.3)
+            sent = sent_since(log_path, mark)
+            check("pair_host_on keep_bond=1 Gamepad" in sent, "keepBond true sends keep_bond=1", str(sent))
+            check("pair_host_on Plain" in sent, "keepBond false keeps the old line", str(sent))
+            check("pair_host_on profile=keyboard pages=kbd+media+mouse keep_bond=0 keep_bond=x Pad" in sent,
+                  "name starting with keep_bond= comes after options", str(sent))
+
             print("[-] POST /api/bt-pairing-pin")
             for bad in ({"pin": 842631}, {"pin": "84a631"}, {"pin": ""}, {"pin": "1" * 17}, {}, {"pin": "12\npair_host_off"}):
                 st, _ = hub.http_post("/api/bt-pairing-pin", bad)

@@ -3444,7 +3444,11 @@
     "activity_editor.media_bound_offer",
     "activity_editor.media_clear_keys",
     "scan.none_other",
-    "scan.failed"
+    "scan.failed",
+    "device_settings.bt_keep_bond",
+    "device_settings.bt_keep_bond_detail",
+    "bt.keep_bond",
+    "bt.keep_bond_detail"
   ],
   "es": [
     "remote_map.swipe_order",
@@ -6885,7 +6889,11 @@
     "hold_ui.presets_label",
     "icons.cors_admin_required",
     "scan.none_other",
-    "scan.failed"
+    "scan.failed",
+    "device_settings.bt_keep_bond",
+    "device_settings.bt_keep_bond_detail",
+    "bt.keep_bond",
+    "bt.keep_bond_detail"
   ],
   "fr": [
     "remote_map.swipe_order",
@@ -10344,7 +10352,11 @@
     "activity_editor.media_bound_offer",
     "activity_editor.media_clear_keys",
     "scan.none_other",
-    "scan.failed"
+    "scan.failed",
+    "device_settings.bt_keep_bond",
+    "device_settings.bt_keep_bond_detail",
+    "bt.keep_bond",
+    "bt.keep_bond_detail"
   ],
   "it": [
     "remote_map.swipe_order",
@@ -13785,7 +13797,11 @@
     "remotes.layer_off_cmd",
     "icons.cors_admin_required",
     "scan.none_other",
-    "scan.failed"
+    "scan.failed",
+    "device_settings.bt_keep_bond",
+    "device_settings.bt_keep_bond_detail",
+    "bt.keep_bond",
+    "bt.keep_bond_detail"
   ],
   "nl": [
     "remote_map.swipe_order",
@@ -17239,7 +17255,11 @@
     "remotes.config_pushed",
     "icons.cors_admin_required",
     "scan.none_other",
-    "scan.failed"
+    "scan.failed",
+    "device_settings.bt_keep_bond",
+    "device_settings.bt_keep_bond_detail",
+    "bt.keep_bond",
+    "bt.keep_bond_detail"
   ],
   "nb": [
     "remote_map.swipe_order",
@@ -20768,7 +20788,11 @@
     "icons.preview_downsized",
     "icons.cors_admin_required",
     "scan.none_other",
-    "scan.failed"
+    "scan.failed",
+    "device_settings.bt_keep_bond",
+    "device_settings.bt_keep_bond_detail",
+    "bt.keep_bond",
+    "bt.keep_bond_detail"
   ],
   "nn": [
     "remote_map.swipe_order",
@@ -24297,6 +24321,10 @@
     "icons.preview_downsized",
     "icons.cors_admin_required",
     "scan.none_other",
-    "scan.failed"
+    "scan.failed",
+    "device_settings.bt_keep_bond",
+    "device_settings.bt_keep_bond_detail",
+    "bt.keep_bond",
+    "bt.keep_bond_detail"
   ]
 }

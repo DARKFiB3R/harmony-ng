@@ -16,6 +16,8 @@
 /* Leave room for the activity mark and its status even with an overflow
  * row. Use taller touch targets when the activity only has a few devices. */
 static int device_row_height(const rf_activity_t *act) {
+    if (act && strcmp(act->id, g_active_activity_id) == 0 && np_has_session())
+        return act->dev_count <= 2 ? 38 : act->dev_count == 3 ? 34 : 29;
     return act->dev_count <= 3 ? 40 : act->dev_count == 4 ? 34 : 30;
 }
 
@@ -71,6 +73,10 @@ void draw_activity_card(const rf_activity_t *act, int x, int bottom, const char 
     int ry = device_rows_y(act, bottom);
 
     bool running = !strcmp(act->id, g_active_activity_id);
+    if (running && np_has_session()) {
+        int card_bot = rows ? ry - 4 : bottom - 2;
+        np_draw_hero_card(act, x, UI_CONTENT_Y, card_bot, np_matching_dev_idx(act));
+    } else {
     const font_aa_t *detail = g_theme.font_main_base;
     const font_aa_t *name = ui_display_font();
     int space = (rows ? ry - 6 : bottom) - UI_CONTENT_Y;
@@ -113,6 +119,7 @@ void draw_activity_card(const rf_activity_t *act, int x, int bottom, const char 
         if (lead) ui_playing_mark(sx, y + detail->height/2, state_color);
         ui_label(sx + lead, y, w, detail->height, state, detail, state_color, true);
     }
+    }
 
     if (act->dev_count > 0) {
         int row_h = device_row_height(act);
@@ -153,8 +160,20 @@ void draw_activity_card(const rf_activity_t *act, int x, int bottom, const char 
                 int lw = draw_receiver_level(right, top + name_h / 2, nf);
                 ui_label(tx, top, right - tx - (lw ? lw + 8 : 0), name_h, d->name, nf, RGB_WHITE, false);
                 if (below) fb_draw_text_aa(tx, top + nf->height, detail, RGB_TEXT_MUTED, sf);
-            } else ui_label(tx, ry, x + FB_WIDTH - right_pad - tx, row_h, d->name,
-                            device, running ? RGB_WHITE : RGB_TEXT_MUTED, false);
+            } else {
+                int np_di = (running && np_has_session()) ? np_matching_dev_idx(act) : -1;
+                if (np_di >= 0 && act->devs[i] == np_di) {
+                    int mw = 12;
+                    np_draw_mini_status(x + FB_WIDTH - right_pad - mw, ry + row_h / 2,
+                                        g_now_playing.state == RF_NP_PLAYING ? RGB_TEAL : RGB_YELLOW,
+                                        g_now_playing.state);
+                    ui_label(tx, ry, x + FB_WIDTH - right_pad - mw - 6 - tx, row_h, d->name,
+                             device, RGB_WHITE, false);
+                } else {
+                    ui_label(tx, ry, x + FB_WIDTH - right_pad - tx, row_h, d->name,
+                             device, running ? RGB_WHITE : RGB_TEXT_MUTED, false);
+                }
+            }
             if (running) fb_chevron(x + FB_WIDTH - 14, ry + row_h / 2, false, RGB_TEXT_MUTED);
         }
         if (act->dev_count > HERO_DEVICE_ROWS) {

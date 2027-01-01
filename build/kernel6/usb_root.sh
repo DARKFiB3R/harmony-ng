@@ -22,7 +22,8 @@
 #   usb_root.sh --reset <dir>   only the factory reset of the system in <dir>
 #   usb_root.sh --new <dir>     only the new root file system of the system in <dir> put in place
 #   usb_root.sh --convert <dir> only the move of the old data-on-stick mode's data into <dir>
-#                               (all three: tests/test_usb_root_reset.py)
+#   usb_root.sh --seed <dir>    only the first-boot unpack of a host-prepared stick's .seed/
+#                               (all four: tests/test_usb_root_reset.py)
 SYS="$1"
 R=/sys/bus/platform/devices/1b000000.usb/ci_hdrc.0/role
 
@@ -117,8 +118,50 @@ convert() {
     sync
 }
 
+# A stick prepared on a host computer (tools/host_usb_stick.py): Linux tarballs and PSKEYs sit in
+# $1/.seed/ as plain regular files so Windows/macOS never have to unpack Linux symlinks, modes,
+# case-sensitive paths, or overlayfs whiteouts onto NTFS/APFS. Unpacked here on real Linux 6.18.
+seed() {
+    [ -d "$1/.seed" ] || return 0
+    say "unpacking host-prepared system seed in $1"
+    mkdir -p "$1/data/upper/kernel6/firmware" "$1/data/work" "$1/cache/kernel6" ||
+        die "seed: cannot create system directories"
+    if [ -f "$1/.seed/upper.tar.gz" ]; then
+        tar -xzpf "$1/.seed/upper.tar.gz" -C "$1/data/upper" || die "seed: upper.tar.gz unpack failed"
+    fi
+    if [ -f "$1/.seed/cache.tar.gz" ]; then
+        tar -xzpf "$1/.seed/cache.tar.gz" -C "$1/cache" || die "seed: cache.tar.gz unpack failed"
+        mkdir -p "$1/cache/kernel6"
+    fi
+    if [ -d "$1/.seed/firmware" ]; then
+        for f in "$1/.seed/firmware"/csr8811-*.psr; do
+            [ -f "$f" ] && { cp -a "$f" "$1/data/upper/kernel6/firmware/" || die "seed: cannot copy $f"; }
+        done
+    fi
+    if [ -d "$1/.seed/kpkg" ]; then
+        for t in "$1/.seed/kpkg"/*.tar.gz; do
+            [ -f "$t" ] || continue
+            T="$1/cache/kernel6/pkg/.new"
+            rm -rf "$T"
+            mkdir -p "$T" && tar -xzf "$t" -C "$T" || { rm -rf "$T"; die "seed: cannot unpack $t"; }
+            n=$(sed -n 's/^name=//p' "$T/PACKAGE" 2>/dev/null)
+            b=$(sed -n 's/^build=//p' "$T/PACKAGE" 2>/dev/null)
+            case "$n" in "" | -* | *[!a-z0-9-]*) rm -rf "$T"; die "seed: $t is not a kernel module package" ;; esac
+            case "$b" in "" | *[!0-9a-f]*) rm -rf "$T"; die "seed: $t names no kernel build" ;; esac
+            command -v sha256sum > /dev/null && sha256sum "$t" | cut -d' ' -f1 > "$T/.sha256"
+            D="$1/cache/kernel6/pkg/$b"
+            mkdir -p "$D" && rm -rf "$D/$n" && mv "$T" "$D/$n" || { rm -rf "$T"; die "seed: cannot install $n"; }
+        done
+    fi
+    rmdir "$1/data/upper/usb" "$1/data/upper/flash" 2>/dev/null || true
+    sync
+    rm -rf "$1/.seed"
+    sync
+}
+
 case "$1" in
 --convert) convert "$2"; exit ;;
+--seed) seed "$2"; exit ;;
 --reset) factory_reset "$2"; exit ;;
 --new) new_root "$2"; exit ;;
 esac
@@ -158,6 +201,7 @@ say "$SYS on $found"
 
 S=/usb/harmony/$SYS
 convert "$S"
+seed "$S"
 new_root "$S"
 factory_reset "$S"
 mkdir -p "$S/data/upper" "$S/data/work" "$S/cache/kernel6"
