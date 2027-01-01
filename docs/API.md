@@ -5128,7 +5128,7 @@ object (`400` otherwise). Reply: `{"ok": true, "changed": true|false}`.
 - **Response**: `202 {"ok":true,"status":"restart_scheduled"}`. `hub_rf` restarts and does it, which takes
   about a minute without remotes and without Bluetooth; `radio_firmware` in the status tells the result.
   `400` without a boolean `fast`; `409` while an RF update or a Hub update runs, or when the Hub's system cannot
-  change the chip. A settings push or pairing ends first.
+  change the chip; `500` when the request could not be stored. A settings push or pairing ends first.
 
 ### 7.2 RF Pairing
 #### `GET /api/rf/pair?slot={1..6}` or `POST /api/rf/pair`
