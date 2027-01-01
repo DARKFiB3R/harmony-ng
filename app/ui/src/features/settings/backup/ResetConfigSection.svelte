@@ -1,5 +1,4 @@
 <script lang="ts">
-  import Banner from '../../../lib/components/Banner.svelte';
   import Button from '../../../lib/components/Button.svelte';
   import Dialog from '../../../lib/components/Dialog.svelte';
   import SectionLabel from '../../../lib/components/SectionLabel.svelte';
@@ -46,10 +45,10 @@
 
 <section class="reset-config" aria-labelledby="reset-config-label">
   <SectionLabel label="Reset configuration" id="reset-config-label" />
-  <Banner
-    tone="warning"
-    message="Removes all devices, activities, sequences, favorites, button maps, and plugin settings to return the Hub to a clean Harmony-NG baseline."
-  />
+  <p class="note">
+    Removes all devices, activities, sequences, favorites, button maps, and plugin settings to
+    return the Hub to a clean Harmony-NG baseline.
+  </p>
   <SwitchRow
     label="Keep Wi-Fi and network settings"
     description="When off, saved Wi-Fi and network configuration files are also removed."
@@ -82,5 +81,10 @@
     flex-direction: column;
     gap: var(--space-3);
     margin-top: var(--space-5);
+  }
+  .note {
+    margin: 0;
+    color: var(--text-variant);
+    font-size: var(--size-caption);
   }
 </style>
