@@ -769,6 +769,45 @@ const de: Catalog = {
       'Ein Bluetooth-Code wird nach dem Speichern per Bluetooth gesendet: Testen sendet nur Infrarot.',
     delete_title: '{command} löschen?',
     delete_message: 'Er wird endgültig von diesem Gerät entfernt.',
+    bulk_select: 'Auswählen',
+    bulk_label: 'Ausgewählte Befehle',
+    bulk_count: '{count} ausgewählt',
+    bulk_hidden: {
+      one: '{count} weiterer ist durch die Suche ausgeblendet und bleibt außen vor.',
+      other: '{count} weitere sind durch die Suche ausgeblendet und bleiben außen vor.',
+    },
+    bulk_all: 'Alle auswählen',
+    bulk_none: 'Keine auswählen',
+    bulk_edit: 'Infrarot ändern',
+    bulk_delete: 'Auswahl löschen',
+    bulk_delete_title: {
+      one: '{count} Befehl löschen?',
+      other: '{count} Befehle löschen?',
+    },
+    bulk_delete_message:
+      'Sie werden endgültig von {device} entfernt. Fernbedienungstasten, die sie senden, werden nicht geprüft.',
+    bulk_used: 'Noch verwendet von {names}.',
+    bulk_users_unknown:
+      'Die Aktivitäten konnten nicht gelesen werden: Prüfe, dass keine diese Befehle verwendet.',
+    bulk_edit_title: {
+      one: '{count} Infrarotbefehl ändern',
+      other: '{count} Infrarotbefehle ändern',
+    },
+    bulk_edit_message:
+      'Schalte ein, was du ändern möchtest. Alles andere bleibt bei jedem Befehl, wie es ist.',
+    bulk_not_ir: {
+      one: '{count} ausgewählter Befehl ist kein Infrarotbefehl und bleibt, wie er ist.',
+      other: '{count} ausgewählte Befehle sind keine Infrarotbefehle und bleiben, wie sie sind.',
+    },
+    bulk_deleted: {
+      one: '{count} Befehl gelöscht.',
+      other: '{count} Befehle gelöscht.',
+    },
+    bulk_changed: {
+      one: '{count} Befehl geändert.',
+      other: '{count} Befehle geändert.',
+    },
+    bulk_failed: 'Nicht alles wurde ausgeführt: {error}',
     locked_badge: 'Gesperrt',
     locked_hint:
       'Connect und Disconnect steuern die Bluetooth-Verbindung: Sie können weder umbenannt noch gelöscht werden.',

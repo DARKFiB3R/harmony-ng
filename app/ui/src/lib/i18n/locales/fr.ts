@@ -764,6 +764,44 @@ const fr: Catalog = {
       'Un code Bluetooth part en Bluetooth une fois enregistré : Tester n’envoie que de l’infrarouge.',
     delete_title: 'Supprimer {command} ?',
     delete_message: 'Elle est retirée de cet appareil définitivement.',
+    bulk_select: 'Sélectionner',
+    bulk_label: 'Commandes sélectionnées',
+    bulk_count: 'Sélection : {count}',
+    bulk_hidden: {
+      one: '{count} autre est masquée par la recherche et laissée de côté.',
+      other: '{count} autres sont masquées par la recherche et laissées de côté.',
+    },
+    bulk_all: 'Tout sélectionner',
+    bulk_none: 'Ne rien sélectionner',
+    bulk_edit: 'Modifier l’infrarouge',
+    bulk_delete: 'Supprimer la sélection',
+    bulk_delete_title: {
+      one: 'Supprimer {count} commande ?',
+      other: 'Supprimer {count} commandes ?',
+    },
+    bulk_delete_message:
+      'Elles sont retirées de {device} définitivement. Les touches de télécommande qui les envoient ne sont pas vérifiées.',
+    bulk_used: 'Encore utilisées par {names}.',
+    bulk_users_unknown:
+      'Les activités n’ont pas pu être lues : vérifiez qu’aucune n’utilise ces commandes.',
+    bulk_edit_title: {
+      one: 'Modifier {count} commande infrarouge',
+      other: 'Modifier {count} commandes infrarouges',
+    },
+    bulk_edit_message: 'Activez ce que vous voulez modifier. Le reste ne change pas.',
+    bulk_not_ir: {
+      one: '{count} commande sélectionnée n’est pas infrarouge et ne change pas.',
+      other: '{count} commandes sélectionnées ne sont pas infrarouges et ne changent pas.',
+    },
+    bulk_deleted: {
+      one: '{count} commande supprimée.',
+      other: '{count} commandes supprimées.',
+    },
+    bulk_changed: {
+      one: '{count} commande modifiée.',
+      other: '{count} commandes modifiées.',
+    },
+    bulk_failed: 'Tout n’a pas été fait : {error}',
     locked_badge: 'Verrouillée',
     locked_hint:
       'Connect et Disconnect gèrent la liaison Bluetooth : elles ne peuvent être ni renommées ni supprimées.',

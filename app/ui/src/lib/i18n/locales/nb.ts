@@ -753,6 +753,44 @@ const nb: Catalog = {
       'En Bluetooth-kode sendes over Bluetooth når den er lagret: Test sender bare infrarødt.',
     delete_title: 'Slette {command}?',
     delete_message: 'Den fjernes fra denne enheten for godt.',
+    bulk_select: 'Velg',
+    bulk_label: 'Valgte kommandoer',
+    bulk_count: '{count} valgt',
+    bulk_hidden: {
+      one: '{count} til er skjult av søket og blir ikke med.',
+      other: '{count} til er skjult av søket og blir ikke med.',
+    },
+    bulk_all: 'Velg alle',
+    bulk_none: 'Velg ingen',
+    bulk_edit: 'Endre infrarødt',
+    bulk_delete: 'Slett valgte',
+    bulk_delete_title: {
+      one: 'Slette {count} kommando?',
+      other: 'Slette {count} kommandoer?',
+    },
+    bulk_delete_message:
+      'De fjernes fra {device} for godt. Fjernkontrolltaster som sender dem, blir ikke kontrollert.',
+    bulk_used: 'Brukes fortsatt av {names}.',
+    bulk_users_unknown:
+      'Aktivitetene kunne ikke leses: kontroller at ingen bruker disse kommandoene.',
+    bulk_edit_title: {
+      one: 'Endre {count} infrarød kommando',
+      other: 'Endre {count} infrarøde kommandoer',
+    },
+    bulk_edit_message: 'Slå på det du vil endre. Resten blir som det er for hver kommando.',
+    bulk_not_ir: {
+      one: '{count} valgt kommando er ikke infrarød og blir som den er.',
+      other: '{count} valgte kommandoer er ikke infrarøde og blir som de er.',
+    },
+    bulk_deleted: {
+      one: '{count} kommando slettet.',
+      other: '{count} kommandoer slettet.',
+    },
+    bulk_changed: {
+      one: '{count} kommando endret.',
+      other: '{count} kommandoer endret.',
+    },
+    bulk_failed: 'Ikke alt ble gjort: {error}',
     locked_badge: 'Låst',
     locked_hint:
       'Connect og Disconnect styrer Bluetooth-tilkoblingen: de kan ikke gis nytt navn eller slettes.',

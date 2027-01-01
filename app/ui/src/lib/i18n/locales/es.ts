@@ -756,6 +756,44 @@ const es: Catalog = {
       'Un código Bluetooth se envía por Bluetooth una vez guardado: Probar solo envía infrarrojos.',
     delete_title: '¿Eliminar {command}?',
     delete_message: 'Se elimina de este dispositivo para siempre.',
+    bulk_select: 'Seleccionar',
+    bulk_label: 'Comandos seleccionados',
+    bulk_count: 'Selección: {count}',
+    bulk_hidden: {
+      one: '{count} más está oculto por la búsqueda y queda fuera.',
+      other: '{count} más están ocultos por la búsqueda y quedan fuera.',
+    },
+    bulk_all: 'Seleccionar todo',
+    bulk_none: 'No seleccionar nada',
+    bulk_edit: 'Cambiar infrarrojos',
+    bulk_delete: 'Eliminar selección',
+    bulk_delete_title: {
+      one: '¿Eliminar {count} comando?',
+      other: '¿Eliminar {count} comandos?',
+    },
+    bulk_delete_message:
+      'Se eliminan de {device} para siempre. No se comprueban las teclas de los mandos que los envían.',
+    bulk_used: 'Todavía los usa: {names}.',
+    bulk_users_unknown:
+      'No se pudieron leer las actividades: comprueba que ninguna use estos comandos.',
+    bulk_edit_title: {
+      one: 'Cambiar {count} comando infrarrojo',
+      other: 'Cambiar {count} comandos infrarrojos',
+    },
+    bulk_edit_message: 'Activa lo que quieras cambiar. Lo demás queda como lo tiene cada comando.',
+    bulk_not_ir: {
+      one: '{count} comando seleccionado no es infrarrojo y queda como está.',
+      other: '{count} comandos seleccionados no son infrarrojos y quedan como están.',
+    },
+    bulk_deleted: {
+      one: '{count} comando eliminado.',
+      other: '{count} comandos eliminados.',
+    },
+    bulk_changed: {
+      one: '{count} comando cambiado.',
+      other: '{count} comandos cambiados.',
+    },
+    bulk_failed: 'No se hizo todo: {error}',
     locked_badge: 'Bloqueado',
     locked_hint:
       'Connect y Disconnect gestionan el enlace Bluetooth: no se pueden renombrar ni eliminar.',

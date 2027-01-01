@@ -2112,8 +2112,11 @@ Deletes a command by `commandId` or name from a device.
   ```
   `name` is accepted for `command`, `id` for `deviceId`. Optional `commandId`, `transport`, and
   `plugin` disambiguate same-named commands on a Combined device.
-- **Response `200 OK`**: `{"ok": true}`; `{"ok": false}` (also `200`) when the device or the
-  command does not exist. The device's `inputs` entries that named the command go with it (3.2).
+  `"commandIds": ["c_1a2b3c4d", "c_5e6f7a8b"]` in place of `command` and `commandId` deletes several commands
+  with one write of `devices.json`; an id the device does not have is skipped. An older Hub answers such a
+  list `{"ok": false}`.
+- **Response `200 OK`**: `{"ok": true}`, with `count` (the commands deleted) for a `commandIds` list;
+  `{"ok": false}` (also `200`) when the device or the command, or every command of the list, does not exist. The device's `inputs` entries that named the command go with it (3.2).
 - **Response `400`**: `{"ok": false, "error": "the commands of a Home Assistant device come from
   its catalog"}` for a `HomeAssistant` device (12.3): its commands leave with the catalog.
 - **Response `409 Conflict`**: `{"ok": false, "error": "..."}` when `command` matches multiple

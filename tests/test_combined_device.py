@@ -905,6 +905,19 @@ def main():
             check(st == 200 and [c["id"] for c in cmds90_del] == [id_ir, id_kodi],
                   "command-delete by commandId removes only target", (st, cmds90_del))
 
+            # commandIds deletes a list at once, skips an unknown id, and keeps the others
+            hub.http_post("/api/commands-batch", {"deviceId": "90", "commands": [
+                {"name": "Gone1", "transport": "ir", "raw": "0000 006D 0001 0000 0010 0010"},
+                {"name": "Gone2", "transport": "ir", "raw": "0000 006D 0001 0000 0010 0010"}]})
+            gone = [c["id"] for c in (dev_by_id("90") or {}).get("commands", []) if c["name"].startswith("Gone")]
+            st, r = hub.http_post("/api/command-delete", {"deviceId": "90", "commandIds": gone + ["c_none"]})
+            left = [c["id"] for c in (dev_by_id("90") or {}).get("commands", [])]
+            check(len(gone) == 2 and st == 200 and isinstance(r, dict) and r.get("ok") is True and r.get("count") == 2 and
+                  left == [id_ir, id_kodi], "command-delete by commandIds removes the list", (st, r, gone, left))
+            st, r = hub.http_post("/api/command-delete", {"deviceId": "90", "commandIds": ["c_none"]})
+            check(st == 200 and isinstance(r, dict) and r.get("ok") is False and r.get("count") == 0,
+                  "a list with no known id deletes nothing", (st, r))
+
             # Finding 1: form post with config as JSON text updates plugins[primary]
             st, r = hub.http_post("/api/device-save", None,
                                   raw=urlencode({"id": "90", "type": "plugin:samsung-tv", "config": json.dumps({"host": "10.0.0.99"})}).encode(),
