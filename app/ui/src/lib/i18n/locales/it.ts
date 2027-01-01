@@ -1216,6 +1216,7 @@ const it: Catalog = {
     start_page_commands: 'Comandi',
     start_page_numpad: 'Tastierino numerico',
     start_page_favorites: 'Preferiti',
+    start_page_activities: 'Elenco attività',
     start_app: 'App',
     start_app_hint:
       'Si apre sopra quella pagina quando l’attività viene avviata su questo telecomando, e si chiude con l’attività.',

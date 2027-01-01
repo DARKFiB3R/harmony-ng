@@ -1217,6 +1217,7 @@ const es: Catalog = {
     start_page_commands: 'Comandos',
     start_page_numpad: 'Teclado numérico',
     start_page_favorites: 'Favoritos',
+    start_page_activities: 'Lista de actividades',
     start_app: 'App',
     start_app_hint:
       'Se abre sobre esa página cuando la actividad se inicia en este mando, y se cierra con la actividad.',

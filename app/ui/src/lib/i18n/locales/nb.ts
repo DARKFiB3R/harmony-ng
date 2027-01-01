@@ -1214,6 +1214,7 @@ const nb: Catalog = {
     start_page_commands: 'Kommandoer',
     start_page_numpad: 'Talltastatur',
     start_page_favorites: 'Favoritter',
+    start_page_activities: 'Aktivitetsliste',
     start_app: 'App',
     start_app_hint:
       'Åpnes over den siden når aktiviteten startes på denne fjernkontrollen, og lukkes sammen med aktiviteten.',

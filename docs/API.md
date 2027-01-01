@@ -5441,7 +5441,8 @@ Returns physical button and screen mappings for the remote in the slot (1 to 6).
 - **Screen remote options of an activity** (sent only to remotes whose software reports them):
   `numpadDisabled` (true: no number pad in this activity), `startPage` (the page the remote opens
   the activity on, after a switch to it, when the Hub reports it, and on a tap on it in the
-  activity list: `"numpad"` its number pad, `"favorites"` its favourites grid; left out, or any
+  activity list: `"numpad"` its number pad, `"favorites"` its favourites grid, `"activities"` the
+  activity list, where a tap on the activity opens its commands; left out, or any
   other value, its commands. A pad that is
   off (`numpadDisabled` or the remote's Number Pad setting) or favourites that are off or empty
   open the commands, as does a remote whose software predates it. A map saved before `startPage`

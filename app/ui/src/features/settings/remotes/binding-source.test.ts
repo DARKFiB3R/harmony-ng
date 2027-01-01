@@ -341,6 +341,7 @@ describe('binding-source', () => {
     expect(startPageOf(map({ '10': { Back: tv } }), '10')).toBe('commands');
     expect(startPageOf(map({}), '10')).toBe('commands');
     expect(startPageOf(map({ '10': { startPage: 'favorites' } }), '10')).toBe('favorites');
+    expect(startPageOf(map({ '10': { startPage: 'activities' } }), '10')).toBe('activities');
     expect(startPageOf(map({ '10': { startPage: 'gestures' } }), '10')).toBe('commands');
     // A map saved before startPage: numpadFirst; startPage wins when both are there.
     expect(startPageOf(map({ '10': { numpadFirst: true } }), '10')).toBe('numpad');

@@ -1224,6 +1224,7 @@ const nl: Catalog = {
     start_page_commands: 'Commando’s',
     start_page_numpad: 'Numeriek toetsenblok',
     start_page_favorites: 'Favorieten',
+    start_page_activities: 'Activiteitenlijst',
     start_app: 'App',
     start_app_hint:
       'Opent over die pagina als de activiteit op deze afstandsbediening wordt gestart, en sluit met de activiteit.',

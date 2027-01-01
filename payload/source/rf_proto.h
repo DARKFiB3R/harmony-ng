@@ -621,6 +621,7 @@ static inline int rf_plugin_id_valid(const char *id) {
 #define RF_ACT_START_COMMANDS          0x00
 #define RF_ACT_START_NUMPAD            0x08
 #define RF_ACT_START_FAVORITES         0x10
+#define RF_ACT_START_ACTIVITIES        0x18
 /* Bit 5: payload[13..24] are the context's physical navigation keys: RF_NAV_ROLE_COUNT key codes,
  * big-endian, in RF_NAV_ROLE_* order, 0 for a role no key does (navKeys of the context in the remote
  * map). Context "-1" is the one used with no activity running. A remote that predates the bit

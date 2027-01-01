@@ -1239,6 +1239,7 @@ const de: Catalog = {
     start_page_commands: 'Befehle',
     start_page_numpad: 'Ziffernblock',
     start_page_favorites: 'Favoriten',
+    start_page_activities: 'Aktivitätsliste',
     start_app: 'App',
     start_app_hint:
       'Öffnet sich über dieser Seite, wenn die Aktivität auf dieser Fernbedienung gestartet wird, und schließt sich mit der Aktivität.',
