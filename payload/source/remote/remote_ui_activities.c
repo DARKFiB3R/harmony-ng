@@ -373,9 +373,16 @@ static int grid_icon_y(int height, int size) {
     return g_home_grid == RF_GRID_1X1 ? height / 12 : 6;
 }
 
-/* Use the same pitch for paged drawing, continuous scrolling, snapping and taps. */
+/* The theme's own icon and label placement for this grid size */
+static const theme_tile_t *home_tile(void) {
+    return home_layout_is_grid() ? theme_grid_tile(home_row_items(), home_grid_rows()) : NULL;
+}
+
+/* Use the same pitch for paged drawing, continuous scrolling, snapping and taps. A theme that
+ * places its tiles gets the gap between them above the footer too. */
 int home_grid_pitch(void) {
-    int space = g_theme.footer_navigation ? STOCK_FOOTER_Y - UI_CONTENT_Y + ACT_CARD_GAP : HOME_PAGE_PITCH;
+    int space = g_theme.footer_navigation ? STOCK_FOOTER_Y - UI_CONTENT_Y + (home_tile() ? 0 : ACT_CARD_GAP)
+                                          : HOME_PAGE_PITCH;
     return space / home_grid_rows();
 }
 
@@ -494,6 +501,31 @@ int home_card_device_at(int y) {
 
 enum { LIST_MARK = 40, GRID_MARK = 32, LIST_MARK_X = 32, GRID_MARK_Y = 6 };
 
+typedef struct { int ix, iy, size, tx, ty, tw, th; } tile_box_t;
+
+/* The theme's placement: the icon beside its label, or the pair centred in the tile. tw is the
+ * room for the label; line is 0 for an icon alone. */
+static tile_box_t theme_tile_box(const theme_tile_t *t, int x, int y, int w, int h, int line) {
+    tile_box_t b = { .size = t->icon, .tx = x + 6, .tw = w - 12, .th = line };
+    if (b.size > w - 4) b.size = w - 4;
+    if (b.size > h - 4) b.size = h - 4;
+    if (line && side_grid()) {
+        b.ix = x + t->pad;
+        b.iy = y + (h - b.size) / 2;
+        b.tx = b.ix + b.size + t->gap;
+        b.tw = x + w - 6 - b.tx;
+        b.ty = y + (h - line) / 2;
+        return b;
+    }
+    int gap = line ? t->gap : 0;
+    if (b.size > h - 4 - line - gap) b.size = h - 4 - line - gap;
+    if (b.size < 8) b.size = 8;
+    b.ix = x + (w - b.size) / 2;
+    b.iy = y + (h - b.size - gap - line) / 2;
+    b.ty = b.iy + b.size + gap;
+    return b;
+}
+
 bool home_icon_origin(const char *id, int *cx, int *cy, int *size) {
     if (!id || !id[0] || !strcmp(id, "-1") || home_layout_is_carousel()) return false;
     int per = activity_page_size();
@@ -505,6 +537,14 @@ bool home_icon_origin(const char *id, int *cx, int *cy, int *size) {
         int x, y, w, h;
         activity_slot_rect(i - first, &x, &y, &w, &h);
         bool grid = home_layout_is_grid();
+        const theme_tile_t *tile = g_tile_style ? NULL : home_tile();
+        if (tile) {
+            tile_box_t b = theme_tile_box(tile, x, y, w, h, tile->label ? theme_grid_tile_font(tile)->height : 0);
+            *size = b.size;
+            *cx = b.ix + b.size/2;
+            *cy = b.iy + b.size/2;
+            return true;
+        }
         if (grid && g_home_grid && g_home_grid != RF_GRID_2X3) {
             bool side = side_grid();
             *size = grid_icon_size(h);
@@ -617,13 +657,13 @@ static void draw_tile_outline(int x, int y, int w, int h, uint16_t colour) {
 /* Compose directly over the current background so transparent corners work while scrolling. */
 static bool draw_tile_background(int x, int y, int w, int h,
                                           bool active, bool selected, bool confirm) {
-    char tile_path[96];
-    snprintf(tile_path, sizeof(tile_path), "%s/grid/tile.png", g_theme.dir);
-    if (!blit_png_file(x, y, w, h, tile_path)) return false;
+    char tile_path[112];
+    int cols = home_row_items(), rows = home_grid_rows();
+    if (!theme_tile_art(cols, rows, false, tile_path, sizeof(tile_path)) ||
+        !blit_png_file(x, y, w, h, tile_path)) return false;
 
     bool drew_overlay = false;
-    if (g_theme.grid_active_overlay && active && !confirm) {
-        snprintf(tile_path, sizeof(tile_path), "%s/grid/tile_active_overlay.png", g_theme.dir);
+    if (active && !confirm && theme_tile_art(cols, rows, true, tile_path, sizeof(tile_path))) {
         drew_overlay = blit_png_file(x, y, w, h, tile_path);
     }
     if (confirm || (active && !drew_overlay)) {
@@ -641,11 +681,9 @@ static bool render_textured_grid_activity(int idx, int x, int y, int w, int h,
     return true;
 }
 
-/* The theme supplies one scalable background and an optional active overlay.
- * Both are resampled by the cached PNG loader to the current tile rectangle. */
+/* The theme supplies a background and an optional active overlay, shared or per grid size.
+ * The cached PNG loader resamples art that is not the size of the tile. */
 enum { TILE_AUTO, TILE_TOP, TILE_BOTTOM, TILE_LEFT, TILE_RIGHT, TILE_CENTRE, TILE_HIDDEN };
-
-typedef struct { int ix, iy, size, tx, ty, tw, th; } tile_box_t;
 
 static int opposite_edge(int edge) {
     if (edge == TILE_TOP) return TILE_BOTTOM;
@@ -760,13 +798,28 @@ static void render_grid_tile(int idx, int sel, int x, int y, int w, int h, const
     bool pressed = ui_pressed(x, y, w + ACT_CARD_GAP, h + ACT_CARD_GAP);
     bool active = !strcmp(g_activities[idx].id, g_active_activity_id);
     bool confirm = g_confirm_pending_idx == idx;
-    if (g_tile_style || g_home_grid) {
+    /* The user's own tile adjustments win over the theme's placement */
+    const theme_tile_t *tile = g_tile_style ? NULL : home_tile();
+    if (g_tile_style || g_home_grid || tile) {
         bool art = g_theme.textured_grid && !confirm &&
                    draw_tile_background(x, y, w, h, active, focused || pressed, false);
         if (confirm) ui_confirm_key(x, y, w, h);
         else if (!art) ui_cell(x, y, w, h, focused, pressed);
         if (active && !confirm && !art) draw_tile_outline(x, y, w, h, RGB_GREEN);
         const char *label = theme_grid_label(g_activities[idx].id, g_activities[idx].name);
+        if (!confirm && tile) {
+            const font_aa_t *face = theme_grid_tile_font(tile);
+            const char *path = g_activities[idx].icon_path;
+            tile_box_t b = theme_tile_box(tile, x, y, w, h, tile->label ? face->height : 0);
+            bool drawn = path[0] && blit_png_file(b.ix, b.iy, b.size, b.size, path);
+            if (b.th) {
+                char fitted[128];
+                fb_fit_text_aa(fitted, sizeof(fitted), label, face, b.tw);
+                int left = b.tx + (side_grid() ? 0 : (b.tw - fb_text_width_aa(fitted, face)) / 2);
+                fb_draw_text_aa(left, b.ty, fitted, RGB_WHITE, face);
+            } else if (!drawn) ui_label(x + 3, y + 2, w - 6, h - 4, label, face, RGB_WHITE, true);
+            return;
+        }
         if (!confirm) {
             int extra = ((g_tile_style >> 26) & 7) * 2;
             int normal = h < 55 ? 12 : h < 75 ? 14 : w < 120 ? 16 : 18;
@@ -951,6 +1004,8 @@ void render_activities_page(ui_view_t view) {
         int offset=list_render_offset(view,&geom);
         fb_clip_rows(UI_CONTENT_Y,STOCK_FOOTER_Y);
         if (home_layout_is_grid()) {
+            /* The rows may not divide the space evenly: keep the next row out of the rest */
+            if (home_tile()) fb_clip_rows(UI_CONTENT_Y, UI_CONTENT_Y + home_grid_rows() * home_grid_pitch());
             render_continuous_grid(first, total, sel, offset);
             fb_clip_reset(); return;
         }

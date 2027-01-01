@@ -43,6 +43,17 @@ typedef struct {
 
 typedef enum { THEME_LAYOUT_LIST = 0, THEME_LAYOUT_GRID, THEME_LAYOUT_CAROUSEL } theme_layout_t;
 
+/* Grid sizes a theme can address: one to three columns by one to five rows */
+enum { THEME_GRID_COLS = 3, THEME_GRID_ROWS = 5, THEME_GRID_SIZES = THEME_GRID_COLS * THEME_GRID_ROWS };
+
+/* theme.json "grid_tiles": how one grid size places its icon and label, in pixels */
+typedef struct {
+    bool set;
+    bool label;                /* false: icon only (a tile without an icon still shows its name) */
+    uint8_t icon, gap, pad;    /* icon box, space to the label, left inset beside a label */
+    uint8_t font;              /* index into the font roles in remote_theme.c */
+} theme_tile_t;
+
 typedef struct {
     char name[32];             /* "classic", or the directory name under THEME_DIR */
     char label[24];            /* theme.json "name", shown in Settings */
@@ -63,6 +74,9 @@ typedef struct {
     theme_layout_t layout;
     bool textured_grid;
     bool grid_active_overlay;
+    /* One bit per grid size (theme_grid_index) with its own tile art */
+    uint16_t grid_art, grid_art_active;
+    theme_tile_t grid_tiles[THEME_GRID_SIZES];
     bool grid_art_outline;
     bool grid_uppercase;
     int grid_icon_offset_y;
@@ -94,6 +108,15 @@ void theme_load(const char *name);
 const font_aa_t *theme_keypad_font(void);
 void theme_apply_font_size(int font_size);
 const font_aa_t *theme_tile_face(const font_aa_t *base, int extra);
+
+/* Index of a grid size in grid_tiles and the art masks, -1 outside the supported sizes */
+int theme_grid_index(int cols, int rows);
+/* The theme's placement for a grid size, NULL when it has none */
+const theme_tile_t *theme_grid_tile(int cols, int rows);
+const font_aa_t *theme_grid_tile_font(const theme_tile_t *tile);
+/* The tile image for a grid size: its own art, else the shared grid/tile.png. For the running
+   activity's overlay, false when the theme has neither. */
+bool theme_tile_art(int cols, int rows, bool active, char *out, size_t len);
 
 /* Selects theme-supplied scoped fonts before drawing the current view. */
 void theme_select_fonts(unsigned view, bool inside_device);

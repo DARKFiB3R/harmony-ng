@@ -94,10 +94,23 @@ alpha. The native tile is 112 × 86 pixels. Above [Original](../../docs/ORIGINAL
 footer the tiles are 112 × 82, so three whole rows fit, and the same images are scaled to that
 size. A missing base image falls back to the regular grid.
 
+The other grid sizes scale the same images, which stretches corners and borders. A theme can
+ship art for a size, named columns x rows: `grid/tile_1x2.png` and
+`grid/tile_1x2_active_overlay.png`. A size without its own art uses the shared images. Drawn at
+these sizes, the art is not scaled (with `grid_tiles` set for the size):
+
+| Grid | With the footer |
+|---|---|
+| 1x2 | 228 x 123 |
+| 1x3 | 228 x 80 |
+| 2x3 | 112 x 80 |
+| 3x5 | 73 x 46 |
+
 | Optional field | Effect |
 |---|---|
 | `grid_icon_offset_y` | Moves the logo down by 0–12 pixels, default 0. The renderer reserves space for the label. |
 | `grid_wide_icons` | Activity IDs whose artwork fits a wider box with its aspect ratio preserved. |
+| `grid_tiles` | Places the icon and label per grid size, for example `{"1x3": {"icon": 46, "gap": 15, "pad": 20, "font": "title_large"}}`. `icon` is the icon size (8-128, required), `gap` the space between icon and label (default 3), `pad` the space left of an icon beside its label (default 14), `font` a name from `fonts` (default `main`), and `"label": false` shows the icon alone. The user's own tile adjustments win. List `grid.tiles` in `needs`. |
 | `grid_labels` | Maps activity IDs to display labels on the textured grid. |
 | `grid_uppercase` | Uppercases ASCII letters in grid labels. |
 | `grid_art_outline` | Draws a dark outline around grid artwork and labels. |

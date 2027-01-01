@@ -69,6 +69,13 @@ build_test -Wall -O2 -I"$REPO_ROOT/payload/source" -I"$REPO_ROOT/payload/source/
     "$SCRIPT_DIR/test_remote_textured_grid.c" "${REMOTE_TEST_SRCS[@]}" -lpthread -lm
 "$BUILD_DIR/test_remote_textured_grid"
 
+# A theme's own tile art and icon placement per grid size
+build_test -Wall -O2 -I"$REPO_ROOT/payload/source" -I"$REPO_ROOT/payload/source/remote" -o "$BUILD_DIR/test_remote_tile_look" \
+    "$SCRIPT_DIR/test_remote_tile_look.c" "${REMOTE_TEST_SRCS[@]}" -lpthread -lm
+TILE_LOOK_DIR="$(mktemp -d /tmp/hng_tile_look.XXXXXX)"
+HARMONY_MOCK_DIR="$TILE_LOOK_DIR" LD_PRELOAD="$BUILD_DIR/libmock_hardware.so" "$BUILD_DIR/test_remote_tile_look"
+rm -rf "$TILE_LOOK_DIR"
+
 # A wide logo cropped to its ink scales from its own rows (transparent side margins, fast and slow scaler)
 build_test -Wall -O2 -I"$REPO_ROOT/payload/source" -I"$REPO_ROOT/payload/source/remote" -o "$BUILD_DIR/test_remote_logo_crop" \
     "$SCRIPT_DIR/test_remote_logo_crop.c" "${REMOTE_TEST_SRCS[@]}" -lpthread -lm

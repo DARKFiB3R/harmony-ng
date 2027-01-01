@@ -122,6 +122,43 @@ const font_aa_t *theme_tile_face(const font_aa_t *base, int extra) {
     return tile_scaled ? tile_scaled : base;
 }
 
+int theme_grid_index(int cols, int rows) {
+    if (cols < 1 || cols > THEME_GRID_COLS || rows < 1 || rows > THEME_GRID_ROWS) return -1;
+    return (cols - 1) * THEME_GRID_ROWS + rows - 1;
+}
+
+const theme_tile_t *theme_grid_tile(int cols, int rows) {
+    int i = theme_grid_index(cols, rows);
+    return i >= 0 && g_theme.grid_tiles[i].set ? &g_theme.grid_tiles[i] : NULL;
+}
+
+/* Font names in "grid_tiles", the roles of "fonts" */
+static const struct { const char *name; size_t offset; } TILE_FONTS[] = {
+    { "main", offsetof(theme_t, font_main_base) },
+    { "title", offsetof(theme_t, font_title_base) },
+    { "main_large", offsetof(theme_t, font_main_large) },
+    { "main_xlarge", offsetof(theme_t, font_main_xlarge) },
+    { "title_large", offsetof(theme_t, font_title_large) },
+    { "title_xlarge", offsetof(theme_t, font_title_xlarge) },
+    { "display", offsetof(theme_t, font_display) },
+};
+
+const font_aa_t *theme_grid_tile_font(const theme_tile_t *tile) {
+    const font_aa_t *face = *(const font_aa_t *const *)((const char *)&g_theme + TILE_FONTS[tile->font].offset);
+    if (!face) face = g_theme.font_main_base;
+    return theme_tile_face(face, 2 * g_font_size);
+}
+
+bool theme_tile_art(int cols, int rows, bool active, char *out, size_t len) {
+    const char *suffix = active ? "_active_overlay" : "";
+    int i = theme_grid_index(cols, rows), n;
+    if (i >= 0 && ((active ? g_theme.grid_art_active : g_theme.grid_art) & (1u << i)))
+        n = snprintf(out, len, "%s/grid/tile_%dx%d%s.png", g_theme.dir, cols, rows, suffix);
+    else if (active && !g_theme.grid_active_overlay) return false;
+    else n = snprintf(out, len, "%s/grid/tile%s.png", g_theme.dir, suffix);
+    return n > 0 && (size_t)n < len;
+}
+
 void theme_apply_font_size(int font_size) {
     free(tile_scaled);
     tile_scaled = NULL;
@@ -348,6 +385,42 @@ int theme_list_previews(theme_preview_t **out) {
     return count;
 }
 
+/* A whole number from 0 to max, or fallback */
+static uint8_t tile_number(const cJSON *tile, const char *key, int max, int fallback) {
+    const cJSON *v = cJSON_GetObjectItem(tile, key);
+    return (uint8_t)(cJSON_IsNumber(v) && v->valuedouble >= 0 && v->valuedouble <= max ? v->valueint : fallback);
+}
+
+/* Per grid size: tile art found in the package, and the placement from "grid_tiles" */
+static void read_grid_sizes(const cJSON *root) {
+    g_theme.grid_art = g_theme.grid_art_active = 0;
+    memset(g_theme.grid_tiles, 0, sizeof(g_theme.grid_tiles));
+    if (!g_theme.textured_grid) return;
+    const cJSON *tiles = cJSON_GetObjectItem(root, "grid_tiles");
+    for (int cols = 1; cols <= THEME_GRID_COLS; cols++) {
+        for (int rows = 1; rows <= THEME_GRID_ROWS; rows++) {
+            int i = theme_grid_index(cols, rows);
+            char path[112], key[16];
+            snprintf(key, sizeof(key), "%dx%d", cols, rows);
+            snprintf(path, sizeof(path), "%s/grid/tile_%s.png", g_theme.dir, key);
+            if (readable(path)) g_theme.grid_art |= 1u << i;
+            snprintf(path, sizeof(path), "%s/grid/tile_%s_active_overlay.png", g_theme.dir, key);
+            if (readable(path)) g_theme.grid_art_active |= 1u << i;
+            const cJSON *tile = cJSON_GetObjectItem(tiles, key);
+            if (!cJSON_IsObject(tile)) continue;
+            theme_tile_t *t = &g_theme.grid_tiles[i];
+            t->icon = tile_number(tile, "icon", 128, 0);
+            t->gap = tile_number(tile, "gap", 40, 3);
+            t->pad = tile_number(tile, "pad", 40, 14);
+            t->label = !cJSON_IsFalse(cJSON_GetObjectItem(tile, "label"));
+            t->set = t->icon >= 8;
+            const cJSON *font = cJSON_GetObjectItem(tile, "font");
+            for (size_t f = 0; cJSON_IsString(font) && f < sizeof(TILE_FONTS) / sizeof(TILE_FONTS[0]); f++)
+                if (!strcmp(font->valuestring, TILE_FONTS[f].name)) t->font = (uint8_t)f;
+        }
+    }
+}
+
 void theme_load(const char *name) {
     const font_aa_t *main_font = g_theme.font_main_base ? g_theme.font_main_base : &g_font_main_classic;
     const font_aa_t *title_font = g_theme.font_title_base ? g_theme.font_title_base : &g_font_title_classic;
@@ -435,6 +508,7 @@ void theme_load(const char *name) {
         snprintf(path, sizeof(path), "%s/grid/tile_active_overlay.png", g_theme.dir);
         g_theme.grid_active_overlay = readable(path);
     }
+    read_grid_sizes(root);
     g_theme.grid_art_outline = g_theme.textured_grid && cJSON_IsTrue(cJSON_GetObjectItem(root, "grid_art_outline"));
     const cJSON *icon_offset = cJSON_GetObjectItem(root, "grid_icon_offset_y");
     if (g_theme.textured_grid && cJSON_IsNumber(icon_offset) &&
