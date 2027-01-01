@@ -772,6 +772,63 @@ int http_api_system_handle(int client_fd, const char *method, const char *clean_
                     close(client_fd);
                     return 1;
                 }
+            } else if (p_act && cJSON_IsString(p_act) && strcmp(p_act->valuestring, "reset_config") == 0) {
+                cJSON *p_conf = cJSON_GetObjectItemCaseSensitive(params, "confirm");
+                cJSON *p_keep = cJSON_GetObjectItemCaseSensitive(params, "keepNetwork");
+                int keep_net = (!p_keep || !cJSON_IsBool(p_keep) || cJSON_IsTrue(p_keep));
+                if (!p_conf || !cJSON_IsString(p_conf) || strcmp(p_conf->valuestring, "RESET") != 0) {
+                    cJSON_Delete(params);
+                    send_json_error(client_fd, 400, "Confirmation parameter 'RESET' required");
+                    close(client_fd);
+                    return 1;
+                }
+                cJSON_Delete(params);
+                /* Reset Harmony-NG config files to a clean baseline state (#1386). */
+                static const char *const reset_empty_arr[] = {
+                    "/data/harmony/config/devices.json",
+                    "/data/harmony/config/activities.json",
+                    "/data/harmony/config/sequences.json",
+                    "/data/harmony/config/favorites.json",
+                };
+                static const char *const reset_keys[] = {
+                    "devices", "activities", "sequences", "favorites",
+                };
+                for (size_t ri = 0; ri < sizeof(reset_empty_arr) / sizeof(reset_empty_arr[0]); ri++) {
+                    char empty_buf[64];
+                    snprintf(empty_buf, sizeof(empty_buf), "{\"%s\":[]}\n", reset_keys[ri]);
+                    FILE *rf = fopen(reset_empty_arr[ri], "w");
+                    if (rf) {
+                        fputs(empty_buf, rf);
+                        fclose(rf);
+                    }
+                }
+                static const char *const reset_remove[] = {
+                    "/data/harmony/config/bt_remote_map.json",
+                    "/data/harmony/config/remote_map.json",
+                    "/data/harmony/config/plugins.json",
+                };
+                for (size_t ri = 0; ri < sizeof(reset_remove) / sizeof(reset_remove[0]); ri++) {
+                    unlink(reset_remove[ri]);
+                }
+                if (!keep_net) {
+                    unlink("/data/harmony/config/wifi.conf");
+                    unlink("/data/harmony/config/network.json");
+                }
+                cJSON *resp = cJSON_CreateObject();
+                cJSON_AddBoolToObject(resp, "ok", 1);
+                cJSON_AddBoolToObject(resp, "keepNetwork", keep_net ? 1 : 0);
+                cJSON_AddStringToObject(resp, "message",
+                                        "Configuration reset to clean defaults. Restarting Hub.");
+                send_cjson_resp(client_fd, 200, resp);
+                cJSON_Delete(resp);
+                close(client_fd);
+#ifndef TEST_HARNESS
+                sync();
+                system("/data/harmony/bin/safe_reboot.sh 2>/dev/null || (killall -9 hub_rf hub_btstack 2>/dev/null; sync 2>/dev/null; sleep 2; reboot -f) 2>/dev/null &");
+#else
+                printf("[*] reset_config (test build, reboot skipped)\n");
+#endif
+                return 1;
             } else if (p_act && cJSON_IsString(p_act) && strcmp(p_act->valuestring, "mqtt_publish") == 0) {
                 cJSON *j_top = cJSON_GetObjectItemCaseSensitive(params, "topic");
                 cJSON *j_pay = cJSON_GetObjectItemCaseSensitive(params, "payload");
