@@ -3,6 +3,7 @@
   import powerIcon from '@phosphor-icons/core/assets/regular/power.svg?raw';
   import searchIcon from '@phosphor-icons/core/assets/regular/magnifying-glass.svg?raw';
   import { onDestroy, untrack } from 'svelte';
+  import { SvelteSet } from 'svelte/reactivity';
   import Chip from '../../lib/components/Chip.svelte';
   import EmptyState from '../../lib/components/EmptyState.svelte';
   import Icon from '../../lib/components/Icon.svelte';
@@ -138,23 +139,22 @@
   let macro = $state<DeviceCommand | null>(null);
   let sendAllOpen = $state(false);
   let selecting = $state(false);
-  let selectedKeys = $state<Set<string>>(new Set());
+  let selectedKeys = new SvelteSet<string>();
 
   function toggleSelected(match: CommandMatch): void {
     const key = commandKey(match);
-    const next = new Set(selectedKeys);
-    if (next.has(key)) next.delete(key);
-    else next.add(key);
-    selectedKeys = next;
+    if (selectedKeys.has(key)) selectedKeys.delete(key);
+    else selectedKeys.add(key);
   }
 
   function selectAllFiltered(): void {
-    selectedKeys = new Set(found.map(commandKey));
+    selectedKeys.clear();
+    for (const m of found) selectedKeys.add(commandKey(m));
   }
 
   function exitSelectMode(): void {
     selecting = false;
-    selectedKeys = new Set();
+    selectedKeys.clear();
   }
 
   function editCommand(command: DeviceCommand): void {
@@ -403,7 +403,7 @@
           {http}
           {inventory}
           onselectall={selectAllFiltered}
-          onclear={() => (selectedKeys = new Set())}
+          onclear={() => selectedKeys.clear()}
           ondone={exitSelectMode}
         />
       {/if}
