@@ -474,6 +474,13 @@
         />
       {/if}
     </fieldset>
+    {#if editing}
+      <div class="delete-footer">
+        <Button variant="outlined" disabled={saving} onclick={() => (confirmingDelete = true)}>
+          {t('actions.delete')}
+        </Button>
+      </div>
+    {/if}
 
     {#snippet start()}
       <!-- In the bar, in sight of Save wherever a long step is scrolled to. -->
@@ -528,13 +535,6 @@
       {/if}
     {/snippet}
   </WizardFrame>
-  {#if editing}
-    <div class="delete-footer">
-      <Button variant="outlined" disabled={saving} onclick={() => (confirmingDelete = true)}>
-        {t('actions.delete')}
-      </Button>
-    </div>
-  {/if}
 {/if}
 
 {#snippet menu()}
