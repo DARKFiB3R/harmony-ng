@@ -41,7 +41,7 @@ SCRIPT = REPO_DIR / "payload" / "scripts" / "update.sh"
 # image (kernel6_needs_uboot_ng)
 NG_MTD = 'dev:    size   erasesize  name\nmtd0: 00050000 00010000 "u-boot-ng"\n'
 GATE = ("kernel6_in_flash", "kernel6_in_release", "has_uboot_ng", "kernel6_needs_uboot_ng", "tests_dev_builds",
-        "version_fields")
+        "version_fields", "unpack_scripts")
 
 
 def function_text(name: str) -> str:
@@ -1836,6 +1836,28 @@ class DoApplyKernel6(unittest.TestCase):
                 self.assertFalse((root.parent / "rootfs.sqfs.new").exists())
                 self.assertTrue(root.exists(), "the root of the kernel in flash stays")
                 self.assertEqual(root.read_bytes(), waiting)
+
+    def test_scripts_of_an_archive_without_folder_entries(self):
+        """BusyBox tar ends with an error for a name that no entry of the archive has (GNU tar accepts a folder's)"""
+        func = re.search(r"^unpack_scripts\(\) \{.*?^\}", SCRIPT.read_text(), re.M | re.S).group(0)
+        with tempfile.TemporaryDirectory() as d:
+            for f in ("scripts/a.sh", "config/ca", "bin/hub_rf"):
+                (pathlib.Path(d) / f).parent.mkdir()
+                (pathlib.Path(d) / f).write_text(f)
+            (pathlib.Path(d) / "out").mkdir()
+            subprocess.run(["tar", "-czf", "a.tgz", "scripts/a.sh", "config/ca", "bin/hub_rf"], cwd=d, check=True)
+            bb_tar = """bb_tar() {
+  command tar "$@" || return 1
+  [ "$1" = -xzf ] || return 0
+  _a=$2; shift 4
+  for _n in "$@"; do command tar -tzf "$_a" | grep -qx "$_n/*" || return 1; done
+}
+TAR=bb_tar
+"""
+            r = subprocess.run(["sh", "-c", f"{bb_tar}{func}\n"
+                                "bb_tar -xzf a.tgz -C out scripts && exit 9\nunpack_scripts a.tgz out"], cwd=d)
+            self.assertEqual(r.returncode, 0)
+            self.assertEqual(sorted(p.name for p in (pathlib.Path(d) / "out").rglob("*") if p.is_file()), ["a.sh", "ca"])
 
     def test_low_ram_prefers_scripts_tar_gz_over_hub_ota(self):
         """When scripts.tar.gz is in the manifest, low-RAM modular updates skip the large hub_ota.tar.gz"""
