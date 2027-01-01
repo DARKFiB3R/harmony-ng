@@ -551,6 +551,7 @@ settings does not restore the schedule. The schedule itself uses no extra RF fie
 - **Debug log** enables verbose power and RF logging to `/tmp/power_debug.log`. The file lives in RAM until reboot. The Hub can set the option in a settings push. The remote omits it from its settings backup.
 - **`Clock`**: `24h` (default) or `12h`. With `12h` the status bar shows `9:30` or `11:59` (no leading zero and no AM/PM, so it fits the same slot as `00:00`), and Night starts / Night ends on the Theme page show `10 PM` / `7 AM`. A local key of the remote (`clock_format`, 0 or 1, in `/data/remote_settings.conf`): the Hub does not keep or push it, and the RF protocol is unchanged.
 - **Learn infrared** learns a code of another remote with the remote's IR receiver on the back of the remote (Linux 6.18; elsewhere the row is muted and opens a notice). Point the other remote at the back and press the key, then press it again: two presses with the same first frame are accepted. **Send** tries the code from the remote's emitter. **Save to Hub** puts it in the Hub's inbox (`GET /api/ir-learned`), and the web UI lists it under **Learned on a remote**: open an infrared device, **Add a command**, tab **Learn**. Without a Hub link the code waits in `/data/ir/learned_pending.txt` and goes out when the Hub is back.
+- **Faster radio** changes the firmware of the radio chip for faster transfers, or puts the original back: see [Faster Radio Transfers](#faster-radio-transfers-cc2544).
 - **Restart remote** opens a confirmation with Cancel selected.
 - **`Factory Reset`**: Two-stage safety confirmation -> runs `/data/factory_reset.sh` (the same script the host tools use): removes custom startup scripts, restores stock Logitech UI binaries, deletes the settings, the Hub's names stored on the remote, logs and SSH keys, and reboots. Without that script nothing is changed (the installers put it there).
   - *Hardware Factory Reset Alternative (No UI / SSH needed)*: Hold **`Menu`** (above `CH+`) and **`Off`** (top power button) simultaneously for ~20 seconds. The remote graphic with circular arrow will flash briefly first—**continue holding until the graphic stays permanently on the screen**. The remote then wipes user configurations and restores factory defaults.
@@ -611,24 +612,25 @@ the picture gets no keys and no touches.
 
 ## Faster Radio Transfers (CC2544)
 The stock firmware of the remote's radio takes frames of 26 data bytes and needs about 2.4 ms for each, so an
-update or a picture comes at about 11 KB/s. `tools/remote_cc2544.py`, run from a checkout of this repository with the
-remote on its USB cable, adds a faster receive loop (`tools/cc2544/fast_v72.asm`) to the firmware that it reads from the
-remote itself. Logitech's firmware is not part of this project.
-
-```sh
-python3 tools/remote_cc2544.py fast my-remote-radio.bin      # saves the radio's flash, then installs the loop
-python3 tools/remote_cc2544.py restore my-remote-radio.bin   # the stock firmware again
-```
+update or a picture comes at about 11 KB/s. **Settings > System > Faster radio** adds a faster receive loop
+(`tools/cc2544/fast_v72.asm`) to the firmware that the remote reads from its own radio chip. Logitech's firmware is not
+part of this project. The same page puts the original back. An update never changes the radio by itself.
 
 - Measured on a Harmony Elite with the nRF52840 dongle: 133 KB/s in place of 11.4 for a system update.
 - **Only the dongle sends the large frames that need it.** With a Harmony Hub the remote keeps the small frames, until
   the Hub's own radio firmware can send large ones.
-- Needs Linux 6.18 on the remote with the module `harmony_cc2544_prog`, and radio firmware 72. The tool refuses
-  any other firmware.
-- Each step takes about a minute, and the radio is off meanwhile. Leave the cable in. A write that was cut leaves the
-  remote without radio; `restore` repairs it. Keep the saved file: nothing else has the stock firmware.
+- Needs Linux 6.18 on the remote with the module `harmony_cc2544_prog`; without it the row is muted and opens a notice.
+  Only radio firmware 72 is changed, checked by its SHA-256.
+- It takes about a minute, without radio and with the keys off. It needs a battery of 40 % or a charger, as an update does.
+- The firmware to write is kept in `/data/radio_pending.bin` until it is on the chip and was read back. When the write is
+  cut (a flat or removed battery), the remote writes it again at its next start. A factory reset keeps the file.
 - Pairings are kept. The loop runs only during a transfer (power mode `0x30`); the rest stays stock code.
+- A factory reset does not change the radio: choose **Restore original** first for the stock firmware.
 - A Hub that tried large frames before the change uses small ones for up to 10 minutes more.
+
+For developers, `tools/remote_cc2544.py` does the same over the USB cable and can save the radio's whole flash
+(`read`, `fast`, `restore`; see its `--help`). The Faster radio page does not notice a change by the tool: its next
+**Install** or **Restore original** finds the firmware already there, writes nothing and corrects the page.
 
 ## Hub-to-Remote Settings Configuration & Sync
 

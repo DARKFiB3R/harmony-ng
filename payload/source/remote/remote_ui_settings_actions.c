@@ -7,6 +7,7 @@
 #include "remote_rf.h"
 #include "harmony_version.h"
 #include "remote_plugin_app.h"
+#include "remote_radio.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -33,6 +34,16 @@ static void cycle_touch_sensitivity(void) {
     save_settings_conf();
 }
 
+/* Restarts remote_ui in place, with an option for its next start or NULL */
+static void restart_remote_ui(char *option) {
+    remote_hardware_cleanup();
+    usleep(250000);
+    char *const args[] = { "/data/remote_ui", option, NULL };
+    execv("/data/remote_ui", args);
+    /* Fallback: exit with 143 so watchdog restarts remote_ui */
+    exit(143);
+}
+
 static void execute_remote_reboot(void) {
     /* The power source as it is now: a reboot on battery switches the remote off */
     bool docked = remote_on_external_power();
@@ -56,12 +67,7 @@ static void execute_remote_reboot(void) {
         exit(0);
     } else {
         /* On battery, SoC hardware reset causes PMIC power-off. Restart runtime cleanly via execv. */
-        remote_hardware_cleanup();
-        usleep(250000);
-        char *const args[] = { "/data/remote_ui", NULL };
-        execv("/data/remote_ui", args);
-        /* Fallback: exit with 143 so watchdog restarts remote_ui */
-        exit(143);
+        restart_remote_ui(NULL);
     }
 }
 
@@ -377,6 +383,14 @@ void execute_settings_action(int idx) {
             case SETTINGS_SYSTEM_IR_LEARN:
                 ui_ir_learn_open(); /* a notice when this remote has no receiver it can use */
                 break;
+            case SETTINGS_SYSTEM_RADIO:
+                if (!remote_radio_supported()) {
+                    show_notice(tr(STR_RADIO_UNAVAILABLE), 3500);
+                } else {
+                    g_settings_subview = SETTINGS_VIEW_RADIO;
+                    g_selected_sub_item = 0;
+                }
+                break;
             case SETTINGS_SYSTEM_REBOOT:
                 g_settings_subview = SETTINGS_VIEW_REBOOT;
                 g_selected_sub_item = 0;
@@ -436,6 +450,20 @@ void execute_settings_action(int idx) {
             trigger_manual_suspend_to_ram();
             g_settings_subview = SETTINGS_VIEW_POWER;
             g_selected_sub_item = SETTINGS_POWER_SUSPEND_ITEM;
+        }
+        return;
+    }
+
+    if (g_settings_subview == SETTINGS_VIEW_RADIO) {
+        if (idx == 0) {
+            settings_go_back();
+        } else if (idx == 1) {
+            read_remote_battery();
+            if (g_battery_info.percent < 40 && !g_battery_info.charging) {
+                show_notice(tr(STR_NOTICE_LOW_BATTERY_OTA), 3500);
+            } else {
+                restart_remote_ui(remote_radio_is_fast() ? RADIO_STOCK_OPTION : RADIO_FAST_OPTION);
+            }
         }
         return;
     }

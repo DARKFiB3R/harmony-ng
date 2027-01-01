@@ -227,5 +227,8 @@ cp -R "$REPO_ROOT/remote/themes/." "$CLOCK_FORMAT_DIR/data/themes/"
 HARMONY_MOCK_DIR="$CLOCK_FORMAT_DIR" LD_PRELOAD="$BUILD_DIR/libmock_hardware.so" "$BUILD_DIR/test_remote_clock_format"
 rm -rf "$CLOCK_FORMAT_DIR"
 
+# The radio firmware change that the remote makes itself (Settings > System > Faster radio)
+python3 "$SCRIPT_DIR/test_cc2544_header.py"
+
 # Linux 6.18 remote without remote_ui: BusyBox feeds the hardware watchdog
 python3 "$SCRIPT_DIR/test_remote_rcs_watchdog.py"
