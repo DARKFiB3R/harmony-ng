@@ -8,6 +8,7 @@
   import type { HubHttpClient } from '../../../lib/services/http';
   import type { Device } from '../../../lib/services/types';
   import { errorMessage } from '../../../lib/util/errors';
+  import { exportDeviceJson } from '../device-json';
   import { usageLines, type UsageLine } from './device-users';
 
   /**
@@ -50,7 +51,10 @@
 <section aria-labelledby="ds-delete">
   <SectionLabel label={t('device_settings.delete_section')} id="ds-delete" />
   <p class="help">{t('device_settings.delete_help')}</p>
-  <div>
+  <div class="actions">
+    <Button variant="outlined" onclick={() => exportDeviceJson(device)}>
+      Export JSON
+    </Button>
     <Button variant="outlined" loading={deleting} onclick={() => (confirming = true)}>
       {t('device_settings.delete')}
     </Button>
@@ -88,6 +92,11 @@
   section {
     display: flex;
     flex-direction: column;
+    gap: var(--space-2);
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
     gap: var(--space-2);
   }
 
