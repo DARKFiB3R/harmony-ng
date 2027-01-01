@@ -110,6 +110,18 @@ class SupCase(unittest.TestCase):
         self.wait(lambda: not any(map(self.alive, pids[1:])))
         self.assertTrue(self.alive(pids[0]))
 
+    def test_planned_end(self):
+        """hub_btstack that ends with 0 (a bt_page from another address) starts again at once, each time"""
+        self.put("more", "...")
+        self.script(self.data / "bin/hub_btstack", f"""echo "hub_btstack $$ $*" >> {self.root}/calls
+sleep 1.5
+m=$(cat {self.root}/more); [ -n "$m" ] && {{ printf %s "${{m#.}}" > {self.root}/more; exit 0; }}
+while :; do sleep 0.2; done""")
+        self.start()
+        self.wait(lambda: len(self.calls("hub_btstack")) == 4)
+        self.assertEqual(len(self.calls("pskeys")), 4)
+        self.assertNotIn("retry in", self.log())
+
     def test_nothing_without_go(self):
         (self.root / "tmp/harmony_sup_go").unlink()
         self.start()

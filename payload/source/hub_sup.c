@@ -56,6 +56,7 @@ typedef struct {
     pid_t pid;
     time_t started, retry_at;
     int backoff;
+    bool planned; /* ended with exit code 0: again at once (hub_btstack after a bt_page from another address) */
 } svc_t;
 
 /* A script: pid while it runs, then done and its exit code */
@@ -196,6 +197,7 @@ static bool reap(void) {
             (*j)->done = true;
             (*j)->rc = WIFEXITED(st) ? WEXITSTATUS(st) : -1;
         }
+        if (s_bt.pid == p) s_bt.planned = WIFEXITED(st) && WEXITSTATUS(st) == 0;
     }
     return any;
 }
@@ -232,7 +234,11 @@ static bool svc_due(svc_t *s, time_t now) {
         if (!s->started) s->started = now;
         return false;
     }
-    if (s->started) {
+    if (s->started && s->planned) {
+        sup_log("%s ended, starting it again", s->name);
+        s->planned = false;
+        s->started = s->retry_at = 0;
+    } else if (s->started) {
         sup_log("%s exited, retry in %ds", s->name, s->backoff);
         svc_later(s, now);
         s->started = 0;

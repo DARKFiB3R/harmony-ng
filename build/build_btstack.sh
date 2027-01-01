@@ -153,6 +153,7 @@ payload/source/hub_btstack/bt_identity.c
 payload/source/hub_btstack/bt_status_json.c
 payload/source/hub_btstack/bt_hid.c
 payload/source/hub_btstack/bt_cmd.c
+payload/source/hub_btstack/bt_page_once.c
 payload/source/hub_btstack/bt_adv.c
 payload/source/hub_btstack/bt_listen.c
 payload/source/hub_btstack/bt_remote.c

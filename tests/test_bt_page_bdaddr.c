@@ -71,6 +71,11 @@ static bool is_create_connection(int i) {
 
 static void complete_page(void) { bt_page_on_complete(TARGET, 0x04 /* page timeout */, HCI_CON_HANDLE_INVALID); }
 
+static int s_own_calls;
+static void own_chip(const bd_addr_t target, const bd_addr_t from, const uint8_t *set_addr, int len) {
+    s_own_calls += memcmp(target, TARGET, 6) == 0 && memcmp(from, SPOOF, 6) == 0 && len == 28 && set_addr[20] == SPOOF[3];
+}
+
 static void spoofed_page(uint16_t manufacturer, const char *name) {
     printf("[-] %s controller\n", name);
     s_fake_manufacturer = manufacturer;
@@ -106,6 +111,17 @@ int main(void) {
     CHECK(s_hci_n == 1 && is_create_connection(0), "a page without a spoof address still goes");
     complete_page();
     CHECK(s_hci_n == 1, "and nothing is restored after it");
+
+    printf("[-] the Hub's own chip on the UART\n");
+    s_fake_manufacturer = BLUETOOTH_COMPANY_ID_CAMBRIDGE_SILICON_RADIO;
+    bt_page_own_chip = own_chip;
+    reset_hci();
+    execute_btstack_cmd("bt_page " TARGET_STR " " SPOOF_STR);
+    CHECK(s_own_calls == 1 && s_hci_n == 0 && !s_page_active, "bt_page_own_chip gets the page and the address command");
+    execute_btstack_cmd("bt_page " TARGET_STR);
+    CHECK(s_own_calls == 1 && s_hci_n == 1 && is_create_connection(0), "a page without a spoof address goes as before");
+    complete_page();
+    bt_page_own_chip = NULL;
 
     printf("[-] no spoof address\n");
     s_fake_manufacturer = BLUETOOTH_COMPANY_ID_BROADCOM_CORPORATION;
