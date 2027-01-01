@@ -38,6 +38,7 @@
 #define CMD_CURRENT CMD_PREFIX "getCurrentActivity"
 #define CMD_HOLD CMD_PREFIX "holdAction"
 #define CMD_RUN "harmony.activityengine?runactivity"
+#define CMD_RUN_ENGINE CMD_PREFIX "startactivity"
 #define CMD_START "harmony.engine?startActivity"
 #define CMD_CHANNEL "harmony.engine?changeChannel"
 #define CMD_SYNC "setup.sync?None"
@@ -567,7 +568,7 @@ void hbus_handle_ws_message(int cfd) {
         free(buf);
         return;
     }
-    if (opcode != WS_OP_TEXT || len == 0) {
+    if ((opcode != WS_OP_TEXT && opcode != WS_OP_BINARY) || len == 0) {
         free(buf);
         return;
     }
@@ -595,7 +596,7 @@ void hbus_handle_ws_message(int cfd) {
         cJSON *d = cJSON_CreateObject();
         cJSON_AddStringToObject(d, "result", cur);
         resp = reply(cmd, id, 200, "OK", d);
-    } else if (strcmp(cmd, CMD_RUN) == 0) {
+    } else if (strcmp(cmd, CMD_RUN) == 0 || strcmp(cmd, CMD_RUN_ENGINE) == 0) {
         resp = cmd_runactivity(cfd, cmd, id, params);
     } else if (strcmp(cmd, CMD_HOLD) == 0) {
         resp = cmd_holdaction(cfd, cmd, id, params);
