@@ -494,6 +494,15 @@
       {/if}
     {/snippet}
     {#snippet actions()}
+      {#if editing}
+        <Button
+          variant="text"
+          disabled={saving}
+          onclick={() => (confirmingDelete = true)}
+        >
+          {t('actions.delete')}
+        </Button>
+      {/if}
       {#if current > 0}
         <Button variant="outlined" disabled={saving} onclick={() => open(current - 1)}>
           {t('actions.back')}
