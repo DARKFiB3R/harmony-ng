@@ -15,6 +15,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ioctl.h>
 #include <termios.h>
 #include <unistd.h>
 
@@ -22,6 +23,12 @@
 #include "btstack_defines.h"
 #include "btstack_run_loop.h"
 #include "hci.h"
+
+#ifndef HCI_INCOMING_PRE_BUFFER_SIZE
+#error HCI_INCOMING_PRE_BUFFER_SIZE not defined.
+#endif
+
+extern void log_msg(const char *msg);
 
 #define BCSP_SLIP_END     0xC0
 #define BCSP_SLIP_ESC     0xDB
@@ -41,6 +48,7 @@
 #define BCSP_SYNC_MS      250
 #define BCSP_RETX_MS      250
 #define BCSP_MAX_RETX     12
+#define BCSP_MAX_LE_TRIES 20   /* 5 s without a link */
 
 static const uint8_t BCSP_MSG_SYNC[4]      = { 0xDA, 0xDC, 0xED, 0xED };
 static const uint8_t BCSP_MSG_SYNC_RESP[4] = { 0xAC, 0xAF, 0xEF, 0xEE };
@@ -63,6 +71,7 @@ static bcsp_le_state_t s_le_state = BCSP_LE_UNINIT;
 static uint8_t s_tx_seq = 0;   /* next seq to assign (0..7) */
 static uint8_t s_rx_seq = 0;   /* next seq expected from peer (0..7) */
 static int s_use_crc = 1;
+static int s_le_tries = 0;
 
 static int s_tx_pending = 0;
 static int s_tx_retx = 0;
@@ -77,12 +86,25 @@ static uint32_t s_err_csum = 0;
 static uint32_t s_err_crc = 0;
 static uint32_t s_err_eagain = 0;
 
-static uint8_t s_rx_buf[BCSP_RX_FRAME_MAX];
+/* BTstack writes its own headers in front of a packet it was given */
+static uint8_t s_rx_mem[HCI_INCOMING_PRE_BUFFER_SIZE + BCSP_RX_FRAME_MAX];
+static uint8_t *const s_rx_buf = &s_rx_mem[HCI_INCOMING_PRE_BUFFER_SIZE];
 static int s_rx_len = 0;
 static int s_rx_esc = 0;
 static int s_rx_synced = 0;
 
 static void bcsp_timer_handler(btstack_timer_source_t *ts);
+
+/* The chip lost its links and settings, or does not answer. BTstack cannot go on with it: the
+ * process ends, as on a lost hci0 (hci_transport_linux.c), and hub_sup loads the PSKEYs again. */
+static void chip_lost(const char *why) {
+    char msg[160];
+    snprintf(msg, sizeof(msg), "FATAL: BCSP: %s (resends=%d csum=%u crc=%u eagain=%u), exiting",
+             why, s_tx_retx, s_err_csum, s_err_crc, s_err_eagain);
+    fprintf(stderr, "[hci_transport_bcsp] %s\n", msg);
+    log_msg(msg);
+    exit(1);
+}
 
 uint8_t bcsp_header_checksum(uint8_t h0, uint8_t h1, uint8_t h2) {
     return (uint8_t)(~(h0 + h1 + h2));
@@ -170,9 +192,10 @@ static void raw_write_all(const uint8_t *buf, int len) {
     int retries = 0;
     while (off < len) {
         ssize_t w = write(s_fd, buf + off, (size_t)(len - off));
-        if (w < 0) {
-            if (errno == EINTR) continue;
-            if (errno == EAGAIN || errno == EWOULDBLOCK) {
+        if (w <= 0) {
+            if (w < 0 && errno == EINTR) continue;
+            /* 0: a line discipline that takes nothing now (hci_uart's) */
+            if (w == 0 || errno == EAGAIN || errno == EWOULDBLOCK) {
                 if (retries++ < 5) {
                     struct pollfd pfd = { .fd = s_fd, .events = POLLOUT, .revents = 0 };
                     (void)poll(&pfd, 1, 20);
@@ -219,17 +242,7 @@ static void notify_packet_sent(void) {
 static void handle_le_msg(const uint8_t *p, int len) {
     if (len < 4) return;
     if (memcmp(p, BCSP_MSG_SYNC, 4) == 0) {
-        if (s_le_state == BCSP_LE_ACTIVE) {
-            /* Peer reset: re-sync link state */
-            fprintf(stderr, "[hci_transport_bcsp] peer SYNC while active (tx_pending=%d, tx_seq=%u, rx_seq=%u) — re-syncing\n",
-                    s_tx_pending, s_tx_seq, s_rx_seq);
-            s_le_state = BCSP_LE_UNINIT;
-            s_tx_seq = 0;
-            s_rx_seq = 0;
-            s_tx_pending = 0;
-            s_tx_retx = 0;
-            schedule_timer(BCSP_SYNC_MS);
-        }
+        if (s_le_state == BCSP_LE_ACTIVE) chip_lost("the chip restarted");
         send_unreliable(BCSP_CH_LE, BCSP_MSG_SYNC_RESP, 4);
     } else if (memcmp(p, BCSP_MSG_SYNC_RESP, 4) == 0) {
         if (s_le_state == BCSP_LE_UNINIT) {
@@ -352,10 +365,9 @@ static void bcsp_feed_byte(uint8_t b) {
     }
 }
 
-static void bcsp_reset_link(void);
-
 static void bcsp_timer_handler(btstack_timer_source_t *ts) {
     (void)ts;
+    if (s_le_state != BCSP_LE_ACTIVE && ++s_le_tries > BCSP_MAX_LE_TRIES) chip_lost("the chip does not answer");
     if (s_le_state == BCSP_LE_UNINIT) {
         send_unreliable(BCSP_CH_LE, BCSP_MSG_SYNC, 4);
         schedule_timer(BCSP_SYNC_MS);
@@ -363,13 +375,7 @@ static void bcsp_timer_handler(btstack_timer_source_t *ts) {
         send_unreliable(BCSP_CH_LE, BCSP_MSG_CONF, 4);
         schedule_timer(BCSP_SYNC_MS);
     } else if (s_tx_pending) {
-        if (++s_tx_retx > BCSP_MAX_RETX) {
-            fprintf(stderr, "[hci_transport_bcsp] TX ACK timeout after %d retries (seq=%u ch=%u len=%d csum=%u crc=%u eagain=%u) — resetting link\n",
-                    BCSP_MAX_RETX, s_tx_seq_sent, s_tx_ch, s_tx_payload_len,
-                    s_err_csum, s_err_crc, s_err_eagain);
-            bcsp_reset_link();
-            return;
-        }
+        if (++s_tx_retx > BCSP_MAX_RETX) chip_lost("no ACK");
         /* Re-encode with the latest s_rx_seq so the peer always sees our freshest ACK */
         int flen = bcsp_encode_frame(s_tx_slip, sizeof(s_tx_slip), s_tx_seq_sent, s_rx_seq,
                                      1, s_use_crc, s_tx_ch, s_tx_payload, s_tx_payload_len);
@@ -386,8 +392,9 @@ static void bcsp_process(btstack_data_source_t *ds, btstack_data_source_callback
     ssize_t n = read(s_fd, buf, sizeof(buf));
     if (n <= 0) {
         if (n < 0 && (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK)) return;
-        fprintf(stderr, "[hci_transport_bcsp] UART read closed/error: %s\n", n == 0 ? "EOF" : strerror(errno));
-        return;
+        if (n == 0) return; /* VMIN 0: nothing there */
+        fprintf(stderr, "[hci_transport_bcsp] UART read error: %s\n", strerror(errno));
+        chip_lost("the UART is gone");
     }
     for (ssize_t i = 0; i < n; i++) bcsp_feed_byte(buf[i]);
 }
@@ -407,6 +414,8 @@ static speed_t baud_to_speed(uint32_t baud) {
 
 static int bcsp_configure_tty(int fd, uint32_t baud) {
     struct termios tio;
+    int ldisc = N_TTY; /* not the one a hciattach left */
+    (void)ioctl(fd, TIOCSETD, &ldisc);
     if (tcgetattr(fd, &tio) != 0) return -1;
     cfmakeraw(&tio);
     /* CSR8811 BCSP requires 8E1 (8 data bits, even parity, 1 stop bit) */
@@ -451,6 +460,7 @@ static int bcsp_open(void) {
     s_tx_seq = 0;
     s_rx_seq = 0;
     s_tx_pending = 0;
+    s_le_tries = 0;
     s_rx_len = 0;
     s_rx_esc = 0;
     s_rx_synced = 0;
@@ -523,6 +533,7 @@ static void bcsp_reset_link(void) {
     s_rx_seq = 0;
     s_tx_pending = 0;
     s_tx_retx = 0;
+    s_le_tries = 0;
     send_unreliable(BCSP_CH_LE, BCSP_MSG_SYNC, 4);
     schedule_timer(BCSP_SYNC_MS);
 }

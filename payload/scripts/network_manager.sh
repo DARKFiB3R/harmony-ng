@@ -1207,6 +1207,9 @@ case "$1" in
   monitor)
     run_monitor
     ;;
+  check_once)
+    check_once "$2"
+    ;;
   start_monitor)
     start_monitor
     ;;
@@ -1221,7 +1224,7 @@ case "$1" in
     cat "$STATE_FILE" 2>/dev/null
     ;;
   *)
-    echo "Usage: $0 {boot|apply|renew_dhcp|start_eth|stop_eth|ensure_wifi|monitor|start_monitor|stop_monitor|status}"
+    echo "Usage: $0 {boot|apply|renew_dhcp|start_eth|stop_eth|ensure_wifi|monitor|check_once|start_monitor|stop_monitor|status}"
     exit 1
     ;;
 esac

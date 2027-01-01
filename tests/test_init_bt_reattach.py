@@ -82,11 +82,15 @@ class TestInitBtReattach(unittest.TestCase):
     def run_supervisor(self, text_override: str | None = None) -> subprocess.CompletedProcess:
         block = text_override or bt_block()
         # Single regex substitution to rewrite root directories without nesting
-        block = re.sub(
-            r"(?<![\w./$-])/(" + DEVICE_DIRS + r")/",
-            lambda m: f"{self.root.as_posix()}/{m.group(1)}/",
-            block
-        )
+        def in_root(text: str) -> str:
+            return re.sub(
+                r"(?<![\w./$-])/(" + DEVICE_DIRS + r")/",
+                lambda m: f"{self.root.as_posix()}/{m.group(1)}/",
+                text
+            )
+        block = in_root(block)
+        (self.root / "data/harmony/bt_pskeys.sh").write_text(
+            in_root((INIT.parent / "bt_pskeys.sh").read_text(encoding="utf-8")).replace(f"#!{self.root.as_posix()}", "#!"))
         script = f'LOG="{self.root.as_posix()}/tmp/harmony-init.log"\n' + block
         return subprocess.run(["sh", "-c", script], env=self.env, capture_output=True, text=True, timeout=5)
 

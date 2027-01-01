@@ -7,7 +7,9 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
 #include <sys/socket.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #include "btstack_run_loop.h"
@@ -30,12 +32,24 @@ void btstack_run_loop_set_timer_handler(btstack_timer_source_t *ts, void (*h)(bt
 void btstack_run_loop_add_timer(btstack_timer_source_t *ts) { s_tm = ts; }
 int btstack_run_loop_remove_timer(btstack_timer_source_t *ts) { if (s_tm == ts) s_tm = NULL; return 0; }
 
+void log_msg(const char *msg) { (void)msg; }
+
+/* a UART that takes nothing (write() returns 0), counted */
+static int s_write_zero, s_writes;
+ssize_t __real_write(int fd, const void *buf, size_t n);
+ssize_t __wrap_write(int fd, const void *buf, size_t n) {
+    if (!s_write_zero) return __real_write(fd, buf, n);
+    s_writes++;
+    return 0;
+}
+
 static int s_sent_events = 0;
 static int s_rx_events = 0;
 static uint8_t s_last_evt[64];
 static uint16_t s_last_evt_len = 0;
 
 static void on_pkt(uint8_t type, uint8_t *pkt, uint16_t sz) {
+    if (sz != 2 || pkt[0] != HCI_EVENT_TRANSPORT_PACKET_SENT) memset(pkt - HCI_INCOMING_PRE_BUFFER_SIZE, 0, HCI_INCOMING_PRE_BUFFER_SIZE); /* as BTstack does */
     if (type == HCI_EVENT_PACKET && sz == 2 && pkt[0] == HCI_EVENT_TRANSPORT_PACKET_SENT) {
         s_sent_events++;
         return;
@@ -93,6 +107,23 @@ static int peer_recv_frame(int fd, uint8_t *out, int cap) {
     }
 }
 
+/* what f does ends the process with exit(1), as a lost chip must */
+static int ends(void (*f)(int fd), int fd) {
+    fflush(NULL);
+    pid_t p = fork();
+    if (p == 0) { f(fd); _exit(0); }
+    int st = 0;
+    assert(waitpid(p, &st, 0) == p);
+    return WIFEXITED(st) && WEXITSTATUS(st) == 1;
+}
+static int s_timers; /* how often the timer runs */
+static void run_timers(int fd) { (void)fd; for (int i = 0; i < s_timers; i++) s_tm_cb(s_tm); }
+static void peer_sync(int fd) {
+    const uint8_t sync[4] = { 0xDA, 0xDC, 0xED, 0xED };
+    assert(peer_send(fd, 0, 0, 0, 0, 1, sync, 4) > 0);
+    s_ds_cb(s_ds, DATA_SOURCE_CALLBACK_READ);
+}
+
 int main(void) {
     int sp[2];
     assert(socketpair(AF_UNIX, SOCK_STREAM, 0, sp) == 0);
@@ -115,12 +146,31 @@ int main(void) {
     int n = peer_recv_frame(sp[1], f, sizeof(f));
     assert(n == 8 && (f[1] & 0x0F) == 1 && f[4] == 0xDA && f[5] == 0xDC);
 
+    /* A chip that does not answer: 20 tries, then the end */
+    s_timers = 20;
+    assert(!ends(run_timers, sp[1]));
+    s_timers = 21;
+    assert(ends(run_timers, sp[1]));
+    for (int i = 0; i < 40; i++) peer_recv_frame(sp[1], f, sizeof(f));
+
+    /* A SYNC before the link is up is answered */
+    peer_sync(sp[1]);
+    n = peer_recv_frame(sp[1], f, sizeof(f));
+    assert(n == 8 && f[4] == 0xAC && f[5] == 0xAF);
+
     /* 2. Peer sends SYNC_RESP -> transport sends CONF */
     const uint8_t sync_resp[4] = { 0xAC, 0xAF, 0xEF, 0xEE };
     assert(peer_send(sp[1], 0, 0, 0, 0, 1, sync_resp, 4) > 0);
     s_ds_cb(s_ds, DATA_SOURCE_CALLBACK_READ);
     n = peer_recv_frame(sp[1], f, sizeof(f));
     assert(n == 8 && (f[1] & 0x0F) == 1 && f[4] == 0xAD && f[5] == 0xEF);
+
+    /* The peer's CONF is answered with CONF_RESP */
+    const uint8_t conf[4] = { 0xAD, 0xEF, 0xAC, 0xED };
+    assert(peer_send(sp[1], 0, 0, 0, 0, 1, conf, 4) > 0);
+    s_ds_cb(s_ds, DATA_SOURCE_CALLBACK_READ);
+    n = peer_recv_frame(sp[1], f, sizeof(f));
+    assert(n == 8 && f[4] == 0xDE && f[5] == 0xAD);
 
     /* 3. Peer sends CONF_RESP -> link ACTIVE */
     const uint8_t conf_resp[4] = { 0xDE, 0xAD, 0xD0, 0xD0 };
@@ -162,6 +212,56 @@ int main(void) {
     assert(s_rx_events == 1);
     n = peer_recv_frame(sp[1], f, sizeof(f));
     assert(n == 4 && ((f[0] >> 3) & 7) == 1);
+
+    /* 8. A damaged frame is dropped and not ACKed: a wrong CRC, a wrong header checksum */
+    uint8_t bad[] = { 0xC0, 0xC9, 0x15, 0x00, 0x00, 0x0E, 0x00, 0x00, 0xC0 };
+    bad[4] = bcsp_header_checksum(bad[1], bad[2], bad[3]);
+    uint16_t c = bcsp_crc_ccitt(bad + 1, 5);
+    bad[6] = (uint8_t)(c >> 8);
+    bad[7] = (uint8_t)(c ^ 1);
+    assert(bad[6] != 0xC0 && bad[6] != 0xDB && bad[7] != 0xC0 && bad[7] != 0xDB);
+    assert(write(sp[1], bad, sizeof(bad)) == (ssize_t)sizeof(bad));
+    s_ds_cb(s_ds, DATA_SOURCE_CALLBACK_READ);
+    bad[4] ^= 1;
+    c = bcsp_crc_ccitt(bad + 1, 5);
+    bad[6] = (uint8_t)(c >> 8);
+    bad[7] = (uint8_t)c;
+    assert(bad[6] != 0xC0 && bad[6] != 0xDB && bad[7] != 0xC0 && bad[7] != 0xDB);
+    assert(write(sp[1], bad, sizeof(bad)) == (ssize_t)sizeof(bad));
+    s_ds_cb(s_ds, DATA_SOURCE_CALLBACK_READ);
+    assert(s_rx_events == 1);
+    assert(recv(sp[1], f, sizeof(f), MSG_DONTWAIT) < 0);
+
+    /* 9. Sequence numbers wrap after 7, both ways; an ACK of another frame releases nothing */
+    for (int i = 1; i < 20; i++) {
+        assert(t->send_packet(HCI_COMMAND_DATA_PACKET, cmd, sizeof(cmd)) == 0);
+        n = peer_recv_frame(sp[1], f, sizeof(f));
+        assert((f[0] & 7) == (i & 7));
+        assert(peer_send(sp[1], 0, (uint8_t)i, 0, 0, 0, NULL, 0) > 0);
+        s_ds_cb(s_ds, DATA_SOURCE_CALLBACK_READ);
+        assert(!t->can_send_packet_now(HCI_COMMAND_DATA_PACKET));
+        assert(peer_send(sp[1], (uint8_t)i, (uint8_t)(i + 1), 1, 1, 5, evt, sizeof(evt)) > 0);
+        s_ds_cb(s_ds, DATA_SOURCE_CALLBACK_READ);
+        assert(t->can_send_packet_now(HCI_COMMAND_DATA_PACKET));
+        assert(s_rx_events == 1 + i);
+        n = peer_recv_frame(sp[1], f, sizeof(f));
+        assert(n == 4 && ((f[0] >> 3) & 7) == ((i + 1) & 7));
+    }
+
+    /* 10. A SYNC on a link that is up, and 12 resends without an ACK, end the process */
+    assert(ends(peer_sync, sp[1]));
+    assert(read(sp[0], f, sizeof(f)) <= 0); /* the child took it */
+    assert(t->send_packet(HCI_COMMAND_DATA_PACKET, cmd, sizeof(cmd)) == 0);
+    s_timers = 12;
+    assert(!ends(run_timers, sp[1]));
+    s_timers = 13;
+    assert(ends(run_timers, sp[1]));
+
+    /* 11. A UART that takes nothing: a few tries, then the frame waits for its resend */
+    s_write_zero = 1;
+    s_tm_cb(s_tm);
+    s_write_zero = 0;
+    assert(s_writes > 1 && s_writes < 20);
 
     assert(t->close() == 0);
     close(sp[0]);

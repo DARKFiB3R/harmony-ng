@@ -407,9 +407,11 @@ fi
 # Not with Bluetooth turned off (bt_disabled.conf). Root file system boot only; init.sh starts each
 # adapter's hub_btstack.
 BT_USB=0
-if [ $ROOTFS = 1 ] && [ $RESCUE = 0 ] && [ ! -f /data/harmony/bt_disabled.conf ] &&
-   grep -o '"id"[[:space:]]*:[[:space:]]*"[a-z0-9]*"' /data/harmony/config/bt_adapters.json 2>/dev/null |
-   grep -qv '"default"'; then
+bt_other_adapter() {
+    grep -o '"id"[[:space:]]*:[[:space:]]*"[a-z0-9]*"' /data/harmony/config/bt_adapters.json 2>/dev/null |
+        grep -qv '"default"'
+}
+if [ $ROOTFS = 1 ] && [ $RESCUE = 0 ] && [ ! -f /data/harmony/bt_disabled.conf ] && bt_other_adapter; then
     if ! kpkg_ok usb-bluetooth; then
         up "USB Bluetooth adapter: the usb-bluetooth package is not installed: installing it (the adapter at the next restart)"
         KPKG_BG="$KPKG_BG usb-bluetooth"
@@ -506,15 +508,17 @@ up "Hub drivers, factory reset check, Pro Ethernet"
 # Bluetooth: the CSR8811 is on the only UART, also the serial console. rcS.local/init.sh load
 # its PSKEYs and attach it (bccmd, hciattach on ttyS0); keep the kernel off the UART.
 if [ $SERIAL = 0 ]; then
-    # Use userspace BCSP in hub_btstack on internal-radio Hubs when available (drops bluetooth.ko,
-    # hci_uart, ecc, ecdh_generic, crc16, and hciattach -> ~580 kB RAM saved). Opt out with
-    # /data/harmony/bt_use_kernel_hci or when a USB Bluetooth adapter is present.
-    if [ ! -x /data/harmony/bin/hub_btstack ] || [ -f /data/harmony/bt_use_kernel_hci ] || [ -f /tmp/harmony_bt_adapter ]; then
+    # hub_sup instead of the shell loops of init.sh and network_manager.sh, with hub_btstack on the
+    # UART itself (no bluetooth.ko, hci_uart.ko and hciattach): chosen here, for the whole boot, for
+    # rcS.local and init.sh too. Not with an adapter besides "default" (the kernel's Bluetooth), nor
+    # with /data/harmony/hub_sup_disabled, nor with programs that do not know it.
+    if [ $ROOTFS = 1 ] && [ $RESCUE = 0 ] && [ ! -f /data/harmony/hub_sup_disabled ] &&
+       [ -x /data/harmony/bin/hub_sup ] && [ -f /data/harmony/bt_pskeys.sh ] && ! bt_other_adapter &&
+       grep -q harmony_sup_go /data/harmony/init.sh 2>/dev/null &&
+       grep -q harmony_sup /etc/init.d/rcS.local 2>/dev/null; then
+        : > /tmp/harmony_sup
+    else
         modprobe hci_uart
-    fi
-    # Ensure legacy /etc/init.d/rcS.local skips bccmd/hciattach when hub_sup owns userspace BCSP.
-    if [ -f /etc/init.d/rcS.local ] && ! grep -q "bt_use_kernel_hci" /etc/init.d/rcS.local 2>/dev/null; then
-        sed -i '/^BT_DIS="\/data\/harmony\/bt_disabled\.conf"/a # Skip legacy bccmd/hciattach when hub_sup owns userspace BCSP\n[ -x /data/harmony/bin/hub_sup ] && [ ! -f /data/harmony/bt_use_kernel_hci ] && [ ! -f /tmp/harmony_bt_adapter ] && BT_DIS=/etc/init.d/rcS.local' /etc/init.d/rcS.local 2>/dev/null || true
     fi
     echo "rc.sh: Bluetooth takes the UART; console output from here on in /tmp/rc.log"
     # stdin too: PID 1 holding /dev/console (the UART) kept the tty open after hciattach ended,
@@ -735,13 +739,28 @@ if [ $SERIAL = 1 ]; then
         sleep 1
     done
 fi
-# PID 1 must not exit; exec hub_sup directly when available (saves PID 1 sh + init.sh + network_manager.sh + watchdog)
-if [ -x /data/harmony/bin/hub_sup ] && [ ! -f /tmp/harmony_disable_hub_sup ]; then
-    for _wp in $($B pidof busybox 2>/dev/null); do
-        $B grep -qa "watchdog" "/proc/$_wp/cmdline" 2>/dev/null && kill -9 "$_wp" 2>/dev/null || true
-    done
-    exec /data/harmony/bin/hub_sup
-fi
+# PID 1 must not exit. It starts hub_sup once init.sh has written harmony_sup_go, and again when it
+# ends. When it ends five times within a minute of its start, or the init.sh installed since is from
+# before hub_sup, the loop of init.sh takes over until the next boot.
+_fails=0
 while true; do
-    sleep 3600
+    [ -f /tmp/harmony_sup ] || { sleep 3600; continue; }
+    if [ $_fails -ge 5 ] || ! grep -q harmony_sup_go /data/harmony/init.sh 2>/dev/null; then
+        rm -f /tmp/harmony_sup
+        modprobe hci_uart
+        if [ -f /tmp/harmony_sup_go ]; then
+            echo "$(date) hub_sup does not keep running: init.sh supervises until the next restart" >> /tmp/harmony-init.log
+            rm -f /tmp/harmony_sup_go
+            # shellcheck disable=SC2046
+            kill $(cat /tmp/harmony_supervisors.pid 2>/dev/null) 2>/dev/null
+            rm -f /tmp/harmony_supervisors.pid
+            [ -f /tmp/harmony_stop ] || /data/harmony/init.sh start
+        fi
+    elif [ -f /tmp/harmony_sup_go ] && [ ! -f /tmp/harmony_stop ]; then
+        _t=$(cut -d. -f1 /proc/uptime)
+        /data/harmony/bin/hub_sup >> /tmp/harmony-init.log 2>&1
+        if [ -f /tmp/harmony_stop ] || [ $(($(cut -d. -f1 /proc/uptime) - _t)) -ge 60 ]; then _fails=0
+        else _fails=$((_fails + 1)); fi
+    fi
+    sleep 3
 done

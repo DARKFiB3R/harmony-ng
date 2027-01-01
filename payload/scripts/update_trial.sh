@@ -425,6 +425,9 @@ remove_added() {
   settings_files | while read -r _file; do
     sed 's/^[^ ]* //' "$PREV/settings" | grep -qxF -- "$_file" || rm -f "$_file"
   done
+  # hub_sup, when the init.sh that comes back is from before it
+  _init=/data/harmony/init.sh
+  [ ! -f "$PREV/files$_init" ] || grep -q harmony_sup_go "$PREV/files$_init" || rm -f /data/harmony/bin/hub_sup
 }
 
 # put_back: every previous file beside its place under a second name (no room needed), then the switch

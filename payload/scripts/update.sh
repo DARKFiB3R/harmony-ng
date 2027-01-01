@@ -543,10 +543,6 @@ install_bundle() {
       pend_file "$_pkg/scripts/rcS.local" /etc/init.d/rcS.local 755 || return 1
     fi
   fi
-  # Ensure existing /etc/init.d/rcS.local skips legacy bccmd/hciattach when hub_sup owns userspace BCSP
-  if [ -z "$STAGE" ] && [ -f /etc/init.d/rcS.local ] && ! grep -q "bt_use_kernel_hci" /etc/init.d/rcS.local 2>/dev/null; then
-    sed -i '/^BT_DIS="\/data\/harmony\/bt_disabled\.conf"/a # Skip legacy bccmd/hciattach when hub_sup owns userspace BCSP\n[ -x /data/harmony/bin/hub_sup ] && [ ! -f /data/harmony/bt_use_kernel_hci ] && [ ! -f /tmp/harmony_bt_adapter ] && BT_DIS=/etc/init.d/rcS.local' /etc/init.d/rcS.local 2>/dev/null || true
-  fi
   # CA Bundle -> /data/harmony/cacert.pem
   if [ -f "$_pkg/config/cacert.pem" ]; then
     pend_file "$_pkg/config/cacert.pem" /data/harmony/cacert.pem 644 || return 1
@@ -2852,7 +2848,7 @@ do_apply() {
     fi
     FB_BINS=""
     FB_MISSING=""
-    for b in hub_util hub_daemon hub_fetch hub_rf hub_btstack hub_cover; do
+    for b in hub_util hub_daemon hub_fetch hub_rf hub_btstack hub_cover hub_sup; do
       if download_retry "${REPO}/bin/mips/${b}?_=${TIMESTAMP}" "$TMPDIR/$b" 30 3 signed; then
         FB_FILES="$FB_FILES bin/mips/$b=$TMPDIR/$b"
         FB_BINS="$FB_BINS $b"

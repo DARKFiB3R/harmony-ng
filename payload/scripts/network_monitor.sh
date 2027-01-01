@@ -17,8 +17,13 @@ eth_down_should_fail_over() {
   return 0
 }
 
-# Background watchdog: monitors Ethernet link, Wi-Fi failover, Wi-Fi health & DHCP
-run_monitor() {
+# What the monitor remembers from one cycle to the next
+MONITOR_VARS="wifi_disc_count dhcp_fail_count gw_fail_count no_gw_count ping_check_cycle gw_seen
+  eth_down_polls eth_client fallback_scan_cycle target_ip
+  adapter_fallback_seen adapter_fallback_err_unload adapter_fallback_err_ath9k"
+MONITOR_SAVED=/tmp/harmony_net_monitor.vars
+
+monitor_init() {
   wifi_disc_count=0
   dhcp_fail_count=0
   gw_fail_count=0
@@ -34,9 +39,41 @@ run_monitor() {
 
   # Ensure stock Pro 2400 network_switch.sh is not running to avoid route/DNS conflicts
   killall -9 network_switch.sh 2>/dev/null || true
+}
 
+# Background watchdog: monitors Ethernet link, Wi-Fi failover, Wi-Fi health & DHCP
+run_monitor() {
+  monitor_init
   while true; do
     sleep 3
+    monitor_cycle
+  done
+}
+
+# One cycle in a process of its own: hub_sup (payload/source/hub_sup.c) runs it instead of keeping
+# run_monitor in memory. $1: how many cycles of 3 s it stands for, for what is done every few
+# cycles. Returns 0 when the next one can wait, 1 when it has to come in 3 s because a count runs
+# (no Wi-Fi, no address, no gateway, no link, a fixed address on trial).
+check_once() {
+  echo "$$" > /var/run/hub_net_monitor.pid
+  if [ -f "$MONITOR_SAVED" ]; then . "$MONITOR_SAVED"; else monitor_init; fi
+  _skipped=$(( ${1:-1} - 1 ))
+  ping_check_cycle=$(( ${ping_check_cycle:-0} + _skipped ))
+  [ -z "$fallback_scan_cycle" ] || fallback_scan_cycle=$(( fallback_scan_cycle + _skipped ))
+  monitor_cycle
+  for _v in $MONITOR_VARS; do eval "echo \"$_v='\$$_v'\""; done > "$MONITOR_SAVED.new"
+  mv -f "$MONITOR_SAVED.new" "$MONITOR_SAVED"
+  rm -f /var/run/hub_net_monitor.pid
+  [ "${wifi_disc_count:-0}${dhcp_fail_count:-0}${gw_fail_count:-0}${no_gw_count:-0}${eth_down_polls:-0}" = 00000 ] || return 1
+  [ -z "$adapter_fallback_seen" ] && ! trial_running || return 1
+  case "$(cat "$STATE_FILE" 2>/dev/null)" in
+    "") return 1 ;;
+    *:ethernet:*) return 0 ;;
+  esac
+  [ -z "$eth_client" ] # Ethernet waits for its lease
+}
+
+monitor_cycle() {
     _m=$(stat -c %Y "$CONF" 2>/dev/null || echo 0)
     if [ "$_m" != "$_conf_mtime" ]; then
       load_config
@@ -175,14 +212,14 @@ run_monitor() {
       esac
     fi
     trial_check
-  done
 }
 
 start_monitor() {
   stop_monitor
-  if pidof hub_sup >/dev/null 2>&1; then
-    killall -USR1 hub_sup 2>/dev/null || true
-    log "Signaled hub_sup for network check (skipping resident shell monitor)"
+  # hub_sup supervises (init.sh): it runs check_once while this file is there
+  if [ -f /tmp/harmony_sup_go ]; then
+    : > /tmp/harmony_net_sup
+    log "Network monitor: hub_sup runs its checks"
     return 0
   fi
   run_monitor </dev/null >> "$LOG" 2>&1 &
@@ -192,6 +229,7 @@ start_monitor() {
 }
 
 stop_monitor() {
+  rm -f /tmp/harmony_net_sup "$MONITOR_SAVED"
   for pidfile in /var/run/hub_net_monitor.pid; do
     if [ -f "$pidfile" ]; then
       old_pid=$(cat "$pidfile" 2>/dev/null)

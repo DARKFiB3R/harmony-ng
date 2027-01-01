@@ -46,6 +46,17 @@ case "$1" in
     # Gracefully terminate hub_rf so it releases SPI device and closes /dev/rfspi
     killall -15 hub_rf 2>/dev/null || true
     sleep 1
+    # hub_sup ends by itself on harmony_stop; the network checks it ran go on in a process of
+    # their own, as the network stays while the services are stopped
+    if [ -f /tmp/harmony_sup_go ]; then
+      rm -f /tmp/harmony_sup_go
+      killall -9 hub_sup 2>/dev/null || true
+      if [ -f /tmp/harmony_net_sup ]; then
+        for _nm in /data/harmony/network_manager.sh /data/harmony/bin/network_manager.sh; do
+          [ -x "$_nm" ] && { "$_nm" start_monitor >> "$LOG" 2>&1; break; }
+        done
+      fi
+    fi
     # Terminate recorded supervisor loops
     if [ -f /tmp/harmony_supervisors.pid ]; then
       for _spid in $(cat /tmp/harmony_supervisors.pid 2>/dev/null); do
@@ -126,6 +137,10 @@ esac
 rm -f /tmp/harmony_stop /tmp/hub_led_busy 2>/dev/null || true
 
 # Avoid duplicate supervisor loop spawns
+if [ -f /tmp/harmony_sup_go ]; then
+  echo "$(date) harmony supervisor hub_sup already running" >> "$LOG"
+  exit 0
+fi
 if [ -f /tmp/harmony_supervisors.pid ]; then
   _any_alive=0
   for _spid in $(cat /tmp/harmony_supervisors.pid 2>/dev/null); do
@@ -360,6 +375,15 @@ if tr -d ' \t"\r' < /data/harmony/ethernet.conf 2>/dev/null | grep -q '^USB_WIFI
   echo "$(date) USB Wi-Fi setup is turned off in the settings; hub_usbwifi not started" >> "$LOG"
 fi
 
+# 5.15 The supervisor. /tmp/harmony_sup: build/kernel6/rc.sh chose hub_sup (a small C program) for
+# this boot, left the UART to it, and starts it, and again when it ends, while harmony_sup_go is
+# there. Written here, so an emergency boot, which does not run this script, and the two cases
+# below start no service. Without harmony_sup the loop of section 6 supervises.
+if [ -f /tmp/harmony_sup ] && [ -z "$PLATFORM_MISMATCH$SWITCH_UNFINISHED" ]; then
+  echo "$(date) hub_sup supervises the services" >> "$LOG"
+  : > /tmp/harmony_sup_go
+fi
+
 # 5.2 Network Manager (USB Gadget 15s check, Ethernet startup & Wi-Fi fallback)
 _net_mgr=""
 [ -x /data/harmony/network_manager.sh ] && _net_mgr=/data/harmony/network_manager.sh
@@ -418,25 +442,8 @@ cap_log() {
   fi
 }
 
-if [ -x /data/harmony/bin/hub_sup ] && [ ! -f /tmp/harmony_disable_hub_sup ]; then
-  if pidof hub_sup >/dev/null 2>&1; then
-    echo "$(date) hub_sup already running (PID $(pidof hub_sup)); init.sh setup complete." >> "$LOG"
-    exit 0
-  fi
-  echo "$(date) Starting C supervisor hub_sup (replaces resident init.sh, network monitor & busybox watchdog)..." >> "$LOG"
-  if [ -f /var/run/hub_net_monitor.pid ]; then
-    kill -9 "$(cat /var/run/hub_net_monitor.pid 2>/dev/null)" 2>/dev/null || true
-    rm -f /var/run/hub_net_monitor.pid
-  fi
-  for _wp in $(pidof busybox 2>/dev/null); do
-    grep -qa "watchdog" "/proc/$_wp/cmdline" 2>/dev/null && kill -9 "$_wp" 2>/dev/null || true
-  done
-  killall -9 watchdog 2>/dev/null || true
-  /data/harmony/bin/hub_sup >/dev/null 2>&1 &
-  echo "$!" > /tmp/harmony_supervisors.pid
-  exit 0
-fi
-
+# In a boot with hub_sup (5.15) it supervises, not this loop
+[ -f /tmp/harmony_sup_go ] || {
 (
   _started_usbwifi=0; _delay_usbwifi=0; _backoff_usbwifi=5; _pid_usbwifi=""
   _started_daemon=0;  _delay_daemon=0;  _backoff_daemon=5;  _pid_daemon=""
@@ -735,58 +742,7 @@ fi
               killall -9 hciattach 2>/dev/null || true
               sleep 1
 
-              _bcsp="-t bcsp -b 115200"
-              if [ ! -f /tmp/pskeys.psr ]; then
-                _mfg=/dev/$(grep mfg /proc/mtd 2>/dev/null | cut -d: -f1)
-                _hw_ver=$(sed -n '/hw_ver/{N N N N s/^[^0-9]*\([0-9][0-9]\)/\1/p}' "$_mfg" 2>/dev/null)
-                _bcsp="-t bcsp"
-                _bname=$(bccmd $_bcsp buildname 2>/dev/null) || {
-                  _bcsp="-t bcsp -b 115200"
-                  _bname=$(bccmd $_bcsp buildname 2>/dev/null)
-                }
-                case "$_bname" in
-                  *A06*) _pskeys=csr8811-a06.psr ;;
-                  *A08*) case "$_hw_ver" in
-                    00.40) _pskeys=csr8811-a08-pb1.psr ;;
-                    *)     _pskeys=csr8811-a08.psr ;;
-                  esac ;;
-                  *) _pskeys="" ;;
-                esac
-                if [ -n "$_pskeys" ]; then
-                  if [ -f "/lib/firmware/$_pskeys" ]; then
-                    cat "/lib/firmware/$_pskeys" > /tmp/pskeys.psr.new
-                  else
-                    # The stock file is gone (a factory reset by the kernel of v4.0.0 erased it, #602):
-                    # its board settings alone (26 MHz clock, BCSP, 115200 baud, sleep, clock request,
-                    # TX power, crystal trim) are enough to attach; CSR's ROM patches are missing
-                    echo "$(date) Bluetooth: /lib/firmware/$_pskeys (stock firmware) is missing, starting with the basic settings, without the chip's patches (docs/FIRST_INSTALL_HUB.md)" >> "$LOG"
-                    case "$_pskeys" in
-                      *-a08.psr)     _keys="0x0021=0x0004 0x0017=0x0004 0x01f6=0x0019" ;;
-                      *-a08-pb1.psr) _keys="0x0021=0x0014 0x01f6=0x0035" ;;
-                      *)             _keys="0x0021=0x0014" ;;
-                    esac
-                    echo "&0x01ea = 0x0001 0xc200" > /tmp/pskeys.psr.new
-                    for _k in 0x01fe=0x6590 0x01f9=0x0001 0x2578=0x0008 0x0246=0x0000 $_keys; do
-                      echo "&${_k%=*} = ${_k#*=}" >> /tmp/pskeys.psr.new
-                    done
-                  fi
-                  for _i in 1 2 3 4 5; do
-                    [ -f /sys/class/net/ath0/address ] && break
-                    sleep 1
-                  done
-                  cat /sys/class/net/ath0/address 2>/dev/null | sed 's/\([0-9a-f][0-9a-f]\):\([0-9a-f][0-9a-f]\):\([0-9a-f][0-9a-f]\):\([0-9a-f][0-9a-f]\):\([0-9a-f][0-9a-f]\):\([0-9a-f][0-9a-f]\).*/\&0x0001 = 0x\4 0x\5\6 0x\3 0x\1\2/' >> /tmp/pskeys.psr.new
-                  mv /tmp/pskeys.psr.new /tmp/pskeys.psr
-                elif [ -n "$_bname" ]; then
-                  echo "$(date) Bluetooth cannot start: no key file is known for this chip ($_bname)" >> "$LOG"
-                else
-                  echo "$(date) The Bluetooth chip does not answer (bccmd buildname)" >> "$LOG"
-                fi
-              fi
-              if [ -f /tmp/pskeys.psr ] && [ ! -f /tmp/hub_btstack.lock ]; then
-                bccmd $_bcsp psload -r /tmp/pskeys.psr 2>/dev/null || \
-                  { [ "$_bcsp" != "-t bcsp" ] && bccmd -t bcsp psload -r /tmp/pskeys.psr 2>/dev/null; } || true
-                sleep 1
-              fi
+              sh /data/harmony/bt_pskeys.sh || true
 
               [ -f /tmp/hub_btstack.lock ] || hciconfig "$_bt_uh" >/dev/null 2>&1 || hciattach ttyS0 bcsp 2>/dev/null || true
               _bt_uh=$(bt_uart_hci) # hciattach just made it
@@ -905,6 +861,7 @@ fi
   done
 ) &
 echo "$!" > /tmp/harmony_supervisors.pid
+}
 
 # hub_fetch or libbearssl.so.0 missing (an update from v2.5.3 or older does not install them):
 # fetch the ones of this release once the network is up. Up to 6 tries, 10 minutes apart.

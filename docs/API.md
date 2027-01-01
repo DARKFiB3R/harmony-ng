@@ -476,13 +476,28 @@ Enables or disables the RF CC2544 daemon `hub_rf`.
 
 #### `POST /api/services/bt-toggle` or `POST /api/bt-toggle`
 Enables or disables the Bluetooth stack `hub_btstack`. Off writes `/data/harmony/bt_disabled.conf`
-and stops `hub_btstack`; the supervisor in `init.sh` keeps it stopped while the file exists. On
+and stops `hub_btstack`; the supervisor (`hub_sup`, or the loop in `init.sh`: 1.6.1) keeps it stopped while the file exists. On
 removes the file and the supervisor starts it again within about 5 s. `GET /api/services` reports
 `bt_enabled` from the file and `bt_running` from the process list.
 - **Request Body**: `{"enable": true}`
 - **Response `200 OK`**: `{"ok": true, "bt_enabled": true, "bt_running": false}`. `bt_enabled` is
   the new setting; `bt_running` is the process at the time of the answer, so right after "on" it is
   usually still `false`: read `GET /api/services` again to see the supervisor start it.
+
+#### 1.6.1 The supervisor
+The services are started, and started again when they end (after 5 s, then 10 s, up to 80 s), by
+`hub_sup` (`payload/source/hub_sup.c`) or by the loop in `init.sh`. `rc.sh` of the Linux 6.18
+system chooses at each boot:
+
+- `hub_sup`, a small program, also runs the network checks (`network_manager.sh check_once`: every
+  30 s, every 3 s while something is wrong). `hub_btstack --bcsp` then has the Bluetooth chip on
+  `/dev/ttyS0` itself: no `hci0`, `hci_uart`, `bluetooth` or `hciattach`. `/tmp/harmony_sup` marks such a
+  boot, and `/tmp/harmony_sup_go` says that `init.sh` lets the services start. `rc.sh`, PID 1,
+  starts `hub_sup` again when it ends; after five ends within a minute of the start the loop in
+  `init.sh` takes over until the next restart.
+- the loop in `init.sh`, with the kernel's Bluetooth: when the file `/data/harmony/hub_sup_disabled`
+  is there (make it over SSH, then restart the Hub), with a Bluetooth adapter besides `default`
+  (6.10), on an older root file system, and with the programs of an older version.
 
 ### 1.7 Hub Logs
 #### `GET /api/logs?source={daemon|btstack|rf|system|network}`
@@ -502,7 +517,7 @@ Returns tail (up to 12KB) of requested daemon or system log.
 (start and stop, activity switch steps and who asked for them, links, battery reports, errors; no line per key), `2`
 developer (also a line per key press, MQTT and HBUS details), `3` debug (also the
 radio frames and sync requests of hub_rf, and the debug flag below). hub_btstack only follows the
-debug flag. `init.sh` cuts `/tmp/harmony-init.log` and `/tmp/harmony-network.log` at 64 KB and keeps
+debug flag. The supervisor cuts `/tmp/harmony-init.log` and `/tmp/harmony-network.log` at 64 KB and keeps
 the last 16 KB in `<log>.1` at levels 0 and 1, at 256 KB keeping 64 KB at levels 2 and 3;
 `GET /api/logs` adds the end of `<log>.1` when the live file holds less than 12 KB. Going back
 from level 2 or 3 to 0 or 1 cuts a log over 64 KB at the next check (within 20 s): fetch the log
@@ -4686,7 +4701,7 @@ came (one sent before `hub_daemon` listened), and every 30 s anyway (a lost last
 gap). An older `hub_btstack` ignores the word. A `HELLO` with another process id ends every
 request of the old process (no answer comes for them), and `hub_daemon` checks once a second that
 the process of the last `HELLO` still runs: when it is gone, its links are unknown and no ids are
-added until the next `HELLO` (`init.sh` restarts `hub_btstack` within seconds). Request ids start
+added until the next `HELLO` (the supervisor restarts `hub_btstack` within seconds). Request ids start
 from a different number in every `hub_daemon` run, and `hub_btstack` drops a request whose id
 comes again, so a reply meant for the `hub_daemon` before never answers a new request.
 
@@ -4816,7 +4831,8 @@ address), `manufacturer` and `roles`.
 `configured`: the file exists. `running`, `state`, `manufacturer` (the controller's company id;
 `page` needs 10 CSR, 15 Broadcom, 305 Cypress or 9 Infineon), `local_addr` and `hci_in_use` come
 from each instance's status file. `present` lists every `hciN` (bus `usb`, `uart`, `sdio`, ...),
-with the adapter it is (by address, else by `hci`) or `null`.
+with the adapter it is (by address, else by `hci`) or `null`. With `hub_sup` the kernel has none: the
+Hub's own chip is listed as `hci0`, with the address `hub_btstack` read from it.
 
 **POST `/api/bt/adapters`** (admin): the object of `bt_adapters.json` (`adapters`, `roles`). It is
 checked as `hub_btstack` checks the file (`400` with the reason otherwise), saved normalized
@@ -4826,8 +4842,9 @@ once; each adapter's `hub_btstack` is started or stopped by the supervisor.
 A backup (9) holds the link keys of the `default` instance only: hosts paired with another
 adapter are paired again after a restore.
 
-**Starting the instances.** On a Hub, `init.sh` runs `default` as always (the CSR chip, attached
-over the UART) and starts `hub_btstack --instance <id>` for every other id
+**Starting the instances.** Without another adapter, `hub_sup` runs `default`, which talks to the CSR
+chip on the UART itself (1.6.1). With one, from the next restart of the Hub, `init.sh` runs `default`
+(the chip attached to the kernel over the UART) and starts `hub_btstack --instance <id>` for every other id
 `hub_btstack --list-instances` prints, each with its own restart backoff. A USB adapter that is
 not plugged in makes its instance exit (code 3); it is tried again at the backoff (up to 80 s).
 When `bt_adapters.json` changes every `hub_btstack` is restarted (each reads its roles at its

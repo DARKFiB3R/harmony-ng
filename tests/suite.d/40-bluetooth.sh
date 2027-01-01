@@ -97,6 +97,7 @@ cat > "$BUILD_DIR/bcsp_inc/hci.h" <<'BCSP_EOF'
 #define HCI_SCO_DATA_PACKET     0x03
 #define HCI_EVENT_PACKET        0x04
 #define HCI_EVENT_TRANSPORT_PACKET_SENT 0x6E
+#define HCI_INCOMING_PRE_BUFFER_SIZE 14
 #endif
 BCSP_EOF
 cat > "$BUILD_DIR/bcsp_inc/hci_transport.h" <<'BCSP_EOF'
@@ -120,7 +121,7 @@ typedef struct {
 } hci_transport_t;
 #endif
 BCSP_EOF
-build_test -Wall -Wextra -O1 -g -fsanitize=address,undefined -I"$BUILD_DIR/bcsp_inc" -I"$REPO_ROOT/payload/source/hub_btstack" \
+build_test -Wall -Wextra -O1 -g -fsanitize=address,undefined -Wl,--wrap=write -I"$BUILD_DIR/bcsp_inc" -I"$REPO_ROOT/payload/source/hub_btstack" \
     -o "$BUILD_DIR/test_bt_bcsp" "$SCRIPT_DIR/test_bt_bcsp.c" "$REPO_ROOT/payload/source/hub_btstack/hci_transport_bcsp.c" \
     && "$BUILD_DIR/test_bt_bcsp"
 # hub_daemon side: addresses and pipe fields checked, release_all, button event slot, Bluetooth off
