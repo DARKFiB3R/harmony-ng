@@ -1509,7 +1509,7 @@ a theme or plugin API (`payload[10..11]` of `RF_MSG_VERSION_REPORT`) gets them; 
   firmware keep 26-byte frames and window 64; window 112 is for the nRF52840 dongle only). `remote_ui` offers large frames in the START ACK
   (`payload[9]` = 59, `[10..12]` = the chunk to resume from in that size). The remote cannot tell which
   CC2544 firmware it runs, so if no large chunk is confirmed within 2 s, the Hub falls back to small
-  frames and retries large frames after 10 minutes.
+  frames and retries large frames after 10 minutes, or after the remote's next version report.
   - `hub_rf` writes 64-byte records, `B5 <pipe> <0x60 | idx[3:0] | ack> <idx[11:4]> <data[59]> 00`,
     to the dongle's second serial port or `/dev/rfspi` (returns 64, or `EAGAIN` when full).
   - Report `0x13` (`13 <slot> <28-byte data frame> <28-byte data frame>`) carries two consecutive

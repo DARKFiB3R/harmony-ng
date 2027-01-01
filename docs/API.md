@@ -5127,8 +5127,8 @@ object (`400` otherwise). Reply: `{"ok": true, "changed": true|false}`.
   `{"fast": false}` puts the original back ([REMOTE.md](REMOTE.md#faster-radio-transfers-cc2544)).
 - **Response**: `202 {"ok":true,"status":"restart_scheduled"}`. `hub_rf` restarts and does it, which takes
   about a minute without remotes and without Bluetooth; `radio_firmware` in the status tells the result.
-  `400` without a boolean `fast`; `409` while an RF update, a settings push, pairing or a Hub update runs, or when the
-  Hub's system cannot change the chip.
+  `400` without a boolean `fast`; `409` while an RF update or a Hub update runs, or when the Hub's system cannot
+  change the chip. A settings push or pairing ends first.
 
 ### 7.2 RF Pairing
 #### `GET /api/rf/pair?slot={1..6}` or `POST /api/rf/pair`

@@ -6,8 +6,9 @@
 #
 # Removed: the harmony-ng programs and boot script, the settings and the Hub's activity and
 # device names (/data/remote_*), themes, plugins and icons, the logs, and SSH (links, binary,
-# authorized keys and host keys). Kept: the stock firmware's own data (/data/resources) and the
-# RF pairing with the Hub (in the radio chip). The hardware reset (Menu + Off) wipes everything.
+# authorized keys and host keys). Kept: the stock firmware's own data (/data/resources), the
+# RF pairing with the Hub (in the radio chip), and the chip's firmware with its files
+# (/data/radio_*). The hardware reset (Menu + Off) wipes everything.
 #
 # On the Linux 6.18 system (tools/install_remote_kernel6.py) the stock files are not there to
 # restore: the stock kernel goes back first (/mnt/data/kernel6/stock.uImage, checked by reading it

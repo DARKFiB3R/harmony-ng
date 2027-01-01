@@ -894,9 +894,9 @@ void *api_server_worker(void *arg) {
                 } else if (!cc2544_fw_supported()) {
                     code = 409;
                     error = "This Hub's system cannot change the radio firmware";
-                } else if (is_ota_busy() || rf_config_push_active() || g_pairing_mode) {
+                } else if (is_ota_busy()) {
                     code = 409;
-                    error = "An RF update, sync or pairing is running";
+                    error = "RF OTA in progress";
                 } else if (rf_ota_hub_updating()) {
                     code = 409;
                     error = "A Hub update is running or waiting for a restart";

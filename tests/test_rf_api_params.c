@@ -322,6 +322,11 @@ int main(void) {
     g_rf_ota.status_code = 0;
     CHECK(rf_restart_due(), "no restart once idle");
     g_restart_requested = false;
+    /* The radio's firmware: only with a boolean, and not on a system without the programmer */
+    st = api("POST /api/rf/radio-firmware HTTP/1.1\r\nHost: x\r\nContent-Length: 2\r\n\r\n{}");
+    CHECK(st == 400, "radio-firmware without \"fast\" answered %d", st);
+    st = api("POST /api/rf/radio-firmware HTTP/1.1\r\nHost: x\r\nContent-Length: 13\r\n\r\n{\"fast\":true}");
+    CHECK(st == 409 && !g_restart_requested, "radio-firmware without the programmer answered %d", st);
 
     if (s_failures) {
         printf("[-] test_rf_api_params: %d failure(s)\n", s_failures);

@@ -625,7 +625,9 @@ part of this project. The same page puts the original back. An update never chan
 - The firmware to write is kept in `/data/radio_pending.bin` until it is on the chip and was read back. When the write is
   cut (a flat or removed battery), the remote writes it again at its next start. A factory reset keeps the file.
 - Pairings are kept. The loop runs only during a transfer (power mode `0x30`); the rest stays stock code.
-- A factory reset does not change the radio: choose **Restore original** first for the stock firmware.
+- A factory reset does not change the radio and keeps what the page shows (`/data/radio_fast`): choose **Restore original**
+  first for the stock firmware. The hardware reset (`Menu` and `Off`) deletes that file: the page then shows Off until the
+  next **Install**.
 
 For developers, `tools/remote_cc2544.py` does the same over the USB cable and can save the radio's whole flash
 (`read`, `fast`, `restore`; see its `--help`). The Faster radio page does not notice a change by the tool: its next
