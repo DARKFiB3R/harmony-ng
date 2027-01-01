@@ -1003,7 +1003,6 @@ static cJSON *convert_device(const cJSON *item, const char *id, const char *name
     put_bool(dev, "isPowerAlwaysOn", manual || cJSON_IsTrue(always) || (cJSON_IsNumber(always) && always->valuedouble != 0));
     put_str(dev, "bdaddr", jstr(d, "BTAddress"));
     put_str(dev, "btHost", jstr(d, "BTAddress"));
-    put_num(dev, "btAutoReconnect", is_bt ? 1 : -1);
     put_num(dev, "btReconnectDurationSec", 0);
     put_num(dev, "btReconnectDelaySec", -1);
     put_str(dev, "btTriggerDeviceId", "");

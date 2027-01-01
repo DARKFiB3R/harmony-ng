@@ -1817,7 +1817,7 @@ paths:
                 powerOnSequence: {type: array, items: {type: object}}
                 powerOffSequence: {type: array, items: {type: object}}
                 bdaddr: {type: string, description: "Bluetooth host address of a Bluetooth device (older name btHost)"}
-                btAutoReconnect: {type: boolean, default: true, description: "Connect the Bluetooth host when an activity that uses the device starts (not with a trigger command set), when a command is sent to it, or when the trigger command is sent. When false/0, the Hub also skips automatic reconnect on Hub restart, when the link closes, and when exiting pairing mode (on-demand connect on command/button press only)."}
+                btAutoReconnect: {type: boolean, description: "Not set: on, but a PlayStation 3 (profile ps3) is not reconnected when its link closes, on Hub restart and when pairing mode ends. Connect the Bluetooth host when an activity that uses the device starts (not with a trigger command set), when a command is sent to it, or when the trigger command is sent. When false/0, the Hub also skips automatic reconnect on Hub restart, when the link closes, and when exiting pairing mode (on-demand connect on command/button press only)."}
                 btReconnectDurationSec: {type: integer, description: "The Hub tries to connect the host for this many seconds (0 or missing: as long as the activity runs, at most 120 s for the connect at the activity start)"}
                 btReconnectDelaySec: {type: integer, description: "Seconds before the reconnect starts after the trigger command (2 when missing); a power off meanwhile ends the wait"}
                 btTriggerDeviceId: {type: string, description: "Device whose command starts the reconnect"}

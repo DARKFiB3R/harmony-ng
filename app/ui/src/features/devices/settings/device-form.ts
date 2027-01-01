@@ -112,7 +112,8 @@ export interface DeviceForm {
   powerOffSequence: ActivityStep[];
   hideOnRemote: boolean;
   hideInDevicesTab: boolean;
-  btAutoReconnect: boolean;
+  /** Undefined: not set, so the Hub decides by the host (off for a PlayStation 3). */
+  btAutoReconnect: boolean | undefined;
   btReconnectDurationSec: number;
   btReconnectDelaySec: number;
   /** Tap hold duration (10 to 1000 ms; 40 is the Hub's default). */
@@ -347,7 +348,8 @@ export function deviceForm(device: Device): DeviceForm {
     powerOffSequence,
     hideOnRemote: device.hideOnRemote === true,
     hideInDevicesTab: device.hideInDevicesTab === true,
-    btAutoReconnect: device.btAutoReconnect !== 0,
+    btAutoReconnect:
+      device.btAutoReconnect === undefined ? undefined : device.btAutoReconnect !== 0,
     btReconnectDurationSec:
       (device.btReconnectDurationSec ?? 0) > 0
         ? device.btReconnectDurationSec!

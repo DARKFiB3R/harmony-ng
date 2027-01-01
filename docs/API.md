@@ -1563,7 +1563,7 @@ activity cards at the next config push; its commands still work from activity sc
 and keys), `hideInDevicesTab` (true leaves the device out of the Devices tab of both web UIs
 and of the device list on the Remote tab of `app/ui`; the physical remote and the device editor
 still list it), `powerOnSequence`, `powerOffSequence`, and for a Bluetooth device `bdaddr`
-(older name `btHost`), `btAutoReconnect` (default on), `btReconnectDurationSec` (how long the Hub
+(older name `btHost`), `btAutoReconnect` (default on, for a PlayStation 3 off as described below), `btReconnectDurationSec` (how long the Hub
 tries to connect the host, in seconds; 0 or not set: as long as the activity runs, but at most 120 s
 when the start of the activity or Help (4.11) asks for it, by one of its steps, a Connect step or a key
 included, or at the `Switched` point; a key or command to the device later, Connect included, tries
@@ -1574,7 +1574,10 @@ the current one, and after a command to the device. Help, a restart of the activ
 the running activity again connect a host that is not connected as well. With `btAutoReconnect` set
 to `0`/`false`, the Hub does not reconnect the host automatically on Hub restart, when the host's
 link closes, or when pairing mode ends — it connects on demand when a command or button press is sent
-to the device. A device with a
+to the device. A PlayStation 3 (a host paired with `profile` `ps3`) switches itself on when the Hub connects
+to it. So without the field the Hub does not reconnect it on those three occasions, and the start of an activity
+and commands still connect it. `1` turns reconnecting on. The Hub stores the field only when it was sent: a `1`
+that an earlier version stored by itself counts as set, so for such a device send `0`. A device with a
 `btTriggerCommandName` waits for that command instead, which may be a step of the start itself; a
 step counts only in an activity that uses the device. A power off during `btReconnectDelaySec` ends the
 wait, and the host is not connected. A command to the device itself connects its host too.

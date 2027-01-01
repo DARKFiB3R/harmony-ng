@@ -618,7 +618,7 @@ def main():
             st, r = hub.http_post("/api/device-save", {"id": "80", "transports": ["plugin"]})
             d = dev_by_id("80") or {}
             check(d.get("controlPort") == 4 and d.get("mqttTopic") == "home/six/{command}" and
-                  d.get("bdaddr") == "00:11:22:33:44:55" and "btAutoReconnect" in d,
+                  d.get("bdaddr") == "00:11:22:33:44:55" and "btReconnectDurationSec" in d,
                   "unticked ir, bt and mqtt keep their settings", d)
             time.sleep(0.4)
             ws.send_json({"action": "send_command", "deviceId": "80", "command": "IrKey", "id": "off1"})
