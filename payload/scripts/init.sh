@@ -215,7 +215,7 @@ if [ -f "$RESET_MARK" ] && [ -z "$SWITCH_UNFINISHED" ]; then
   if grep -q '^keep_network=0' "$RESET_MARK"; then
     # rcS.local has started it with the old network, and it may write its file (update_config)
     killall -9 wpa_supplicant 2>/dev/null || true
-    rm -f /data/harmony/ethernet.conf /data/harmony/recovery_ap.conf /etc/wpa_supplicant.ath0.conf \
+    rm -f /data/harmony/ethernet.conf /etc/wpa_supplicant.ath0.conf \
           /etc/wpa_supplicant*.pretest || _reset_rc=1
     printf 'ctrl_interface=/var/run/wpa_supplicant\nupdate_config=1\n' > /etc/wpa_supplicant.conf || _reset_rc=1
   fi
