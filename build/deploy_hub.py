@@ -195,7 +195,8 @@ def find_default_ssh_key() -> str | None:
 ELF_MACHINE_MIPS = 8
 
 # The core binaries a deploy needs (a deploy without hub_rf left the Hub without its RF daemon)
-REQUIRED_HUB_BINARIES = ("hub_daemon", "hub_rf", "hub_btstack", "hub_util")
+# and the IR protocol table hub_daemon and hub_rf read: without it most infrared codes are not sent
+REQUIRED_HUB_BINARIES = ("hub_daemon", "hub_rf", "hub_btstack", "hub_util", "ir_protocols.bin")
 
 
 def elf_machine(path: pathlib.Path) -> int | None:
@@ -1367,10 +1368,11 @@ class HubDeployer:
         for b in ("hub_util", "hub_daemon", "hub_fetch", "hub_rf", "hub_btstack", "hub_cover"):
             src = self.dev_btstack_bin if b == "hub_btstack" and self.dev_btstack else self.bin_dir / b
             files.append(ProgramFile(src, f"/data/harmony/bin/{b}"))
+        files.append(ProgramFile(self.bin_dir / "ir_protocols.bin", "/data/harmony/ir_protocols.bin", "644"))
         if self.scripts_dir.is_dir():
-            # scripts/platform of a release is for older updaters (update.sh's install_bundle)
+            # scripts/platform and scripts/ir_protocols.bin of a release are for update.sh's install_bundle
             files += [ProgramFile(f, f"/data/harmony/{f.name}") for f in sorted(self.scripts_dir.iterdir())
-                      if f.name != "platform"]
+                      if f.name not in ("platform", "ir_protocols.bin")]
             files.append(ProgramFile(self.scripts_dir / "rcS.local", "/etc/init.d/rcS.local"))
         files.append(ProgramFile(self.version_file, "/data/harmony/VERSION", "644"))
         # init.sh starts no program on a root file system of another platform (/rom/etc/harmony/platform)

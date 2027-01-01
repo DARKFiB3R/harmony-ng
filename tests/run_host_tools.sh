@@ -72,6 +72,10 @@ python3 "$SCRIPT_DIR/test_uboot_loady_boot.py"
 python3 "$SCRIPT_DIR/test_deploy_hub_kernel_check.py"
 python3 "$SCRIPT_DIR/test_publish_ota_platform.py"
 python3 "$SCRIPT_DIR/test_hub_cover_packaging.py"
+# the IR protocol table in the online update, the release bundle and deploy_hub.py
+python3 "$SCRIPT_DIR/test_ir_table_packaging.py"
+# the name lookup of the stock icons is the one its list of paths gives
+python3 "$REPO_ROOT/tools/gen_stock_icon_lookup.py" --check
 python3 "$SCRIPT_DIR/test_uboot_mm_load.py"
 # tools/factory_reset.py stops and exits non-zero when a step fails (fake ssh)
 python3 "$SCRIPT_DIR/test_factory_reset_tool.py"

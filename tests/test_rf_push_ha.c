@@ -1909,6 +1909,16 @@ int main(void) {
     int open2 = rf_ha_page_open(2, "2", &page);
     if (open2) rf_ha_page_close();
     CHECK(!open1 && open2, "hidden devices: a page of one is not there for states and values either");
+    /* what the last push carried is kept: a slot without a page is no longer one before its first push */
+    radio_start();
+    rf_ha_bridge_set(1);
+    settle();
+    const int states1 = count_type(1, RF_MSG_HA_STATE), states2 = count_type(2, RF_MSG_HA_STATE);
+    post_states("[{\"device\":\"2\",\"source\":\"ha\",\"available\":true,\"power\":\"on\",\"level\":0.35}]");
+    settle();
+    CHECK(count_type(1, RF_MSG_HA_STATE) == states1 && count_type(2, RF_MSG_HA_STATE) > states2,
+          "hidden devices: a new state goes only where the device is shown");
+    radio_stop();
 
     if (s_fail)
         for (int i = 0; i < s_frame_count[1]; i++)

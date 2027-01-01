@@ -185,9 +185,9 @@ static void test_table(void) {
     CHECK(g_n == 6, "six devices have a usable source (%d)", g_n);
     CHECK(!ent("1") && !ent("6") && !ent("7") && !ent("8") && !ent("11"), "no source, or one the device cannot have: not listed");
     CHECK(ent("2") && ent("2")->source == STATE_SRC_BT_LINK && strcmp(ent("2")->bdaddr, "00:1A:2B:3C:4D:5E") == 0, "bt_link with its bdaddr");
-    CHECK(ent("4") && ent("4")->probe.port == 8080 && strcmp(ent("4")->probe.host, "tv.lan") == 0 && !ent("4")->probe.http,
+    CHECK(ent("4") && ent("4")->probe->port == 8080 && strcmp(ent("4")->probe->host, "tv.lan") == 0 && !ent("4")->probe->http,
           "an HTTP device without stateProbe probes netHost:netPort with TCP");
-    CHECK(ent("10") && ent("10")->probe.port == 23 && strcmp(ent("10")->probe.host, "192.0.2.20") == 0,
+    CHECK(ent("10") && ent("10")->probe->port == 23 && strcmp(ent("10")->probe->host, "192.0.2.20") == 0,
           "a combined device probes its first http or tcp transport (tcp here)");
     CHECK(has_log("device 6 runs as assumed: stateSource: bt_link needs the device's bdaddr") &&
           has_log("device 7 runs as assumed: stateSource: plugin needs the device's plugin") &&
@@ -208,7 +208,7 @@ static void test_table(void) {
          "{\"id\": \"21\", \"type\": \"IR\", \"stateSource\": \"probe\", \"stateProbe\": {\"host\": \"192.0.2.32\", \"port\": 81}}"
          "]}", 1500);
     CHECK(g_n == 1 && !ent("20"), "a later device with the id of a device without a source gets no entry (%d)", g_n);
-    CHECK(ent("21") && ent("21")->probe.port == 80, "a later device with the id of a listed one is skipped");
+    CHECK(ent("21") && ent("21")->probe->port == 80, "a later device with the id of a listed one is skipped");
 
     printf("[-] 13.1 at most 32 probes\n");
     char big[16384];
@@ -450,7 +450,7 @@ static void test_probe(void) {
     printf("[-] 13.3 probe results and lookups\n");
     load("{\"devices\": [{\"id\": \"3\", \"stateSource\": \"probe\", \"stateProbe\": {\"url\": \"http://tv.lan:8080/status\"}}]}", 200000);
     ds_entry_t *e = ent("3");
-    CHECK(e && e->probe.http && e->probe.port == 8080 && strcmp(e->probe.path, "/status") == 0, "an url: HTTP, its port and path");
+    CHECK(e && e->probe->http && e->probe->port == 8080 && strcmp(e->probe->path, "/status") == 0, "an url: HTTP, its port and path");
     unsigned g = e->gen;
     ds_resolve_result_locked(g, -1, 0, 200000, 500000);
     CHECK(!e->addr_ok && e->power == DS_P_UNKNOWN && !e->available, "a name that does not resolve: unknown");

@@ -785,7 +785,11 @@ void *api_server_worker(void *arg) {
          * keep reading until the Content-Length body has arrived. */
         struct timeval rtv = { .tv_sec = 1, .tv_usec = 0 };
         setsockopt(cli, SOL_SOCKET, SO_RCVTIMEO, &rtv, sizeof(rtv));
-        static char buf[REQ_SEND_MAX];
+        char *buf = malloc(REQ_SEND_MAX);
+        if (!buf) {
+            close(cli);
+            continue;
+        }
         ssize_t n = read(cli, buf, REQ_MAX - 1);
         while (n > 0) {
             buf[n] = '\0';
@@ -810,6 +814,7 @@ void *api_server_worker(void *arg) {
                 ? "HTTP/1.1 413 Content Too Large\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{\"ok\":false,\"error\":\"Request body too large\"}"
                 : "HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{\"ok\":false,\"error\":\"Request body incomplete\"}";
             write(cli, res, strlen(res));
+            free(buf);
             close(cli);
             continue;
         }
@@ -1536,7 +1541,7 @@ void *api_server_worker(void *arg) {
                     write(cli, res, strlen(res));
                 } else {
                     int prc = picture_start(cli, slot, has_keys ? keys : "");
-                    if (prc == 1) continue;
+                    if (prc == 1) { free(buf); continue; }
                     const char *res = (prc == 0)
                         ? "HTTP/1.1 409 Conflict\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{\"ok\":false,\"closed\":false,\"error\":\"busy\"}"
                         : "HTTP/1.1 503 Service Unavailable\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{\"ok\":false,\"closed\":false,\"error\":\"no memory\"}";
@@ -1625,6 +1630,7 @@ void *api_server_worker(void *arg) {
                 write(cli, body, blen);
             }
         }
+        free(buf);
         close(cli);
     }
     close(srv);
