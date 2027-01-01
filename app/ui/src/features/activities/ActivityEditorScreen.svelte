@@ -494,11 +494,6 @@
       {/if}
     {/snippet}
     {#snippet actions()}
-      {#if editing}
-        <Button variant="text" disabled={saving} onclick={() => (confirmingDelete = true)}>
-          {t('actions.delete')}
-        </Button>
-      {/if}
       {#if current > 0}
         <Button variant="outlined" disabled={saving} onclick={() => open(current - 1)}>
           {t('actions.back')}
@@ -533,6 +528,13 @@
       {/if}
     {/snippet}
   </WizardFrame>
+  {#if editing}
+    <div class="delete-footer">
+      <Button variant="outlined" disabled={saving} onclick={() => (confirmingDelete = true)}>
+        {t('actions.delete')}
+      </Button>
+    </div>
+  {/if}
 {/if}
 
 {#snippet menu()}
