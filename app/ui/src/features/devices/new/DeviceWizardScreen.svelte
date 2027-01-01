@@ -20,6 +20,7 @@
     type TemplateEntry,
   } from '../../../lib/services/device-templates';
   import { createDevice, storedName, type NewDevice } from '../../../lib/services/devices';
+  import { DeviceFileError, parseDeviceImport } from '../device-json';
   import { getHaBridge, type HaBridgeStatus } from '../../../lib/services/ha-bridge';
   import { HubError, type HubHttpClient } from '../../../lib/services/http';
   import type { InventoryStore } from '../../../lib/services/inventory.svelte';
@@ -400,6 +401,25 @@
     }
   }
 
+  /** Creates the device of a file (device-json.ts), its commands in the same write. */
+  async function importFile(file: File): Promise<void> {
+    if (saving || stored) return;
+    saving = true;
+    failure = null;
+    try {
+      let device: NewDevice;
+      try {
+        device = parseDeviceImport(await file.text());
+      } catch (error) {
+        failure = error instanceof DeviceFileError ? t(error.key) : errorMessage(error);
+        return;
+      }
+      await create(device);
+    } finally {
+      saving = false;
+    }
+  }
+
   function next(): void {
     if (step === 'details' && Object.keys(draftErrors(draft)).length > 0) {
       tried = true;
@@ -476,7 +496,14 @@
       onchange={(key) => (draft.icon = key)}
     />
   {:else if step === 'template'}
-    <TemplateListStep catalog={templates} picked={entry?.id} {opening} onpick={pickTemplate} />
+    <TemplateListStep
+      catalog={templates}
+      picked={entry?.id}
+      {opening}
+      onpick={pickTemplate}
+      onfile={(file) => void importFile(file)}
+      busy={saving}
+    />
   {:else if template}
     <TemplateSetupStep {template} bind:setup showErrors={tried} />
   {/if}

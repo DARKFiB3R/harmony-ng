@@ -303,6 +303,8 @@ static long http_body_limit(const char *req) {
         { "POST /api/plugins/install", (long)lim.http_body_max_large },
         /* a remote plugin package as base64 JSON */
         { "POST /api/remote-plugins/install", (long)lim.http_body_max_large },
+        /* a whole device with its commands, as the app imports one from a file */
+        { "POST /api/device-save", REMOTE_MAP_FILE_MAX },
         { "POST /api/rf-mapping-save", REMOTE_MAP_FILE_MAX },
         { "POST /api/remote-mapping-save", REMOTE_MAP_FILE_MAX },
         { "POST /api/ui-remote-layout", REMOTE_MAP_FILE_MAX },

@@ -1,55 +1,130 @@
 import { saveFile } from '../settings/backup/save-file';
-import type { NewDevice } from '../../lib/services/devices';
+import type { MessageKey } from '../../lib/i18n/index.svelte';
+import { commandOf, deviceTransports, type NewDevice } from '../../lib/services/devices';
 import type { Device, DeviceCommand } from '../../lib/services/types';
 import { isRecord } from '../../lib/util/guards';
 
-/** Single-device JSON export envelope (#1367). */
-export interface DeviceJsonExport {
-  schema: 1;
-  kind: 'harmony-ng-device';
-  device: {
-    name: string;
-    manufacturer?: string;
-    model?: string;
-    type: string;
-    icon?: string;
-    irPort?: number;
-    transports?: readonly string[];
-    commands: readonly Record<string, unknown>[];
-  };
+/**
+ * One device as a file to share (#1367): its commands, and the settings that mean the same on
+ * another Hub. What belongs to this Hub or is private stays out ({@link leftOut}).
+ */
+const KIND = 'harmony-ng-device';
+const SCHEMA = 1;
+
+/** The settings of a device (docs/API.md 3.2) that go in the file and are read from it. */
+const SETTINGS = [
+  'manufacturer',
+  'model',
+  'icon',
+  'controlPort',
+  'transports',
+  'plugin',
+  'interDeviceDelay',
+  'interKeyDelay',
+  'holdInterKeyDelay',
+  'pressMinRepeats',
+  'repeatPerHold',
+  'powerOnDelay',
+  'isPowerAlwaysOn',
+  'hideOnRemote',
+  'hideInDevicesTab',
+  'inputs',
+  'inputSwitching',
+  'btAutoReconnect',
+  'btReconnectDurationSec',
+  'btReconnectDelaySec',
+  'btKeyHoldMs',
+  'btKeepBond',
+  'btVendorId',
+  'btProductId',
+  'mqttEnabled',
+  'mqttPulseMs',
+  'netPort',
+  'netTls',
+  'netTlsVerify',
+  'netTimeoutMs',
+  'tcpCloseDelayMs',
+] as const;
+
+/** The same of a combined device's HTTP and TCP connections (3.10). */
+const CONNECTION = ['netPort', 'netTls', 'netTlsVerify', 'netTimeoutMs', 'tcpCloseDelayMs'];
+
+function pick(from: Record<string, unknown>, keys: readonly string[]): Record<string, unknown> {
+  return Object.fromEntries(
+    keys.flatMap((key) =>
+      from[key] === undefined || from[key] === null ? [] : [[key, from[key]]],
+    ),
+  );
 }
 
-/** Strips hub-internal command identifiers so an export imports cleanly into any Hub. */
-function cleanCommand(cmd: string | DeviceCommand): Record<string, unknown> {
-  if (typeof cmd === 'string') return { name: cmd };
-  const out: Record<string, unknown> = { ...cmd };
-  delete out['id'];
-  delete out['commandId'];
-  return out;
-}
-
-/** Builds a portable single-device JSON export object. */
-export function buildDeviceExport(device: Device): DeviceJsonExport {
-  const payload: DeviceJsonExport['device'] = {
-    name: device.name,
-    type: device.type,
-    commands: device.commands.map(cleanCommand),
-  };
-  if (device.manufacturer) payload.manufacturer = device.manufacturer;
-  if (device.model) payload.model = device.model;
-  if (device.icon) payload.icon = device.icon;
-  if (typeof device.irPort === 'number') payload.irPort = device.irPort;
-  if (Array.isArray(device.transports) && device.transports.length > 0) {
-    payload.transports = [...device.transports];
-  }
+/** The parts of a device both the export and the import take, read from either. */
+function portable(device: Record<string, unknown>): Record<string, unknown> {
   return {
-    schema: 1,
-    kind: 'harmony-ng-device',
-    device: payload,
+    ...pick(device, SETTINGS),
+    ...(isRecord(device['http']) && { http: pick(device['http'], CONNECTION) }),
+    ...(isRecord(device['tcp']) && { tcp: pick(device['tcp'], CONNECTION) }),
+    // Which plugins, not their settings: those hold addresses and tokens.
+    ...(isRecord(device['plugins']) && {
+      plugins: Object.fromEntries(Object.keys(device['plugins']).map((id) => [id, {}])),
+    }),
   };
 }
 
-/** Downloads the device as a `<slug>.device.json` file. */
+/** A command without its HTTP headers, which may hold a token. Its id stays: sequences name it. */
+function portableCommand(command: Record<string, unknown>): Record<string, unknown> {
+  const { httpHeaders, ...rest } = command;
+  void httpHeaders;
+  return rest;
+}
+
+export function buildDeviceExport(device: Device): Record<string, unknown> {
+  return {
+    schema: SCHEMA,
+    kind: KIND,
+    device: {
+      name: device.name,
+      type: device.type,
+      ...portable(device),
+      commands: device.commands.map((command) => portableCommand({ ...commandOf(command) })),
+    },
+  };
+}
+
+/** What the device has that its file does not, for the user to set again on the other Hub. */
+export function leftOut(device: Device): MessageKey[] {
+  const filled = (value: unknown) =>
+    Array.isArray(value)
+      ? value.length > 0
+      : isRecord(value)
+        ? Object.keys(value).length > 0
+        : Boolean(value);
+  const commands = device.commands.map(commandOf);
+  const parts: [MessageKey, boolean][] = [
+    [
+      'device_file.out_network',
+      deviceTransports(device).includes('network') ||
+        filled(device.http) ||
+        filled(device.tcp) ||
+        commands.some((command) => filled(command.httpHeaders)),
+    ],
+    [
+      'device_file.out_plugin',
+      filled(device.config) || Object.values(device.plugins ?? {}).some(filled),
+    ],
+    ['device_file.out_bluetooth', filled(device.bdaddr) || filled(device.btName)],
+    ['device_file.out_mqtt', filled(device.mqttTopic)],
+    [
+      'device_file.out_power',
+      filled(device.powerOnSequence) ||
+        filled(device.powerOffSequence) ||
+        filled(device.btTriggerCommandName),
+    ],
+    ['device_file.out_state', filled(device.stateSource) || filled(device.linkedDevices)],
+  ];
+  return parts.filter(([, there]) => there).map(([key]) => key);
+}
+
+/** Downloads the device as a `<name>.device.json` file. */
 export function exportDeviceJson(device: Device): void {
   const slug =
     device.name
@@ -59,41 +134,40 @@ export function exportDeviceJson(device: Device): void {
   saveFile(`${slug}.device.json`, `${JSON.stringify(buildDeviceExport(device), null, 2)}\n`);
 }
 
-/** Parses and validates an imported single-device JSON file into a NewDevice draft. */
-export function parseDeviceImport(text: string): {
-  device: NewDevice;
-  commands: Record<string, unknown>[];
-} {
-  let raw: unknown;
-  try {
-    raw = JSON.parse(text);
-  } catch {
-    throw new Error('The selected file is not valid JSON.');
+/** Why a file is no device file; `key` says it to the user. */
+export class DeviceFileError extends Error {
+  constructor(readonly key: MessageKey) {
+    super(key);
+    this.name = 'DeviceFileError';
   }
-  if (!isRecord(raw)) throw new Error('Expected a JSON object.');
+}
 
-  const inner = isRecord(raw['device']) ? raw['device'] : raw;
-  const name = typeof inner['name'] === 'string' ? inner['name'].trim() : '';
-  const type = typeof inner['type'] === 'string' ? inner['type'].trim() : '';
-  if (!name) throw new Error('Device JSON is missing a name.');
-  if (!type) throw new Error('Device JSON is missing a type.');
-
-  const commands = Array.isArray(inner['commands'])
-    ? inner['commands'].filter(isRecord).map((cmd) => {
-        const copy = { ...cmd };
-        delete copy['id'];
-        delete copy['commandId'];
-        return copy;
-      })
-    : [];
-
-  const device: NewDevice = {
-    name,
-    type,
-    manufacturer: typeof inner['manufacturer'] === 'string' ? inner['manufacturer'] : '',
-    model: typeof inner['model'] === 'string' ? inner['model'] : '',
-    icon: typeof inner['icon'] === 'string' ? inner['icon'] : '',
+/** Reads a device file as the device to create, its commands included. */
+export function parseDeviceImport(text: string): NewDevice {
+  let file: unknown;
+  try {
+    file = JSON.parse(text);
+  } catch {
+    throw new DeviceFileError('device_file.not_device');
+  }
+  if (!isRecord(file) || file['kind'] !== KIND || !isRecord(file['device'])) {
+    throw new DeviceFileError('device_file.not_device');
+  }
+  if (file['schema'] !== SCHEMA) throw new DeviceFileError('device_file.newer');
+  const { name, type, commands, ...settings } = file['device'];
+  if (typeof name !== 'string' || !name.trim() || typeof type !== 'string' || !type.trim()) {
+    throw new DeviceFileError('device_file.not_device');
+  }
+  const textOf = (value: unknown) => (typeof value === 'string' ? value : '');
+  return {
+    ...portable(settings),
+    name: name.trim(),
+    type: type.trim(),
+    manufacturer: textOf(settings['manufacturer']),
+    model: textOf(settings['model']),
+    icon: textOf(settings['icon']),
+    commands: (Array.isArray(commands) ? commands : [])
+      .filter(isRecord)
+      .map((command) => portableCommand(command) as unknown as DeviceCommand),
   };
-
-  return { device, commands };
 }

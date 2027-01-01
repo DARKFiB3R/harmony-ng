@@ -8,15 +8,10 @@
   import ListGroup from '../../../lib/components/ListGroup.svelte';
   import ListRow from '../../../lib/components/ListRow.svelte';
   import TextField from '../../../lib/components/TextField.svelte';
-  import { appSnackbar } from '../../../lib/components/snackbar.svelte.js';
   import { t } from '../../../lib/i18n/index.svelte';
   import { phosphorPaths } from '../../../lib/icons/phosphor';
-  import { appHubHttp, appInventory } from '../../../lib/services/app-hub';
-  import { saveCommands } from '../../../lib/services/commands';
-  import { createDevice } from '../../../lib/services/devices';
   import type { TemplateCatalog, TemplateEntry } from '../../../lib/services/device-templates';
   import { errorMessage } from '../../../lib/util/errors';
-  import { parseDeviceImport } from '../device-json';
   import { matcher } from '../devices';
 
   /**
@@ -30,37 +25,25 @@
     /** The template being opened. */
     opening: string | null;
     onpick: (entry: TemplateEntry) => void;
+    /** A device file was chosen (device-json.ts). */
+    onfile: (file: File) => void;
+    /** The device of a file is being created. */
+    busy: boolean;
   }
 
-  let { catalog, picked, opening, onpick }: Props = $props();
+  let { catalog, picked, opening, onpick, onfile, busy }: Props = $props();
+
+  let fileInput = $state<HTMLInputElement>();
+
+  function chooseFile(): void {
+    const file = fileInput?.files?.[0];
+    if (fileInput) fileInput.value = '';
+    if (file) onfile(file);
+  }
 
   let entries = $state.raw<TemplateEntry[] | null>(null);
   let failure = $state('');
   let query = $state('');
-  let importing = $state(false);
-  let fileInput = $state<HTMLInputElement | null>(null);
-
-  async function importFile(event: Event): Promise<void> {
-    const input = event.currentTarget as HTMLInputElement;
-    const file = input.files?.[0];
-    input.value = '';
-    if (!file) return;
-    importing = true;
-    try {
-      const text = await file.text();
-      const parsed = parseDeviceImport(text);
-      const id = await createDevice(appHubHttp, parsed.device);
-      if (parsed.commands.length > 0) {
-        await saveCommands(appHubHttp, id, parsed.commands as never[]);
-      }
-      await appInventory().load();
-      appSnackbar().show(`Imported device "${parsed.device.name}".`);
-    } catch (error) {
-      appSnackbar().show(`Import failed: ${errorMessage(error)}`);
-    } finally {
-      importing = false;
-    }
-  }
 
   async function load(): Promise<void> {
     failure = '';
@@ -95,16 +78,18 @@
     (entry.transports ?? []).map((key) => key.toUpperCase()).join(' · ');
 </script>
 
-<div class="import-row">
+<div class="file">
+  <p class="note">{t('device_file.import_help')}</p>
   <input
     bind:this={fileInput}
     type="file"
     accept="application/json,.json"
+    aria-label={t('device_file.import')}
     hidden
-    onchange={(event) => void importFile(event)}
+    onchange={chooseFile}
   />
-  <Button variant="tonal" loading={importing} onclick={() => fileInput?.click()}>
-    Import device JSON
+  <Button variant="tonal" loading={busy} onclick={() => fileInput?.click()}>
+    {t('device_file.import')}
   </Button>
 </div>
 
@@ -144,6 +129,14 @@
 {/if}
 
 <style>
+  .file {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+
   .note {
     margin: 0;
     color: var(--text-variant);
