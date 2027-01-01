@@ -7735,8 +7735,8 @@ paths:
     post:
       tags:
         - Plugins
-      summary: Send a setup action to a running plugin and wait for its answer
-      description: Admin only. Two calls wait at a time, over all plugins (docs/PLUGINS.md, Setup Pages).
+      summary: Send a setup action to a plugin and wait for its answer
+      description: Admin only. Starts a plugin that is off because no device uses it. Two calls wait at a time, over all plugins (docs/PLUGINS.md, Setup Pages).
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
       requestBody:

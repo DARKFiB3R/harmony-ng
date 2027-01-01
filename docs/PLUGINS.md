@@ -52,7 +52,7 @@ The Hub uses JFFS2 on SPI NOR flash, which is shared with the CC2544 RF transcei
 ### 4. Process Supervisor & Crash Recovery
 - `hub_daemon` starts each plugin itself (`fork()` and `exec` of the manifest's `entrypoint`) and keeps its pid. No pid file decides what runs or what is killed.
 - At start, `hub_daemon` starts an enabled persistent plugin (all but [on-demand](#on-demand-lifecycle-on_demand-true) ones) only when it has something to do: a saved device uses it (its `plugin`, its `plugins`, or a command `PLUGIN:<id>`), or its manifest has `"autostart": true`, `"apps": true`, or an `events` or `needs` list that is not empty. Any other stays off and saves its RAM; `GET /api/plugins` reports it as `"unused": true`. **A plugin that is useful without a device (a bridge, for example) must set `"autostart": true`.**
-- Saving the first device that uses a plugin starts it. An install, an update, a pairing, and start, restart or enable start it too, used or not. Once started it is kept running until `hub_daemon` stops, also when its last device is removed.
+- Saving the first device that uses a plugin starts it. An install, an update, a pairing, a call of its setup page, and start, restart or enable start it too, used or not. Once started it is kept running until `hub_daemon` stops, also when its last device is removed.
 - `hub_daemon` checks the persistent plugins that it started, or that have something to do, every 10 seconds via a background watchdog tick, which reaps an exited plugin (`waitpid`) and logs its exit status.
 - If such a plugin crashes, it is automatically restarted. A plugin that keeps dying is restarted with a growing gap (20 s, 40 s, … up to 5 minutes); the gap resets once it stays up for a watchdog period. `GET /api/plugins` reports the count as `restarts`.
 - A plugin stopped on request (stop, disable, uninstall) is not restarted by the watchdog; `GET /api/plugins` reports it as `stopped`. Start, restart or enable clears it; for an on-demand plugin the next command does too, so only a disable keeps it off.
@@ -809,7 +809,7 @@ Requires the **admin role**. Accepts `{ "action": "<name>", "params": { ... }, "
 }
 ```
 
-Two setup calls can wait for an answer at a time, over all plugins: a further one is refused with `409`, so that setup pages cannot take every HTTP worker of the Hub. `413`: the datagram would be larger than 8192 bytes. `504`: no answer in time. `400`: the plugin does not run, takes no setup commands, or answered `"ok": false` (then with its `reason`).
+Two setup calls can wait for an answer at a time, over all plugins: a further one is refused with `409`, so that setup pages cannot take every HTTP worker of the Hub. `413`: the datagram would be larger than 8192 bytes. `504`: no answer in time. A plugin that is off because no device uses it is started first, and has 3 seconds to open its socket. `400`: the plugin does not run (disabled, stopped or crashed), takes no setup commands, or answered `"ok": false` (then with its `reason`).
 
 The plugin replies on `HARMONY_HUB_SOCKET` (`/tmp/plugins/hub.sock`) with `{ "id": "<req_id>", "ok": true|false, "reason": "...", "data": { ... } }` (within the 8192-byte datagram limit). When `data.values` is returned to a declarative schema, form fields update automatically; when `data.device_config` is returned, keys matching `device_definition.config_fields` are kept for the plugin's next "Add device": its settings are filled in with them, once. The same goes for `save_device_config` of a bundled page. They stay in the app's memory only.
 

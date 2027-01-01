@@ -106,7 +106,8 @@
       <p class="subtitle">{t('plugins.version', { version: plugin.version })}</p>
     </header>
 
-    {#if !plugin.running}
+    <!-- an unused one is started by its first setup call -->
+    {#if !plugin.running && !plugin.unused}
       <Banner
         tone="warning"
         message={t('plugins.setup_not_running')}

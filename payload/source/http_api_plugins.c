@@ -305,7 +305,10 @@ static void plugin_setup_call(int client_fd, const char *id, const char *body) {
 
     const cJSON *j_params = cJSON_GetObjectItemCaseSensitive(json, "params");
 
-    if (!plugin_mgr_is_running(id)) {
+    /* One without a device is off after a Hub start, and its setup page comes before the first device.
+     * Busy: another call starts it, the send below waits for its socket */
+    int start_rc = plugin_mgr_is_running(id) ? 0 : plugin_mgr_start_unused(id);
+    if (start_rc != 0 && start_rc != PLUGIN_ERR_BUSY) {
         cJSON_Delete(json);
         send_json_error(client_fd, 400, "Plugin is not running");
         close(client_fd);
@@ -359,8 +362,12 @@ static void plugin_setup_call(int client_fd, const char *id, const char *body) {
         memset(&sun, 0, sizeof(sun));
         sun.sun_family = AF_UNIX;
         strncpy(sun.sun_path, sock_path, sizeof(sun.sun_path) - 1);
-        sent = sendto(s, cmd_str, strlen(cmd_str), MSG_DONTWAIT,
-                      (struct sockaddr *)&sun, sizeof(sun)) >= 0;
+        /* one just started binds its socket a little later: up to 3 s for it */
+        for (int tries = 0; tries < 30 && !sent; tries++) {
+            sent = sendto(s, cmd_str, strlen(cmd_str), MSG_DONTWAIT,
+                          (struct sockaddr *)&sun, sizeof(sun)) >= 0;
+            if (!sent) usleep(100000);
+        }
         close(s);
     }
     free(cmd_str);

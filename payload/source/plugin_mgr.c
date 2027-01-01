@@ -1666,7 +1666,6 @@ static int stop_classic_input(const char *plugin_id) {
     return rc;
 }
 
-/* Start and stop with the plugin's busy flag held by the caller */
 static int was_started(const char *id) {
     int found = 0;
     pthread_mutex_lock(&s_meta_lock);
@@ -1686,6 +1685,7 @@ static void note_started(const char *id) {
     pthread_mutex_unlock(&s_meta_lock);
 }
 
+/* Start and stop with the plugin's busy flag held by the caller */
 static int do_start(const char *plugin_id) {
     char plug_dir[256];
     snprintf(plug_dir, sizeof(plug_dir), "%s/%s", HARMONY_PLUGINS_DIR, plugin_id);
@@ -2283,6 +2283,21 @@ static int should_run(const char *plugin_id) {
     return was_started(plugin_id) || should_autostart(plugin_id);
 }
 
+/* Whether a plugin is off only because nothing uses it: one started before is the watchdog's, with
+ * its growing gap */
+static int is_left_off(const char *id) {
+    return !was_started(id) && is_plugin_enabled(id) && !is_stopped_by_request(id) && !is_plugin_on_demand_disk(id) &&
+           !installed_remote(id) && !installed_output(id) && !installed_app_theme(id) && !plugin_mgr_is_running(id);
+}
+
+int plugin_mgr_start_unused(const char *plugin_id) {
+    if (!is_safe_plugin_id(plugin_id)) return -1;
+    if (!busy_take(plugin_id)) return PLUGIN_ERR_BUSY;
+    int rc = plugin_mgr_is_running(plugin_id) ? 0 : is_left_off(plugin_id) ? do_start(plugin_id) : -1;
+    busy_drop(plugin_id);
+    return rc;
+}
+
 static int s_up; /* between plugin_mgr_init() and plugin_mgr_shutdown() */
 
 /* A device saved now may be the first that uses a plugin: started here, its first command finds it */
@@ -2293,11 +2308,8 @@ void plugin_mgr_devices_changed(void) {
     struct dirent *de;
     while ((de = readdir(d)) != NULL) {
         const char *id = de->d_name;
-        /* one started before is the watchdog's, with its growing gap */
-        if (id[0] == '.' || !is_safe_plugin_id(id) || was_started(id)) continue;
-        if (!is_plugin_enabled(id) || is_stopped_by_request(id) || is_plugin_on_demand_disk(id)) continue;
-        if (installed_remote(id) || installed_output(id) || installed_app_theme(id)) continue;
-        if (!plugin_mgr_is_running(id) && should_autostart(id)) plugin_mgr_start(id);
+        if (id[0] == '.' || !is_safe_plugin_id(id)) continue;
+        if (is_left_off(id) && should_autostart(id)) plugin_mgr_start(id);
     }
     closedir(d);
 }
