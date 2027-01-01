@@ -495,11 +495,7 @@
     {/snippet}
     {#snippet actions()}
       {#if editing}
-        <Button
-          variant="text"
-          disabled={saving}
-          onclick={() => (confirmingDelete = true)}
-        >
+        <Button variant="text" disabled={saving} onclick={() => (confirmingDelete = true)}>
           {t('actions.delete')}
         </Button>
       {/if}
