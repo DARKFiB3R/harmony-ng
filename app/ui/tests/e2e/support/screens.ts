@@ -28,6 +28,7 @@ export const screens: Record<string, string> = {
   '/settings/integrations': '192.0.2.50:1883',
   '/settings/plugins': 'Demo TV',
   '/settings/backup': 'Full backup',
+  '/settings/network-disk': 'Use this disk',
   '/settings/users': 'guest',
   '/settings/system': 'Watch TV (1001)',
 };

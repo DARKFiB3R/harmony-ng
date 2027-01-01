@@ -220,22 +220,24 @@ static int write_names(const icon_refs_t *r) {
     return rc;
 }
 
+static int archive_at(const char *path, long *bytes) {
+    struct stat st;
+    int there = stat(path, &st) == 0 && S_ISREG(st.st_mode) && st.st_size > 0;
+    if (bytes) *bytes = there ? (long)st.st_size : 0;
+    return there;
+}
+
 int icon_archive_installed(long *bytes) {
     static const char *const archives[] = ICON_TRIM_ARCHIVES;
-    for (int i = 0; archives[i]; i++) {
-        struct stat st;
-        if (stat(archives[i], &st) == 0 && S_ISREG(st.st_mode) && st.st_size > 0) {
-            if (bytes) *bytes = (long)st.st_size;
-            return 1;
-        }
-    }
-    if (bytes) *bytes = 0;
-    return 0;
+    for (int i = 0; archives[i]; i++)
+        if (archive_at(archives[i], bytes)) return 1;
+    return archive_at(NET_DISK_ICONS, bytes);
 }
 
 int icon_trim_run(int *kept) {
     if (kept) *kept = 0;
-    if (access(ICON_TRIM_KEEP_FILE, F_OK) == 0 || !icon_archive_installed(NULL)) return 0;
+    int keep = access(ICON_TRIM_KEEP_FILE, F_OK) == 0;
+    if ((keep && !archive_at(NET_DISK_ICONS, NULL)) || !icon_archive_installed(NULL)) return 0;
     if (!icon_pack_available()) {
         /* an older archive without the pack index: build/deploy_hub.py repacks it */
         printf("[*] Icon archive: not packed, kept (deploy again to repack it)\n");
@@ -275,6 +277,7 @@ int icon_trim_run(int *kept) {
                ": the archive stays\n");
         return -1;
     }
+    if (keep || access(NET_DISK_CONF, F_OK) == 0) return 0;
 
     static const char *const archives[] = ICON_TRIM_ARCHIVES;
     for (int i = 0; archives[i]; i++) {

@@ -453,6 +453,10 @@ if [ -n "$_net_mgr" ]; then
   fi
 fi
 
+# The disk on the network, once one is set up (docs/NET_DISK.md): mounted in the background, whenever
+# its server answers. A services restart leaves it as it is.
+[ -s /data/harmony/net_disk.conf ] && [ -f /data/harmony/net_disk.sh ] && sh /data/harmony/net_disk.sh start
+
 # No Hub service starts in either case below: the light flashes red slowly (hub_led.h
 # HUB_LED_FAILED, docs/HUB_LED.md) instead of the green of a Hub that is starting
 [ -n "$PLATFORM_MISMATCH$SWITCH_UNFINISHED" ] && echo 3 > /sys/class/input/input0/led 2>/dev/null

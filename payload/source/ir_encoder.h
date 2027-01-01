@@ -86,7 +86,8 @@ int ir_encode_harmony_keycode_toggle(const char *keycode, uint8_t min_repeats, i
  *    code goes out once
  *  - no repeat sequence (a Pronto code with a once sequence only, a keycode with its code in the
  *    start group alone, "G:<protocol>:(code)()():3"): floor - 1, the frame once whatever N, as
- *    a stock Hub's hal sends a packet without a repeat sequence (three frames for Sony)
+ *    a stock Hub's hal sends a packet without a repeat sequence (three frames for Sony). Also a
+ *    code whose parts the encoder joined into one sequence (DreamMultimedia 16 Bit Hex, ...)
  *  - start and repeat are the same sequence (a keycode with an empty start group, most
  *    protocols): max(N, floor) - 1, so a press sends the frame max(N, floor) times; floor is
  *    3 for Sony (its receivers act only on a repeated frame: a "G:Sony ..." keycode, or a

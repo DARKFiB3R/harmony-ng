@@ -1822,7 +1822,7 @@ paths:
                 powerOnSequence: {type: array, items: {type: object}}
                 powerOffSequence: {type: array, items: {type: object}}
                 bdaddr: {type: string, description: "Bluetooth host address of a Bluetooth device (older name btHost)"}
-                btAutoReconnect: {type: boolean, default: true, description: "Connect the Bluetooth host when an activity that uses the device starts (not with a trigger command set), when a command is sent to it, or when the trigger command is sent. When false/0, the Hub also skips automatic reconnect on Hub restart, when the link closes, and when exiting pairing mode (on-demand connect on command/button press only)."}
+                btAutoReconnect: {type: boolean, description: "Not set: on, but a PlayStation 3 (profile ps3) is not reconnected when its link closes, on Hub restart and when pairing mode ends. Connect the Bluetooth host when an activity that uses the device starts (not with a trigger command set), when a command is sent to it, or when the trigger command is sent. When false/0, the Hub also skips automatic reconnect on Hub restart, when the link closes, and when exiting pairing mode (on-demand connect on command/button press only)."}
                 btReconnectDurationSec: {type: integer, description: "The Hub tries to connect the host for this many seconds (0 or missing: as long as the activity runs, at most 120 s for the connect at the activity start)"}
                 btReconnectDelaySec: {type: integer, description: "Seconds before the reconnect starts after the trigger command (2 when missing); a power off meanwhile ends the wait"}
                 btTriggerDeviceId: {type: string, description: "Device whose command starts the reconnect"}
@@ -2110,6 +2110,7 @@ paths:
                 deviceId: {type: string}
                 command: {type: string}
                 commandId: {type: string, description: "Optional stable command ID to delete that exact command"}
+                commandIds: {type: array, items: {type: string}, description: "Deletes several commands by their stable ids with one write, in place of command and commandId. The reply has count, the commands deleted"}
                 transport: {type: string, enum: [ir, bt, http, tcp, mqtt, plugin], description: "Optional transport filter on a Combined device"}
                 plugin: {type: string, description: "Optional plugin filter on a multi-plugin Combined device"}
               required: [deviceId]
@@ -4608,6 +4609,10 @@ paths:
         does not know what the remotes have. docs/API.md 7.1.
         radio_ok is false when the CC2544 radio has sent nothing since hub_rf started: no remote can
         reach the Hub until it was unplugged for a minute. docs/API.md 7.1.
+        radio_firmware: changeable (this system can change the firmware of the radio chip), fast (the
+        chip has the added code for faster transfers) and result of a change at the last start of
+        hub_rf: "" (none), done, failed or unknown (not the stock firmware the change is for), and
+        pending: after failed, the firmware the next start of hub_rf writes again (fast, stock or "").
         When hub_rf does not run, hub_daemon answers this route, and every other /api/rf/*
         request whatever its method, with 200 and
         {"ok": true, "running": false, "state": "stopped", "connected": false,
@@ -4624,6 +4629,11 @@ paths:
                 ok: true
                 radio_ok: true
                 fw_version: "v1.00"
+                radio_firmware:
+                  changeable: true
+                  fast: false
+                  result: ""
+                  pending: ""
                 paired: true
                 rf_address: "12345678"
                 hub_rf_address: "12345678"
@@ -5217,6 +5227,41 @@ paths:
               example:
                 ok: true
                 status: restart_scheduled
+
+  /api/rf/radio-firmware:
+    post:
+      tags:
+        - RF & Remote
+      summary: Change the firmware of the Hub's radio chip, or put the original back
+      description: |
+        Administrators only. hub_rf restarts once no config push, update or pairing runs, and
+        changes the chip before it opens the radio: about a minute without remotes and without
+        Bluetooth. radio_firmware of GET /api/rf/status tells the result. docs/API.md 7.1.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fast]
+              properties:
+                fast: {type: boolean, description: "true adds the code for faster transfers, false puts the original firmware back"}
+            example:
+              fast: true
+      responses:
+        '202':
+          description: Restart scheduled
+          content:
+            application/json:
+              example:
+                ok: true
+                status: restart_scheduled
+        '400':
+          description: fast is missing or not a boolean
+        '409':
+          description: An RF update or a Hub update runs, or the Hub's system cannot change the chip
+        '500':
+          description: The request could not be stored; nothing is changed
 
   /api/rf/unpair:
     post:
@@ -6307,8 +6352,10 @@ paths:
         Linux 6.18 system (docs/KERNEL_PACKAGES.md): drivers the root file system leaves out,
         downloaded from the update source and checked against the signed release manifest:
         usb-storage (USB sticks, with mke2fs), usb-wifi (USB Wi-Fi 5 adapters, with firmware),
-        usb-wifi6 (USB Wi-Fi 6/7 adapters, with firmware; only on a system on a USB stick) and
-        usb-bluetooth (a USB Bluetooth adapter next to the Hub's own radio, docs/API.md 6.10).
+        usb-wifi6 (USB Wi-Fi 6/7 adapters, with firmware; only on a system on a USB stick),
+        usb-bluetooth (a USB Bluetooth adapter next to the Hub's own radio, docs/API.md 6.10) and
+        nbd (a disk over the network, docs/NET_DISK.md). A Hub Pro 2400 lists
+        no usb- package: its USB port carries power only.
         build is the system's kernel build (empty, and no packages, when the root file system
         has every driver). needed: the Hub uses the package and it is missing, reason usb-data
         (the data are on a USB stick), adapter (a USB Wi-Fi adapter at boot, driver its driver) or
@@ -6378,6 +6425,51 @@ paths:
           content:
             application/json:
               example: {ok: true, mode: usb, device: /dev/sda1, total_kb: 7800000, free_kb: 7700000, package: installed, disks: []}
+
+  /api/net-disk:
+    get:
+      tags:
+        - System & Status
+      summary: The disk on the network
+      description: |
+        Holds icons, plugins, themes, the screen preview and, on a Hub with 32 MB RAM, the
+        downloads of an update (docs/NET_DISK.md). state is up, connecting, not-ours (other data on
+        the disk, nothing was changed), no-package, error or off. total_kb and free_kb only with up.
+      responses:
+        '200':
+          description: State of the disk
+          content:
+            application/json:
+              example: {ok: true, busy: false, state: up, host: 192.168.1.20, port: 10809, export: hub1, total_kb: 1992552, free_kb: 1973996}
+    post:
+      tags:
+        - System & Status
+      summary: Set the disk on the network up, or turn it off
+      description: |
+        Runs in the background, GET reports busy until it ends. setup formats an empty disk, and one
+        that holds other data only with erase (everything on it is lost). off brings the files back
+        to flash; the disk stays in use when icons and plugins do not fit there (message).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: {type: string, enum: [setup, "off"]}
+                host: {type: string}
+                port: {type: integer, minimum: 1, maximum: 65535, default: 10809}
+                export: {type: string}
+                erase: {type: boolean, default: false}
+            example: {action: setup, host: 192.168.1.20, port: 10809, export: hub1}
+      responses:
+        '202':
+          description: Started
+        '400':
+          description: A value is missing or not allowed
+        '409':
+          description: A change or a software update runs, or another disk is in use (turn it off first)
 
   /api/usb-boot:
     get:
@@ -6636,6 +6728,86 @@ paths:
           description: A development channel while authentication is off (every LAN client is an admin then)
         '409':
           description: An update runs or the services restart after one
+
+  /api/locales:
+    get:
+      tags:
+        - Updates & Maintenance
+      summary: The installed language packs of the web app
+      description: keysHash is the fingerprint of the texts a pack is for; the app uses only a pack with its own (docs/API.md 2.4a).
+      responses:
+        '200':
+          description: The packs
+          content:
+            application/json:
+              example: {ok: true, locales: [{code: de, size: 44012, keysHash: 0123456789ab, sha256: "..."}]}
+
+  /api/locales/{code}:
+    parameters:
+      - name: code
+        in: path
+        required: true
+        schema: {type: string, maxLength: 16, pattern: "^[a-z]{2}(-[A-Za-z0-9]+)*$"}
+    get:
+      tags:
+        - Updates & Maintenance
+      summary: A language pack (gzipped JSON)
+      responses:
+        '200':
+          description: The pack, with Content-Encoding gzip
+        '404':
+          description: Not installed
+    put:
+      tags:
+        - Updates & Maintenance
+      summary: Upload a language pack (a Hub without internet, admin)
+      parameters:
+        - {name: keysHash, in: query, schema: {type: string}, description: Stored as given for the list}
+        - {name: sha256, in: query, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/gzip:
+            schema: {type: string, format: binary, maxLength: 262144}
+      responses:
+        '200':
+          description: Stored
+        '400':
+          description: A bad code, size or sha256, not gzip, or en
+    delete:
+      tags:
+        - Updates & Maintenance
+      summary: Remove a language pack (admin)
+      responses:
+        '200':
+          description: Removed, or there was none
+
+  /api/locales/{code}/install:
+    parameters:
+      - name: code
+        in: path
+        required: true
+        schema: {type: string, maxLength: 16, pattern: "^[a-z]{2}(-[A-Za-z0-9]+)*$"}
+    post:
+      tags:
+        - Updates & Maintenance
+      summary: Install a language pack from the update source (admin)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                expected_keys_hash: {type: string, description: The fingerprint of the app}
+      responses:
+        '200':
+          description: Installed, checked against the signed release manifest
+        '404':
+          description: The release has no such pack
+        '409':
+          description: Its pack is for another version (update the Hub first)
+        '502':
+          description: The download or a check failed
 
   /api/update-dev-builds:
     get:

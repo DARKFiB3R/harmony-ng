@@ -312,6 +312,7 @@ build_daemon() {
         payload/source/wifi_config.c \
         payload/source/http_api_remotes.c \
         payload/source/http_api_ota.c \
+        payload/source/http_api_locales.c \
         payload/source/http_api_backup.c \
         payload/source/stock_migrate.c \
         payload/source/backup_secrets.c \
@@ -419,7 +420,7 @@ build_rf() {
         IR_MMAP_FLAGS="-DIR_TABLES_NO_BUILTIN"
         IR_MMAP_SRCS="payload/source/ir_tables_mmap.c"
     fi
-    RF_SRCS="payload/source/rf_state.c payload/source/rf_spi.c payload/source/rf_keymap.c payload/source/rf_ota.c payload/source/rf_sync.c payload/source/rf_pairing.c payload/source/rf_config_push.c payload/source/rf_button_list.c payload/source/rf_push_queue.c payload/source/rf_pending.c payload/source/rf_help.c payload/source/rf_sleep.c payload/source/rf_receiver.c payload/source/rf_now_playing.c payload/source/rf_cmdstate.c payload/source/rf_step_state.c payload/source/rf_fix.c payload/source/rf_ha.c payload/source/rf_ha_page.c payload/source/rf_plugin_controls.c payload/source/rf_ir_push.c payload/source/rf_blob.c payload/source/rf_plugin.c payload/source/ir_tables.c payload/source/ir_tables_builtin.c payload/source/rf_api.c payload/source/rf_main.c payload/source/harmony_limits.c payload/source/remote_stock_icons.c payload/source/custom_icon_registry.c payload/source/icon_pack.c payload/source/timezone_db.c payload/source/sha256.c payload/source/ota_verify.c payload/source/tweetnacl.c"
+    RF_SRCS="payload/source/rf_state.c payload/source/rf_radio_fw.c payload/source/cc2544_fw.c payload/source/rf_spi.c payload/source/rf_keymap.c payload/source/rf_ota.c payload/source/rf_sync.c payload/source/rf_pairing.c payload/source/rf_config_push.c payload/source/rf_button_list.c payload/source/rf_push_queue.c payload/source/rf_pending.c payload/source/rf_help.c payload/source/rf_sleep.c payload/source/rf_receiver.c payload/source/rf_now_playing.c payload/source/rf_cmdstate.c payload/source/rf_step_state.c payload/source/rf_fix.c payload/source/rf_ha.c payload/source/rf_ha_page.c payload/source/rf_plugin_controls.c payload/source/rf_ir_push.c payload/source/rf_blob.c payload/source/rf_plugin.c payload/source/ir_tables.c payload/source/ir_tables_builtin.c payload/source/rf_api.c payload/source/rf_main.c payload/source/harmony_limits.c payload/source/remote_stock_icons.c payload/source/custom_icon_registry.c payload/source/icon_pack.c payload/source/timezone_db.c payload/source/sha256.c payload/source/ota_verify.c payload/source/tweetnacl.c"
     "$CC" $CFLAGS $OTA_KEY_CFLAGS $IR_MMAP_FLAGS -Ipayload/source -o "$BIN/hub_rf" $RF_SRCS $IR_MMAP_SRCS payload/source/cJSON.c payload/source/uclibc_static_locks.c $COMPAT_SRC -lpthread -lm
 }
 
@@ -466,7 +467,7 @@ build_remote() {
     "$OUT/remote/export_font" "$REPO_ROOT/remote/bin/remote_fonts_v1.bin"
     cp -f "$REPO_ROOT/remote/bin/remote_bidi_v1" "$REPO_ROOT/remote/bin/remote_fonts_v1.bin" "$REPO_ROOT/build/output/remote/"
     echo "[-] Building remote_ui (ARM)..."
-    "$ARM_CC" -static $NOPIE -Os -s -Wall -DHARMONY_EXTERNAL_TEXT -ffunction-sections -fdata-sections -Wl,--gc-sections -Ipayload/source -Ipayload/source/remote payload/source/remote/*.c payload/source/remote_stock_icons.c payload/source/mfg_id.c payload/source/timezone_db.c payload/source/cJSON.c payload/source/remote_plugin_pkg.c payload/source/sha256.c payload/source/uclibc_static_locks.c -o "$REPO_ROOT/remote/bin/remote_ui" -lpthread -lm
+    "$ARM_CC" -static $NOPIE -Os -s -Wall -DHARMONY_EXTERNAL_TEXT -ffunction-sections -fdata-sections -Wl,--gc-sections -Ipayload/source -Ipayload/source/remote payload/source/remote/*.c payload/source/cc2544_fw.c payload/source/remote_stock_icons.c payload/source/mfg_id.c payload/source/timezone_db.c payload/source/cJSON.c payload/source/remote_plugin_pkg.c payload/source/sha256.c payload/source/uclibc_static_locks.c -o "$REPO_ROOT/remote/bin/remote_ui" -lpthread -lm
     echo "[-] Building remote_sync (ARM)..."
     "$ARM_CC" -static $NOPIE -Os -s -Wall payload/source/remote_sync.c -o "$REPO_ROOT/remote/bin/remote_sync"
     # The shared-library builds (remote/bin/shared): they link the uClibc-ng that the remote's
@@ -490,7 +491,7 @@ build_remote() {
         uclibc_version_of "$ARM_CC" > "$REPO_ROOT/remote/bin/shared/libc"
         echo "[-] Shared C library of the remote image: uClibc-ng $(cat "$REPO_ROOT/remote/bin/shared/libc")"
         ARM_SHARED_FLAGS="$NOPIE -Os -s -Wall -DHARMONY_EXTERNAL_TEXT -ffunction-sections -fdata-sections -Wl,--gc-sections -Wl,--hash-style=sysv -Wl,-z,now"
-        "$ARM_CC" $ARM_SHARED_FLAGS -Ipayload/source -Ipayload/source/remote payload/source/remote/*.c payload/source/remote_stock_icons.c payload/source/mfg_id.c payload/source/timezone_db.c payload/source/cJSON.c payload/source/remote_plugin_pkg.c payload/source/sha256.c -o "$REPO_ROOT/remote/bin/shared/remote_ui" -lpthread -lm
+        "$ARM_CC" $ARM_SHARED_FLAGS -Ipayload/source -Ipayload/source/remote payload/source/remote/*.c payload/source/cc2544_fw.c payload/source/remote_stock_icons.c payload/source/mfg_id.c payload/source/timezone_db.c payload/source/cJSON.c payload/source/remote_plugin_pkg.c payload/source/sha256.c -o "$REPO_ROOT/remote/bin/shared/remote_ui" -lpthread -lm
         "$ARM_CC" $ARM_SHARED_FLAGS payload/source/remote_sync.c -o "$REPO_ROOT/remote/bin/shared/remote_sync"
         # nothing beyond what the root file system has (its NEEDED check covers the same list)
         for b in remote_ui remote_sync; do

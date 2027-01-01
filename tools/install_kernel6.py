@@ -253,6 +253,22 @@ def sha256_file(path: pathlib.Path) -> str:
 EMPTY_SHA256 = hashlib.sha256(b"").hexdigest()
 
 
+# 115 on a Hub Pro 2400: the stock Pro's own script, the factory skin (mfg partition), then the stored
+# skin (a restored backup may bring another Hub's)
+SKIN_CMD = ("[ -e /usr/bin/network_switch.sh ] && echo 115 && exit; "
+            "for u in /data/harmony/bin/hub_util /usr/lib/kernel6/bin/hub_util; do "
+            "[ -x $u ] && s=$($u mfg skin 2>/dev/null) && [ -n \"$s\" ] && echo \"$s\" && exit; done; "
+            "cat /data/harmony/skin 2>/dev/null; true")
+PRO_ROOTFS = "harmony-hub-pro-rootfs.sqfs"
+
+
+def rootfs_for_hub(rootfs: pathlib.Path, run: Callable[[str], str]) -> pathlib.Path:
+    """The root file system image for this Hub: a Hub Pro 2400 takes its own one (NBD in it, no
+    drivers for USB adapters) when it lies beside rootfs (build/build_rootfs6.sh)."""
+    pro = rootfs.with_name(PRO_ROOTFS)
+    return pro if pro.is_file() and run(SKIN_CMD).strip() == "115" else rootfs
+
+
 def hub_images_cmd(kernel_len: int, root_len: int) -> str:
     """One shell command for a Hub on the 6.18 system (head -c, sha256sum): a "mark" line per mark
     of a failed kernel write (KERNEL_MARKS), then the SHA-256 of the first kernel_len bytes of the
@@ -881,6 +897,9 @@ class Installer:
         local = {p.name[:-len(".tar.gz")]: p for p in sorted(self.kpkg.glob("*.tar.gz"))} if self.kpkg.is_dir() else {}
         self.kpkg_plan = []
         wanted = {n for n in self.hub.run(KPKG_WANTED_CMD, check=False).split() if re.fullmatch(r"[a-z0-9][a-z0-9-]*", n)}
+        if self.rootfs.name == PRO_ROOTFS:
+            # NBD is in that image, and the USB port of a Pro carries power only
+            wanted = {n for n in wanted if n != "nbd" and not n.startswith("usb-")}
         if not wanted:
             return 0
         index, kbuild = self.kpkg / "index", self.rootfs.parent / "kbuild-id"
@@ -1510,6 +1529,7 @@ def main() -> None:
     h = inst.hub
     if not h.reachable():
         raise SystemExit(f"Error: no SSH login as root on {a.host}")
+    inst.rootfs = rootfs_for_hub(inst.rootfs, lambda cmd: h.run(cmd, check=False))
     # booted from a USB stick (U-Boot-NG, docs/USB_BOOT.md): the flash is read-only and has no
     # kernel partition. Before anything is asked or stopped, as update.sh does
     if stick_boot(h.run("cat /proc/cmdline", check=False)):

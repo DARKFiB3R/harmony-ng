@@ -986,7 +986,9 @@ static cJSON *find_device(const cJSON *devs, const char *target, int match_mode,
     return NULL;
 }
 
-/* btAutoReconnect 0 ("Reconnect by itself" off): the Hub never connects this device's host unasked */
+/* btAutoReconnect 0 ("Reconnect by itself" off): the Hub never connects this device's host unasked.
+ * Not set: the start of an activity and a command connect it, also a PS3, which hub_btstack alone
+ * leaves off when its link closes (bt_pairing.c, device_auto_reconnect()) */
 static int bt_reconnect_is_off(const cJSON *dev) {
     const cJSON *j_rec = cJSON_GetObjectItemCaseSensitive(dev, "btAutoReconnect");
     if (!j_rec) return 0;
@@ -1090,6 +1092,7 @@ static void check_and_trigger_bt_reconnect_for_command(const cJSON *devs, const 
         }
 
         if (cJSON_GetObjectItemCaseSensitive(dev, "btAutoReconnect") ||
+            (device_is_combined(dev) && (device_transports(dev, NULL) & DEV_TR_BT)) ||
             cJSON_GetObjectItemCaseSensitive(dev, "btTriggerCommandName")) {
             is_bt = 1;
         }

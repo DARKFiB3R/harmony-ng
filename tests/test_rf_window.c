@@ -205,6 +205,10 @@ int main(void) {
     /* no large ones again before 10 minutes: each try costs 2 s */
     s_large_tries = 0;
     CHECK(transfer(400) && !s_large_tries, "large frames tried again at once");
+    /* but at once after the remote's next version report: a changed radio restarts remote_ui */
+    rf_ota_remote_heard(s_slot);
+    CHECK(transfer(400) && s_large_tries, "large frames not tried again after a version report");
+    s_large_tries = 0;
     s_ahead_ms += 10 * 60 * 1000 + 1000;
     CHECK(transfer(400) && s_large_tries, "large frames not tried again after 10 minutes");
     s_large = 0;

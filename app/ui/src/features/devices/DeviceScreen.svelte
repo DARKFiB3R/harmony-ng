@@ -3,6 +3,7 @@
   import powerIcon from '@phosphor-icons/core/assets/regular/power.svg?raw';
   import searchIcon from '@phosphor-icons/core/assets/regular/magnifying-glass.svg?raw';
   import { onDestroy, untrack } from 'svelte';
+  import { SvelteSet } from 'svelte/reactivity';
   import Chip from '../../lib/components/Chip.svelte';
   import EmptyState from '../../lib/components/EmptyState.svelte';
   import Icon from '../../lib/components/Icon.svelte';
@@ -33,6 +34,7 @@
   import type { HubHttpClient } from '../../lib/services/http';
   import CommandEditor from './CommandEditor.svelte';
   import CommandList from './CommandList.svelte';
+  import BulkCommandsBar from './BulkCommandsBar.svelte';
   import MacroEditor from './MacroEditor.svelte';
   import EquipmentPanel from './EquipmentPanel.svelte';
   import { panelFor, equipmentPath } from './equipment-panel';
@@ -48,8 +50,10 @@
     matcher,
     switchableDevices,
     transportChoices,
+    type CommandMatch,
     type TransportChoice,
   } from './devices';
+  import { selectionKey } from './bulk-commands';
   import { addCommandPath, creatableChoices } from './add/add-command';
   import InventoryGate from './InventoryGate.svelte';
   import RemoteLimitNotice from './RemoteLimitNotice.svelte';
@@ -134,6 +138,21 @@
   let macroOpen = $state(false);
   let macro = $state<DeviceCommand | null>(null);
   let sendAllOpen = $state(false);
+  let selecting = $state(false);
+  const selectedKeys = new SvelteSet<string>();
+
+  const selection = {
+    has: (match: CommandMatch) => selectedKeys.has(selectionKey(match)),
+    toggle: (match: CommandMatch) => {
+      const key = selectionKey(match);
+      if (!selectedKeys.delete(key)) selectedKeys.add(key);
+    },
+  };
+
+  function exitSelectMode(): void {
+    selecting = false;
+    selectedKeys.clear();
+  }
 
   function editCommand(command: DeviceCommand): void {
     if (isMacro(command)) editMacro(command);
@@ -156,6 +175,7 @@
       editing = null;
       macroOpen = false;
       sendAllOpen = false;
+      exitSelectMode();
     });
   });
   const commands = $derived(device ? deviceCommands(device) : []);
@@ -357,6 +377,12 @@
         {#if addTo}{@render addButton()}{/if}
         {#if admin && commandsEditable(device)}
           <Button
+            variant="outlined"
+            onclick={() => (selecting ? exitSelectMode() : (selecting = true))}
+          >
+            {selecting ? t('actions.done') : t('commands.bulk_select')}
+          </Button>
+          <Button
             variant="tonal"
             disabled={macroTargets(commands.map(({ command }) => command)).length === 0}
             onclick={() => editMacro(null)}
@@ -365,6 +391,20 @@
           </Button>
         {/if}
       </div>
+      {#if selecting && admin && commandsEditable(device)}
+        <BulkCommandsBar
+          {device}
+          selected={found.filter(selection.has).map(({ command }) => command)}
+          hidden={commands.filter((match) => selection.has(match) && !found.includes(match)).length}
+          shown={found.length}
+          devices={inventory.devices ?? []}
+          {http}
+          reload={() => inventory.load()}
+          onselectall={() => found.forEach((match) => selectedKeys.add(selectionKey(match)))}
+          onclear={() => selectedKeys.clear()}
+          ondone={exitSelectMode}
+        />
+      {/if}
       {#if choices.length > 1}
         <div class="transports" role="group" aria-label={t('commands.transport_filter')}>
           {#each choices as choice (choiceKey(choice))}
@@ -386,6 +426,7 @@
             {sender}
             disabled={unreachable}
             onedit={admin && commandsEditable(device) ? editCommand : undefined}
+            selection={selecting && admin && commandsEditable(device) ? selection : undefined}
             devices={inventory.devices ?? []}
           />
         </section>

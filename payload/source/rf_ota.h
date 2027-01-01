@@ -96,6 +96,9 @@ static inline bool rf_ota_update_lock_held(void) {
         return true;
     return strcmp(start, now) == 0;
 }
+/* A version report: the remote may take large frames now, also if it did not before */
+void rf_ota_remote_heard(uint8_t slot);
+
 #define RF_OTA_HUB_UPDATING_TEXT "A Hub update is running or waiting for a restart: finish it before updating a remote"
 /* True when a Hub software update runs or has a root file system staged for the restart. What a
  * killed update.sh left does not count: a lock without its owner, a flag older than 30 minutes (as

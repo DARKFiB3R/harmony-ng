@@ -59,7 +59,7 @@ The number is the section of API.md.
 | 1.3 System information | `test_status.py`, `test_log_levels_api.py` | partly | memory, load and flash figures are not compared with a source |
 | 1.4 Disk space | `test_hub_route_checks.py` | partly | the figures |
 | 1.4a Limits | `test_harmony_limits.c`, `test_migration_limits.py` | partly | the figures of a storage over 1 GiB |
-| 1.5 Network status, USB storage, kernel packages | `test_network_status_limit.py`, `test_usb_storage.py`, `test_kernel_packages.py` | asserted | |
+| 1.5 Network status, USB storage, network disk, kernel packages | `test_network_status_limit.py`, `test_usb_storage.py`, `test_kernel_packages.py`, `test_net_disk.py` | asserted | |
 | 1.6 Background services | `test_bt_api_checks.py` | partly | turning the RF service off and on (`/api/services/rf-toggle`) |
 | 1.7 Logs | `test_log_levels_api.py`, `test_hub_log.c`, `test_init_log_cap.py` | asserted | |
 | 1.8 Icons and assets | `test_hub_route_checks.py`, `test_icon_pack.c`, `test_icon_pack_verify.c`, `test_icon_proxy_limits.py`, `test_icon_trim.py`, `test_icon_trim_stem.c` | asserted | |
@@ -75,6 +75,7 @@ The number is the section of API.md.
 | 2.3 Apply an update: goes back when the new version does not work or cannot be put in place | `test_update_trial.py`, `test_update_state_push.py` | asserted | |
 | 2.3 Apply an update: not during an activity switch | `test_update_activity_guard.py`, `test_update_reboot_waits.py` | asserted | |
 | 2.4 Development builds | `test_update_dev_api.py`, `test_update_dev_channel.py`, `test_dev_ota_workflow.py`, `test_publish_dev_ota.py` | asserted | |
+| 2.4a Language packs of the web app | `test_http_api_locales.c`, `test_publish_ota_locales.py`, `test_publish_dev_ota.py`, `test_deploy_hub_locales.py` | asserted | |
 | 2.5 Crossing to the 64-bit time platform | `test_update_time64_crossing.py`, `test_update_platform_guard.py` | asserted | |
 | 3.1 Inventory | `test_inventory_string_ids.py`, `test_combined_device.py`, `test_device_inputs_hub.py` | asserted | |
 | 3.2 Save a device | `test_save_json_types.py`, `test_device_save_ranges.py`, `test_device_inputs_hub.py`, `test_devices_reorder.py`, `test_name_sanitize.py` | asserted | |
@@ -124,7 +125,7 @@ The number is the section of API.md.
 | 6.9 Bluetooth replies | `test_bt_ack.py`, `test_bt_ack_e2e.c`, `test_bt_reply.c` | asserted | |
 | 6.10 Bluetooth adapters | `test_bt_adapters.c`, `test_bt_route.c`, `test_bt_ack_multi.c`, `test_bt_adapters_api.py`, `test_init_bt_instances.py` | partly | two radios at once on hardware |
 | 6.11 Classic Bluetooth settings | `test_bt_settings.c`, `test_bt_link_policy.c`, `test_bt_settings_api.py` | partly | live sniff exit on hardware (NVIDIA SHIELD) |
-| 7.1 RF status | `test_rf_status_json.c`, `test_rf_status_push.py`, `test_rf_battery.c`, `test_rf_radio_silent.py` | asserted | |
+| 7.1 RF status | `test_rf_status_json.c`, `test_rf_status_push.py`, `test_rf_battery.c`, `test_rf_radio_silent.py`, `test_cc2544_fw.c` | asserted | |
 | 7.2 RF pairing window, button, refusals | `test_rf_pairing_window.c`, `test_rf_api_params.c`, `test_rf_slot_map.c` | asserted | |
 | 7.2 RF unpairing | `test_remote_unpair.c`, `test_rf_unpair_backup.c`, `test_rf_released_slot.c`, `test_rf_pairing_window.c` | asserted | |
 | 7.3 Raw RF frame | `test_rf_api_params.c`, `test_route_roles.py` | asserted | |

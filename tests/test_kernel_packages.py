@@ -38,6 +38,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness, build_hub_daemon_test  # noqa: E402
+from test_pro_ports import mfg_blob  # noqa: E402
 
 REPO_DIR = pathlib.Path(__file__).resolve().parent.parent
 SCRIPT = REPO_DIR / "payload" / "scripts" / "update.sh"
@@ -45,7 +46,7 @@ PORT = 8937
 BUILD = "0123456789abcdef"
 NEW_BUILD = "fedcba9876543210"
 OFFICIAL = {"OTA_V4_STABLE": "ota4", "OTA_V4_BETA": "ota-beta", "OTA_T64_STABLE": "ota4-time64", "OTA_T64_BETA": "ota-beta-time64"}
-FUNCS = ("kpkg_name_ok", "kpkg_field", "kpkg_manifest_sha", "kpkg_flash_kb", "kpkg_wanted", "kpkg_adapter_on", "kpkg_adapter_pkg", "kpkg_bt_on", "kpkg_here", "kpkg_is_wifi",
+FUNCS = ("kpkg_name_ok", "kpkg_field", "kpkg_manifest_sha", "kpkg_flash_kb", "kpkg_wanted", "kpkg_adapter_on", "kpkg_adapter_pkg", "kpkg_bt_on", "is_pro_2400", "kernel6_root_name", "kpkg_here", "kpkg_is_wifi",
          "kpkg_wifi_24_fallback",
          "kpkg_want", "kpkg_unwant", "kpkg_manifest_kb", "kpkg_tmp_ok", "kpkg_stick", "kpkg_platform", "kpkg_required",
          "kpkg_pre_reboot_required",
@@ -337,6 +338,31 @@ verify_files() {{
         self.installed("usb-wifi")
         res = self.run_it("do_kpkg_status")
         self.assertEqual(res.stdout.split("\n")[:3], [f"build={BUILD}", "usb-storage available", "usb-wifi installed"])
+
+    def test_no_usb_packages_on_a_pro_2400(self):
+        """its USB port carries power only: none listed, installed or brought by an update"""
+        (self.root / "data/harmony/skin").write_text("115\n")
+        with (self.root / "usr/lib/kernel6/kpkg.index").open("a") as f:
+            f.write("nbd kernel/drivers/block/nbd.ko\n")
+        self.installed("usb-wifi")
+        self.installed("nbd")
+        self.assertEqual(self.run_it("do_kpkg_status").stdout.split("\n"), [f"build={BUILD}", "nbd installed", ""])
+        self.assertEqual(self.run_it("kpkg_wanted").stdout.split(), ["nbd"])
+        res = self.run_it("do_kpkg_install", "usb-storage")
+        self.assertEqual(res.returncode, 1)
+        self.assertIn("carries power only", res.stdout)
+        self.assertFalse(self.downloads.exists())
+
+    def test_nbd_of_a_pro_2400_comes_in_its_root_file_system(self):
+        self.installed("nbd")
+        (self.root / "data/harmony/skin").write_text("115\n")
+        t = self.root / "tmpdir"
+        t.mkdir()
+        plan = ('TMPDIR=$1; kpkg_stored() { return 1; }; kpkg_plan optional; echo "plan:$KPKG_NEW"', "sh", str(t))
+        pkg = '"kernel6/pkg/nbd.tar.gz": {}'
+        for files, want in ((pkg, "plan: nbd"), (pkg + ', "kernel6/harmony-hub-pro-rootfs.sqfs": {}', "plan:")):
+            (t / "manifest.json").write_text('{"files": {%s}}' % files)
+            self.assertEqual(self.run_it("eval", plan[0].replace("$1", str(t))).stdout.strip(), want)
 
     def test_wanted(self):
         self.assertEqual(self.run_it("kpkg_wanted").stdout, "")
@@ -1290,6 +1316,25 @@ class KpkgApi(unittest.TestCase):
                     {"name": "usb-wifi", "installed": True, "needed": False, "used": False}])
                 st, r = hub.http_post("/api/kernel-packages", {"action": "install", "name": "usb-wifi6"})
                 self.assertEqual(st, 400, r)
+
+    def test_api_pro_2400(self):
+        """no USB package and no USB Wi-Fi adapter switch on a Hub Pro 2400 (USB port: power only)"""
+        with tempfile.TemporaryDirectory() as tmp:
+            t = pathlib.Path(tmp)
+            (t / "mfg.bin").write_bytes(mfg_blob("0x73"))
+            (t / "kpkg.build").write_text(BUILD + "\n")
+            (t / "kpkg.index").write_text("usb-bluetooth kernel/a.ko\nusb-wifi kernel/b.ko\nnbd kernel/c.ko\n")
+            env = {"HARMONY_TEST_TMP_DIR": tmp, "HARMONY_KPKG_LIB": tmp, "HARMONY_KPKG_DIR": str(t / "pkg"),
+                   "HARMONY_UPDATE_SH": str(t / "update.sh")}
+            with HubHarness(port=PORT, env=env, args=["--mfg-file", str(t / "mfg.bin")]) as hub:
+                self.assertEqual(hub.http_get("/api/kernel-packages")[1]["packages"], [
+                    {"name": "nbd", "installed": False, "needed": False, "used": False}])
+                st, r = hub.http_post("/api/kernel-packages", {"action": "install", "name": "usb-wifi"})
+                self.assertEqual(st, 400, r)
+                st, r = hub.http_post("/api/ethernet-save", {"eth_enabled": True, "eth_mode": "dhcp",
+                                                             "usb_wifi_adapter": True})
+                self.assertEqual((st, r.get("package_install")), (200, None), r)
+                self.assertNotIn("usb_wifi_adapter", hub.http_get("/api/network-status")[1]["config"])
 
     def test_api(self):
         with tempfile.TemporaryDirectory() as tmp:

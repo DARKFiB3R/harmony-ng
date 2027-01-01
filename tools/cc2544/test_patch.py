@@ -7,12 +7,11 @@ both must give the host the same frames, and send the same ones. Needs the firmw
 import concurrent.futures
 import pathlib
 import random
-import subprocess
 import sys
-import tempfile
 
 from emu8051 import MPAGE, SP, Cpu
 from patch import patched
+from test_c import test_c
 
 ADDR = 5            # address byte of the remote
 US = 32             # cycles per microsecond
@@ -378,37 +377,11 @@ def test_seed(stock, new, seed):
     print(f"seed {seed}: {len(fa)} frames to the host, {len(set(a.air))} kinds of frame sent: same")
 
 
-def test_remote_c(stock, new):
-    """the remote's own patcher (remote_radio.c) makes the same bytes, and the stock ones again"""
-    src = pathlib.Path(__file__).resolve().parents[2] / "payload/source"
-    with tempfile.TemporaryDirectory() as d:
-        main_c = pathlib.Path(d, "main.c")
-        main_c.write_text('''#include "remote_radio.h"
-int main(int argc, char **argv) {
-    static uint8_t fw[28672];
-    if (argc != 2 || fread(fw, 1, sizeof(fw), stdin) != sizeof(fw) || !remote_radio_patch(fw, argv[1][0] == '1')) return 1;
-    return fwrite(fw, 1, sizeof(fw), stdout) != sizeof(fw);
-}''')
-        exe = pathlib.Path(d, "patch")
-        subprocess.run(["cc", "-Wall", "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections", f"-I{src}",
-                        f"-I{src}/remote", main_c, src / "remote/remote_radio.c", src / "sha256.c", "-o", exe], check=True)
-
-        def run(image, fast):
-            return subprocess.run([exe, str(fast)], input=image, capture_output=True)
-        firmware = stock[:len(new)]
-        assert run(firmware, 1).stdout == new == run(new, 1).stdout
-        assert run(firmware, 0).stdout == firmware == run(new, 0).stdout
-        bad = bytearray(firmware)
-        bad[0x100] ^= 1
-        assert run(bytes(bad), 1).returncode == 1
-    print("remote_radio.c: the same firmware")
-
-
 def main():
     stock = pathlib.Path(sys.argv[1]).read_bytes()
     new = patched(stock)
     with concurrent.futures.ProcessPoolExecutor(3) as pool:
-        jobs = [pool.submit(t, stock, new) for t in (test_speed, test_stuck, test_ack_lost, test_remote_c)]
+        jobs = [pool.submit(t, stock, new) for t in (test_speed, test_stuck, test_ack_lost, test_c)]
         jobs += [pool.submit(test_bursts, stock, new, loss) for loss in (0, 0.03, 0.3)]
         jobs += [pool.submit(test_seed, stock, new, seed) for seed in range(6)]
         for j in jobs:

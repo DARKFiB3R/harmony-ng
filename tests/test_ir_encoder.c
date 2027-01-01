@@ -13,6 +13,7 @@
 #include <unistd.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 /* Durations: positive = mark (carrier on), negative = space */
 typedef struct {
@@ -450,6 +451,20 @@ static uint8_t *encode_ok(const char *keycode, size_t *len) {
     return buf;
 }
 
+/* A code whose parts are joined: its one sequence has words words, those of want from word at on,
+ * and a press sends it once whatever the device's pressMinRepeats */
+static void check_joined(const char *keycode, int words, int at, const int *want, int count) {
+    int w[1024];
+    size_t len = 0;
+    uint8_t *b = encode_ok(keycode, &len);
+    assert(raw_sequence(b, 10, w, 1024) == words);
+    assert(memcmp(w + at, want, (size_t)count * sizeof(int)) == 0);
+    assert(!ir_blob_has_repeat_part(b, len) && !ir_blob_has_finish_part(b, len));
+    assert(ir_press_repeat_parts(keycode, b, len, -1) == 0 && ir_press_repeat_parts(keycode, b, len, 5) == 0);
+    assert(ir_press_waits_for_hold(keycode, b, len, -1));
+    ir_free_encoded(b);
+}
+
 /* Stock plays a keycode group's tokens in keycode order, each as the segment its id names
  * (irmanager.lua generateSequence), not the definition's KeyCode step list; a sequence keeps
  * a leading space; a fixed segment is padded to its TotalLength. Real archive keycodes. */
@@ -485,11 +500,25 @@ static void stock_playout_checks(void) {
     ir_free_encoded(b);
     assert(n > 2 && n2 > 2 && w[0] == -13200 && w2[0] == -11550 && w[1] == 1650);
 
-    /* Bell 16 Bit: the repeat part starts with a space (its first data bit) after a start part
-     * that ends on a mark. The sender cannot join parts yet (40 ms and its own lead-in between
-     * them), so the first bit would be lost: refused until it can, as main did */
-    assert(ir_encode_harmony_keycode("G:Bell 16 Bit:(Start)(0xBBFB)():3", 0, &b, &len) == -2);
-    assert(ir_encode_harmony_keycode("G:Panasonic 31 Bit:()()(0x0):3", 0, &b, &len) == -2);
+    /* Bell 16 Bit, Panasonic 31 Bit and DreamMultimedia 16 Bit Hex: parts that start with a
+     * space after one ending on a mark are joined into one stream so no 40 ms idle gap hides
+     * the leading space (#1435). */
+    /* Start (400 -6270 400), then the repeat part, which begins with its first bit's space */
+    static const int bell[] = {400, -6270, 400, -2920, 375, -1700, 375};
+    check_joined("G:Bell 16 Bit:(Start)(0xBBFB)():3", 39, 0, bell, 7);
+    /* the finish part alone: its leading space stays */
+    static const int pana[] = {-887, 870, -887, 870};
+    check_joined("G:Panasonic 31 Bit:()()(0x0):3", 68, 0, pana, 4);
+    /* start and repeat meet in one space of 81.4 ms (split at 32767 us), repeat and finish in one
+     * of 13 ms: no symbol lost, no 40 ms between them */
+    const char *dream = "G:DreamMultimedia 16 Bit Hex:(0x0E0F441A_1x09002500)(4x0_0x0E0F441A_2x01802500)"
+                        "(4x1_0x0E0F441A_3x00902500):3";
+    static const int dream_start[] = {210, -752, 210, -2660, 210, -752, 210, -2797, 210, -1297};
+    static const int dream_sr[] = {210, -32767, -32767, -15866, 210, -752, 210, -2660};
+    static const int dream_rf[] = {210, -13000, 210, -752, 210, -2660, 210, -752, 210, -2797};
+    check_joined(dream, 111, 0, dream_start, 10);
+    check_joined(dream, 111, 34, dream_sr, 8);
+    check_joined(dream, 111, 72, dream_rf, 10);
     /* the keycode with no data in any group, refused with a log line */
     assert(ir_encode_harmony_keycode("G:Bell 16 Bit:()()():3", 0, &b, &len) == -3);
 

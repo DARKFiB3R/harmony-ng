@@ -330,7 +330,8 @@ Returns active network interface, Wi-Fi (`ath0`), USB Ethernet (`eth0`/`usb0`), 
     when `ethernet.conf` holds `USB_WIFI_SETUP=0`, else `true` (the default).
   - `config.usb_wifi_adapter` (Linux 6.18 system only): the USB Wi-Fi adapter switch
     (`USB_WIFI_ADAPTER` in `ethernet.conf`, 8.3); `wifi_usb_adapter`: a USB Wi-Fi adapter is the
-    Hub's Wi-Fi now (found at boot and still plugged in). An older Hub reports neither.
+    Hub's Wi-Fi now (found at boot and still plugged in). An older Hub reports neither, a Hub Pro
+    2400 no `config.usb_wifi_adapter` (its USB port carries power only).
   - `wifi_country`: the stored Wi-Fi regulatory country code (`country=XX` in `/etc/wpa_supplicant.conf`), or `""` when unset / default world domain (`00`). Set with `POST /api/wifi-country` or `country` in `POST /api/wifi-save`.
   - `wifi_ssid`: the name of the Wi-Fi network the Hub is on, written as in `wifi_fallbacks`.
   - `wifi_fallbacks`: the SSIDs of the Wi-Fi networks stored after the Hub's own one, best first
@@ -370,6 +371,27 @@ when it has U-Boot-NG (`update.sh stick-convert`), and keeps running the old way
   - `disks`: always empty; apps from before the old set-up was removed read it.
 - `POST /api/usb-storage` (scan, set-up, back to the flash) is gone: such a request gets no route.
 
+#### `GET /api/net-disk`
+The disk on the network for icons, plugins, themes, the screen preview and the downloads of an update (Linux 6.18 system, [NET_DISK.md](NET_DISK.md)).
+- **Response `200 OK`**:
+  ```json
+  {"ok": true, "busy": false, "state": "up", "host": "192.168.1.20", "port": 10809, "export": "hub1",
+   "total_kb": 1992552, "free_kb": 1973996}
+  ```
+  - `busy`: a set-up or switch-off runs.
+  - `state`: `up`, `connecting` (the server does not answer; the Hub tries again every 30 s),
+    `not-ours` (the disk holds other data: nothing was changed), `no-package` (the `nbd` kernel
+    module package could not be installed), `error` or `off` (none is set up).
+  - `message`: the reason, when there is one. `total_kb` and `free_kb` only with `up`.
+- `POST /api/net-disk` starts a change in the background and answers `202` with the same fields:
+  - `{"action": "setup", "host": "192.168.1.20", "port": 10809, "export": "hub1"}`: `port` is 10809
+    when left out. An empty disk is formatted. `"erase": true` also formats one that holds other data:
+    **everything on it is lost**.
+  - `{"action": "off"}`: the files come back to flash. When icons and plugins do not fit, the disk stays
+    in use and `message` says so.
+  - `400`: a value is missing or not allowed; `409`: a change or a software update runs, or the set-up names
+    another disk than the one in use (turn that one off first).
+
 #### `GET /api/usb-boot`
 The systems on a USB stick that U-Boot-NG boots ([USB_BOOT.md](USB_BOOT.md)): kernel, root file
 system, data and cache on the stick, the flash read-only.
@@ -396,8 +418,9 @@ checked against the signed release manifest. `usb-storage` (USB sticks, with `mk
 old data-on-stick mode needs until the Hub converts it to a stick system), `usb-wifi` (USB Wi-Fi 5
 adapters, with their firmware), `usb-wifi6` (USB Wi-Fi 6/7 adapters: MT7921AU, MT7925, RTL8851BU,
 RTL8852BU, with their firmware; only listed and installed on a system on a USB stick, as the flash
-has no room for it) and `usb-bluetooth` (a USB Bluetooth adapter next to the Hub's own radio,
-6.10). A package fits only the system build it came from: the update source or an official branch must hold the release
+has no room for it), `usb-bluetooth` (a USB Bluetooth adapter next to the Hub's own radio,
+6.10) and `nbd` (a disk over the network, see `GET /api/net-disk`). A Hub Pro 2400 lists
+and installs no `usb-` package: its USB port carries power only. A package fits only the system build it came from: the update source or an official branch must hold the release
 the Hub runs (else update first), and an update replaces the installed packages with its own.
 - **Response `200 OK`**:
   ```json
@@ -865,7 +888,7 @@ integration is needed.
   path is `404`.
 - WebSocket on `ws://<hub>:8088/?domain=svcs.myharmony.com&hubId=<activeRemoteId>`. Requests are
   `{"hubId":"<activeRemoteId>","timeout":5,"hbus":{"cmd":"<mime>?<command>","id":"<uuid>",
-  "params":{...}}}`, replies `{"cmd":"<cmd>","id":"<id>","code":200,"msg":"OK","data":{...}}`
+  "params":{...}}}` in a text or a binary frame, replies `{"cmd":"<cmd>","id":"<id>","code":200,"msg":"OK","data":{...}}`
   (`code` is a number; unknown commands get `404`). A digest notify is sent right after the
   upgrade. Commands:
 
@@ -873,7 +896,7 @@ integration is needed.
   | --- | --- |
   | `vnd.logitech.harmony/vnd.logitech.harmony.engine?config` | the stock configuration object built from `devices.json` and `activities.json` on every request: `activity[]` (with the `-1` `PowerOff` entry last), `device[]` with `controlGroup[].function[].action` as a JSON-encoded string, `global.timeStampHash` `<inventory_version>;<activeRemoteId>`. Ids are the daemon's ids when numeric, else a stable CRC32-derived number (mapped back on `runactivity` and `holdAction`) |
   | `...?getCurrentActivity` | `{"result":"<activity id>"}`, `"-1"` when idle |
-  | `harmony.activityengine?runactivity` (`activityId`, `"-1"` = power off) | `{}` with `code` 200 at once (`500` "Unknown activity"), then the start sequence below. A request while a transition runs is acknowledged the same way and takes over from it (REST 4.3): its frames follow, and the request it took over gets no `startActivityFinished` |
+  | `harmony.activityengine?runactivity`, also as `vnd.logitech.harmony/vnd.logitech.harmony.engine?startactivity` (`activityId`, `"-1"` = power off) | `{}` with `code` 200 at once (`500` "Unknown activity"), then the start sequence below. A request while a transition runs is acknowledged the same way and takes over from it (REST 4.3): its frames follow, and the request it took over gets no `startActivityFinished` |
   | `...?holdAction` (`status` `press`, `hold` or `release`; `hold` is the held key's heartbeat, as `"action": "hold"` of 5.1; any other value counts as a new press; `action` with `::` for `:`) | no reply on success; `code` 500 reply on error; `code` 403 for a command of a `HomeAssistant` device or an `ha` command of a Combined device (12.1), nothing sent. Same press, hold and release path as `send_command` on 8089 |
   | `harmony.engine?changeChannel` (`channel` digits) | `{}`; the digits go to the first device of the running activity with digit commands, 200 ms apart; `500` without one; `403` when a digit is an `ha` command of that device (a Combined device, 12.1), nothing sent |
   | `setup.sync?None` | `{}` |
@@ -1391,6 +1414,34 @@ The published development builds for this Hub's system (admin; `403` while authe
   is `null`. Pull request titles are text from anyone: show them as text, never as HTML. At most
   64 entries. `502` when the list cannot be fetched or is not valid.
 
+### 2.4a Language packs of the web app
+The web app on the Hub holds English; the other languages are packs in `/data/harmony/locales`
+([TRANSLATIONS.md](TRANSLATIONS.md)). A pack fits the texts of one version: `keysHash` is their
+fingerprint, and the app uses only a pack with its own. `<code>` is a language code such as `de` or
+`zh-Hant` (at most 16 characters), else `400`; `en` cannot be installed, uploaded or removed (`400`).
+
+#### `GET /api/locales` (also `HEAD`)
+- **Response `200 OK`**: `{"ok": true, "locales": [{"code": "de", "size": 44012, "keysHash": "0123456789ab", "sha256": "..."}]}`
+
+#### `GET /api/locales/<code>` (also `HEAD`)
+The pack, JSON with `Content-Encoding: gzip`: `{"code": "de", "keysHash": "0123456789ab", "messages": [...]}`.
+`404` when it is not installed.
+
+#### `POST /api/locales/<code>/install` (admin)
+Downloads the pack from the update source and checks it against the signed release manifest.
+- **Request**: `{"expected_keys_hash": "0123456789ab"}` (optional): the fingerprint of the app.
+- **Response `200 OK`**: `{"ok": true, "code": "de", "size": 44012, "sha256": "...", "keysHash": "0123456789ab"}`
+- `404`: the release has no such pack. `409`: its pack is for another version, so update the Hub first.
+  `502`: the download or a check failed. `500`: it could not be stored (flash full).
+
+#### `PUT /api/locales/<code>?keysHash=<hash>&sha256=<hash>` (admin)
+Stores the gzipped pack in the body, 256 KB at most, for a Hub without internet. Both parameters are
+optional; the answer is that of the install. `keysHash` is stored as given for the list: the web app
+checks the pack before it uploads, and every time it loads it. `400`: not gzip, a bad size or another `sha256`.
+
+#### `DELETE /api/locales/<code>` (admin)
+Removes the pack: `{"ok": true, "code": "de"}`, also when there was none.
+
 ---
 
 ### 2.5 The 64-bit time platform (v4-time64) and the crossing
@@ -1576,7 +1627,7 @@ activity cards at the next config push; its commands still work from activity sc
 and keys), `hideInDevicesTab` (true leaves the device out of the Devices tab of both web UIs
 and of the device list on the Remote tab of `app/ui`; the physical remote and the device editor
 still list it), `powerOnSequence`, `powerOffSequence`, and for a Bluetooth device `bdaddr`
-(older name `btHost`), `btAutoReconnect` (default on), `btReconnectDurationSec` (how long the Hub
+(older name `btHost`), `btAutoReconnect` (default on, for a PlayStation 3 off as described below), `btReconnectDurationSec` (how long the Hub
 tries to connect the host, in seconds; 0 or not set: as long as the activity runs, but at most 120 s
 when the start of the activity or Help (4.11) asks for it, by one of its steps, a Connect step or a key
 included, or at the `Switched` point; a key or command to the device later, Connect included, tries
@@ -1587,7 +1638,10 @@ the current one, and after a command to the device. Help, a restart of the activ
 the running activity again connect a host that is not connected as well. With `btAutoReconnect` set
 to `0`/`false`, the Hub does not reconnect the host automatically on Hub restart, when the host's
 link closes, or when pairing mode ends — it connects on demand when a command or button press is sent
-to the device. A device with a
+to the device. A PlayStation 3 (a host paired with `profile` `ps3`) switches itself on when the Hub connects
+to it. So without the field the Hub does not reconnect it on those three occasions, and the start of an activity
+and commands still connect it. `1` turns reconnecting on. The Hub stores the field only when it was sent: a `1`
+that an earlier version stored by itself counts as set, so for such a device send `0`. A device with a
 `btTriggerCommandName` waits for that command instead, which may be a step of the start itself; a
 step counts only in an activity that uses the device. A power off during `btReconnectDelaySec` ends the
 wait, and the host is not connected. A command to the device itself connects its host too.
@@ -2071,8 +2125,11 @@ Deletes a command by `commandId` or name from a device.
   ```
   `name` is accepted for `command`, `id` for `deviceId`. Optional `commandId`, `transport`, and
   `plugin` disambiguate same-named commands on a Combined device.
-- **Response `200 OK`**: `{"ok": true}`; `{"ok": false}` (also `200`) when the device or the
-  command does not exist. The device's `inputs` entries that named the command go with it (3.2).
+  `"commandIds": ["c_1a2b3c4d", "c_5e6f7a8b"]` in place of `command` and `commandId` deletes several commands
+  with one write of `devices.json`; an id the device does not have is skipped. An older Hub answers such a
+  list `{"ok": false}`.
+- **Response `200 OK`**: `{"ok": true}`, with `count` (the commands deleted) for a `commandIds` list;
+  `{"ok": false}` (also `200`) when the device or the command, or every command of the list, does not exist. The device's `inputs` entries that named the command go with it (3.2).
 - **Response `400`**: `{"ok": false, "error": "the commands of a Home Assistant device come from
   its catalog"}` for a `HomeAssistant` device (12.3): its commands leave with the catalog.
 - **Response `409 Conflict`**: `{"ok": false, "error": "..."}` when `command` matches multiple
@@ -4951,6 +5008,7 @@ Returns CC2544 radio state, paired remote slots, model identification, screen ca
     "ok": true,
     "radio_ok": true,
     "fw_version": "v1.00",
+    "radio_firmware": { "changeable": true, "fast": false, "result": "", "pending": "" },
     "paired": true,
     "rf_address": "A1B2C3D4",
     "hub_rf_address": "A1B2C3D4",
@@ -5026,6 +5084,12 @@ Returns CC2544 radio state, paired remote slots, model identification, screen ca
   started, 6 s after the start at the earliest: no remote can reach the Hub, while `running` and
   `ok` stay `true`. Seen after a short power cut; the Hub has to be unplugged for a minute, a
   restart does not help. `fw_version` is the radio's firmware (`"v0.00"` until it answers);
+  `radio_firmware`: `changeable` (this system can change the firmware of the radio chip), `fast` (the
+  chip has the added code for faster transfers) and `result` of a change at the last start of `hub_rf`:
+  `""` (none), `"done"`, `"failed"` or `"unknown"` (not the stock firmware the change is for; nothing
+  was written); `pending`: after `"failed"`, the firmware that is kept and written again at the next
+  start of `hub_rf` (`"fast"` or `"stock"`, `""` without one). Unlike a silent radio, a failed change
+  is helped by a restart of `hub_rf` or of the Hub;
   `rf_address` and
   `hub_rf_address` are both the Hub's own RF address (`"None"` while not known, like a slot's
   `address` and `rf_address` without a remote); `paired`: at least one remote is paired;
@@ -5145,6 +5209,17 @@ Returns CC2544 radio state, paired remote slots, model identification, screen ca
 `link` counters and `battery.voltage_mv` are not changes). The daemon turns it into an `rf_status`
 WebSocket event (10.12). Accepted from loopback only (`403` otherwise); the body must be the status
 object (`400` otherwise). Reply: `{"ok": true, "changed": true|false}`.
+
+#### `POST /api/rf/radio-firmware`
+- **Auth**: administrator.
+- **Body**: `{"fast": true}` adds the code for faster transfers to the firmware of the Hub's radio chip,
+  `{"fast": false}` puts the original back ([REMOTE.md](REMOTE.md#faster-radio-transfers-cc2544)).
+- **Response**: `202 {"ok":true,"status":"restart_scheduled"}`. `hub_rf` restarts and does it, which takes
+  about a minute without remotes and without Bluetooth; `radio_firmware` in the status tells the result.
+  `400` without a boolean `fast`; `409` while an RF update or a Hub update runs, or when the Hub's system cannot
+  change the chip; `500` when the request could not be stored. A settings push or pairing ends first.
+  A client that offers a new try after `"failed"` sends the firmware of `pending`, not the opposite of `fast`:
+  a chip whose write was cut answers as not fast.
 
 ### 7.2 RF Pairing
 #### `GET /api/rf/pair?slot={1..6}` or `POST /api/rf/pair`
@@ -5379,7 +5454,8 @@ Returns physical button and screen mappings for the remote in the slot (1 to 6).
 - **Screen remote options of an activity** (sent only to remotes whose software reports them):
   `numpadDisabled` (true: no number pad in this activity), `startPage` (the page the remote opens
   the activity on, after a switch to it, when the Hub reports it, and on a tap on it in the
-  activity list: `"numpad"` its number pad, `"favorites"` its favourites grid; left out, or any
+  activity list: `"numpad"` its number pad, `"favorites"` its favourites grid, `"activities"` the
+  activity list, where a tap on the activity opens its commands; left out, or any
   other value, its commands. A pad that is
   off (`numpadDisabled` or the remote's Number Pad setting) or favourites that are off or empty
   open the commands, as does a remote whose software predates it. A map saved before `startPage`
@@ -7599,7 +7675,7 @@ With authentication on, each request is checked before its route runs:
 
   | Method | Paths |
   | --- | --- |
-  | `GET`, `HEAD` | `/api/status`, `/api/auth/me`, `/api/auth/tokens` (11.6, own tokens only), `/api/activities`, `/api/sequences` (`GET` only), `/api/activity`, `/api/current_activity`, `/api/devices`, `/api/inventory`, `/api/ha-bridge`, `/api/ha-bridge/icons`, `/api/device-state` (13.5), `/api/media/now-playing`, `/api/media/cover/...`, `/api/activity/help` (4.11), `/api/icons`, `/api/icons/...`, `/api/icons/archive`, `/api/custom-icons`, `/api/plugins/app-themes` (PLUGINS.md), `/api/ui-remote-layout`, `/api/sleep-timer` (4.4a), `/api/rf/layer` (`GET` only), `/api/activity-keys` (`GET` only), `/api/favorites` (`GET` only), `/api/hubs` (`GET` only), `/assets/...` |
+  | `GET`, `HEAD` | `/api/status`, `/api/auth/me`, `/api/auth/tokens` (11.6, own tokens only), `/api/activities`, `/api/sequences` (`GET` only), `/api/activity`, `/api/current_activity`, `/api/devices`, `/api/inventory`, `/api/ha-bridge`, `/api/ha-bridge/icons`, `/api/device-state` (13.5), `/api/media/now-playing`, `/api/media/cover/...`, `/api/activity/help` (4.11), `/api/icons`, `/api/icons/...`, `/api/icons/archive`, `/api/custom-icons`, `/api/plugins/app-themes` (PLUGINS.md), `/api/locales`, `/api/locales/...`, `/api/ui-remote-layout`, `/api/sleep-timer` (4.4a), `/api/rf/layer` (`GET` only), `/api/activity-keys` (`GET` only), `/api/favorites` (`GET` only), `/api/hubs` (`GET` only), `/assets/...` |
   | `POST` | `/api/auth/logout`, `/api/auth/tokens` (11.6, own tokens only), `/api/activity`, `/api/activity-start`, `/api/activity-stop`, `/api/activity-restart` (4.3b), `/api/poweroff`, `/api/activity-cancel`, `/api/activity/step-answer` (4.3a), `/api/device-power` (4.4b), `/api/activity/help/fix` (4.11), `/api/sleep-timer` (4.4a), `/api/sequences/run`, `/api/ir-send`, `/ir/send`, `/api/ir-raw`, `/api/button-press`, `/api/mqtt-publish`, `/api/bt-key`, `/api/bt-text`, `/api/bt-mouse`, `/api/v1/bt/mouse`, `/api/rf/layer`, `/api/activity-key`, `/api/favorite`, `/api/media/control` |
   | `DELETE` | `/api/auth/tokens` (11.6, own tokens only), `/api/sleep-timer` (4.4a) |
 

@@ -71,6 +71,7 @@ python3 "$SCRIPT_DIR/test_uboot_loady_boot.py"
 # build/deploy_hub.py: stock-kernel refusal, the Hub's 6.18 system against the local images
 python3 "$SCRIPT_DIR/test_deploy_hub_kernel_check.py"
 python3 "$SCRIPT_DIR/test_publish_ota_platform.py"
+python3 "$SCRIPT_DIR/test_publish_ota_locales.py"
 python3 "$SCRIPT_DIR/test_hub_cover_packaging.py"
 # the IR protocol table in the online update, the release bundle and deploy_hub.py
 python3 "$SCRIPT_DIR/test_ir_table_packaging.py"

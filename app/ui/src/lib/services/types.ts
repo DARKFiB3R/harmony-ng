@@ -471,6 +471,15 @@ export interface RfStatus {
   state?: string;
   connected?: boolean;
   fw_version?: string;
+  /** The Hub's radio chip; left out by older Hubs. */
+  radio_firmware?: {
+    changeable: boolean;
+    fast: boolean;
+    /** Of a change at the last start of hub_rf; empty without one. */
+    result: '' | 'done' | 'failed' | 'unknown';
+    /** After a failed change: the firmware the next start writes again; empty without one. */
+    pending?: '' | 'fast' | 'stock';
+  };
   paired?: boolean;
   rf_address?: string;
   hub_rf_address?: string;
@@ -1911,6 +1920,8 @@ export interface InstalledPlugin {
   /** False: built for another Harmony-NG or platform, so the Hub does not start it. */
   compatible: boolean;
   incompatible_reason?: string;
+  /** Its files are on the network disk, which is away: only its id is known. */
+  net_disk_away?: boolean;
   pid?: number;
   device_definition?: PluginDeviceDefinition;
   manifest?: { pairing?: PluginPairing; setup?: PluginSetup; homepage?: string; author?: string };

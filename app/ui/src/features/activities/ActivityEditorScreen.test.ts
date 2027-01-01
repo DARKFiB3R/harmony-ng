@@ -964,6 +964,21 @@ describe('ActivityEditorScreen, an existing activity', () => {
     expect(back).toHaveBeenCalledWith('/activities');
   });
 
+  it('has a button to delete an activity below its steps, not for Power Off or a copy', async () => {
+    const { posts, rerender } = open({ id: '2' });
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete activity' }));
+    expect(screen.getByRole('alertdialog', { name: 'Delete Music?' })).toBeVisible();
+    expect(posts).toEqual([]);
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    await rerender({ params: { from: '2' } });
+    await screen.findByDisplayValue('Music (copy)');
+    expect(screen.queryByRole('button', { name: 'Delete activity' })).toBeNull();
+    await rerender({ params: { id: '-1' } });
+    await screen.findByText('Step 1 of 2');
+    expect(screen.queryByRole('button', { name: 'Delete activity' })).toBeNull();
+  });
+
   it('copies an activity under a new name, as a new one', async () => {
     const { saves } = open({ from: '2' });
 

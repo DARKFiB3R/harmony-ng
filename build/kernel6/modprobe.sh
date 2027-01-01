@@ -72,9 +72,12 @@ ipv6_up() {
 modfile() {
     if [ -f "$D/$1" ]; then echo "$D/$1"; return 0; fi
     [ -n "$B" ] || return 1
-    _p=$(awk -v m="$1" '$2 == m { print $1; exit }' "$K/kpkg.index" 2>/dev/null)
-    [ -n "$_p" ] && [ -f "$KP/$B/$_p/modules/$1" ] || return 1
-    echo "$KP/$B/$_p/modules/$1"
+    for _p in $(awk -v m="$1" '$2 == m { print $1 }' "$K/kpkg.index" 2>/dev/null); do   # ext4: two
+        [ -f "$KP/$B/$_p/modules/$1" ] || continue
+        echo "$KP/$B/$_p/modules/$1"
+        return 0
+    done
+    return 1
 }
 
 # module file for a name (dashes and underscores are the same). One awk pass: the loop with tr
