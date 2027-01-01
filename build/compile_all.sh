@@ -312,6 +312,7 @@ build_daemon() {
         payload/source/wifi_config.c \
         payload/source/http_api_remotes.c \
         payload/source/http_api_ota.c \
+        payload/source/http_api_locales.c \
         payload/source/http_api_backup.c \
         payload/source/stock_migrate.c \
         payload/source/backup_secrets.c \

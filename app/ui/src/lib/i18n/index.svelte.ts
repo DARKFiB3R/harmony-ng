@@ -10,7 +10,9 @@
  */
 import { appStorage } from '../services/storage';
 import { isRecord } from '../util/guards';
-import { isPluralMessage } from './catalog-pack';
+import catalogKeys from './catalog-keys';
+import { isPluralMessage, unpackLocalePack } from './catalog-pack';
+import { loadBundledLocale, ON_DEMAND_LOCALES } from './locale-loaders';
 import type { Catalog, Message, MessageKey, PluralMessage } from './locales/en';
 
 export type { Catalog, Message, MessageKey, PluralMessage } from './locales/en';
@@ -47,17 +49,43 @@ export const LOCALE_STORAGE_KEY = 'locale';
  */
 type Origin = 'pick' | 'browser' | 'startup';
 
-/** One lazy loader per catalogue; Vite turns each into its own chunk. */
-const loaders: Record<Locale, () => Promise<{ default: Catalog }>> = {
-  en: () => import('./locales/en'),
-  de: () => import('./locales/de'),
-  es: () => import('./locales/es'),
-  fr: () => import('./locales/fr'),
-  it: () => import('./locales/it'),
-  nl: () => import('./locales/nl'),
-  nb: () => import('./locales/nb'),
-  nn: () => import('./locales/nn'),
-};
+/** Thrown when an on-demand language pack is not yet installed on the Hub. */
+export class LocaleNotInstalledError extends Error {
+  readonly code: Locale;
+  constructor(code: Locale) {
+    super(`Language "${code}" is not installed on this Hub.`);
+    this.name = 'LocaleNotInstalledError';
+    this.code = code;
+  }
+}
+
+/** True when this build bundles only English and fetches other languages from the Hub. */
+export function isOnDemandLocales(): boolean {
+  return ON_DEMAND_LOCALES;
+}
+
+/** Fingerprint of English's translation keys, used to keep packs compatible with the UI. */
+export function getCatalogKeysHash(): string {
+  return typeof __CATALOG_KEYS_HASH__ === 'string' ? __CATALOG_KEYS_HASH__ : '';
+}
+
+export type RemoteLocaleFetcher = (code: Locale) => Promise<unknown>;
+
+let remoteLocaleFetcher: RemoteLocaleFetcher | null = null;
+
+/** Configure how on-demand builds fetch installed language packs from the active Hub. */
+export function setRemoteLocaleFetcher(fetcher: RemoteLocaleFetcher | null): void {
+  remoteLocaleFetcher = fetcher;
+}
+
+async function defaultRemoteLocaleFetcher(code: Locale): Promise<unknown> {
+  const response = await fetch(`/api/locales/${encodeURIComponent(code)}`);
+  if (response.status === 404) throw new LocaleNotInstalledError(code);
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status}`);
+  }
+  return response.json();
+}
 
 const PLACEHOLDER = /\{([a-zA-Z0-9_]+)\}/g;
 const isDevelopment = import.meta.env.DEV;
@@ -173,7 +201,11 @@ export function t(key: MessageKey, params: Readonly<Record<string, string | numb
 }
 
 async function loadCatalog(next: Locale): Promise<Catalog> {
-  return (await loaders[next]()).default;
+  const bundled = loadBundledLocale(next);
+  if (bundled) return (await bundled).default;
+  const fetcher = remoteLocaleFetcher ?? defaultRemoteLocaleFetcher;
+  const pack = await fetcher(next);
+  return unpackLocalePack(catalogKeys, getCatalogKeysHash(), pack);
 }
 
 function show(next: Locale, nextCatalog: Catalog, origin: Origin): void {
@@ -235,6 +267,11 @@ async function applyLocale(next: Locale, request: number, origin: Origin): Promi
 function readStoredLocale(): Locale | null {
   const stored = appStorage().get(LOCALE_STORAGE_KEY);
   return isLocale(stored) ? stored : null;
+}
+
+/** The language this device asks for: the saved one, else the browser's. Not always the one shown. */
+export function getWantedLocale(): Locale {
+  return readStoredLocale() ?? detectBrowserLocale();
 }
 
 /** A browser language's code as the app names it: `no`, Norwegian without a written form, is Bokmål. */

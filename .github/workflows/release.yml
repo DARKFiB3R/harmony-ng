@@ -222,6 +222,8 @@ jobs:
         id: app-size
         continue-on-error: true
         working-directory: app/ui
+        env:
+          HARMONY_ON_DEMAND_LOCALES: '1'
         run: npm run size -- --json size.json
       - name: Archive the new app's size
         if: steps.app-size.outcome == 'success'
@@ -234,6 +236,12 @@ jobs:
         with:
           name: webui-assets
           path: payload/www/
+      - name: Archive on-demand WebUI language packs
+        uses: actions/upload-artifact@v7
+        with:
+          name: webui-locales
+          path: payload/locales/
+          if-no-files-found: error
 
   build-remote:
     name: Build Remote ARM Binaries
@@ -545,6 +553,11 @@ jobs:
             cp -f artifacts/hub-binaries/ir_protocols.bin staging_hub/scripts/
             if [ -d artifacts/webui-assets ]; then
               cp -rf artifacts/webui-assets/* staging_hub/www/
+            fi
+            # the web UI's language packs (deploy_hub.py deploy_locales, or the upload in the web app)
+            if [ -d artifacts/webui-locales ]; then
+              mkdir -p staging_hub/locales
+              cp -rf artifacts/webui-locales/* staging_hub/locales/
             fi
             cp -f build/deploy_hub.py staging_hub/
             printf '%s\n' "$VERSION" > staging_hub/VERSION

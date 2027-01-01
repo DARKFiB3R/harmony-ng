@@ -74,6 +74,11 @@ cp -f build/ota_staging/bin/arm/remote_ui.ota.gz "$DEV_OUT/bin/arm/"
 cp -f build/ota_staging/kernel6/harmony-hub-flash.uImage build/ota_staging/kernel6/harmony-hub-rootfs.sqfs build/ota_staging/kernel6/harmony-hub-pro-rootfs.sqfs "$DEV_OUT/kernel6/"
 # the kernel of a system on a USB stick (update.sh kernel6_stick)
 cp -f build/ota_staging/kernel6/harmony-hub-usb.uImage "$DEV_OUT/kernel6/"
+# the web UI's language packs (docs/TRANSLATIONS.md)
+if [ -d build/ota_staging/locales ]; then
+    mkdir -p "$DEV_OUT/locales"
+    cp -f build/ota_staging/locales/*.json.gz "$DEV_OUT/locales/"
+fi
 # the kernel module packages (docs/KERNEL_PACKAGES.md): the names scripts/publish_dev_ota.py allows
 if [ -d build/ota_staging/kernel6/pkg ]; then
     mkdir -p "$DEV_OUT/kernel6/pkg"

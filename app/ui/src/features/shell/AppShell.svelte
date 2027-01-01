@@ -30,6 +30,7 @@
   import { refreshAppThemes } from '../../lib/services/app-themes';
   import { pendingPushTarget } from '../../lib/services/rf-status';
   import { appHubHttp, appHubs, appSession, selectAppHub } from '../../lib/services/app-hub';
+  import { installWantedLocale } from '../../lib/services/locales';
   import { getHub, type HubStore } from '../../lib/services/hub.svelte';
   import { canChooseHub, type HubsStore } from '../../lib/services/hubs.svelte';
   import { servedByHub } from '../../lib/services/platform';
@@ -276,6 +277,14 @@
     void hub.resyncCount;
     void session.status;
     if (hub.connection === 'connected') untrack(() => void loadAppThemes());
+  });
+
+  // The language of this device, when the Hub has no pack of it for this version. Without the
+  // internet the app stays in English, and Settings offers the upload.
+  $effect(() => {
+    if (hub.connection === 'connected' && (session.status === 'open' || session.role === 'admin')) {
+      untrack(() => void installWantedLocale(appHubHttp).catch(() => undefined));
+    }
   });
 
   function focusHeading(): void {

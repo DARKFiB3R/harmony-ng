@@ -75,6 +75,7 @@ The number is the section of API.md.
 | 2.3 Apply an update: goes back when the new version does not work or cannot be put in place | `test_update_trial.py`, `test_update_state_push.py` | asserted | |
 | 2.3 Apply an update: not during an activity switch | `test_update_activity_guard.py`, `test_update_reboot_waits.py` | asserted | |
 | 2.4 Development builds | `test_update_dev_api.py`, `test_update_dev_channel.py`, `test_dev_ota_workflow.py`, `test_publish_dev_ota.py` | asserted | |
+| 2.4a Language packs of the web app | `test_http_api_locales.c`, `test_publish_ota_locales.py`, `test_publish_dev_ota.py`, `test_deploy_hub_locales.py` | asserted | |
 | 2.5 Crossing to the 64-bit time platform | `test_update_time64_crossing.py`, `test_update_platform_guard.py` | asserted | |
 | 3.1 Inventory | `test_inventory_string_ids.py`, `test_combined_device.py`, `test_device_inputs_hub.py` | asserted | |
 | 3.2 Save a device | `test_save_json_types.py`, `test_device_save_ranges.py`, `test_device_inputs_hub.py`, `test_devices_reorder.py`, `test_name_sanitize.py` | asserted | |

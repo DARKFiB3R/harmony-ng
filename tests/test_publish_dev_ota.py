@@ -18,6 +18,7 @@ refused; links in the artifact are refused.
 
 from __future__ import annotations
 
+import gzip
 import hashlib
 import io
 import json
@@ -324,6 +325,26 @@ class Publish(unittest.TestCase):
         self.assertEqual(m["files"]["kernel6/pkg/usb-storage.tar.gz"]["size"], 700)
         self.assertEqual(m["files"]["kernel6/pkg/usb-bluetooth.tar.gz"]["size"], 300)
         self.assertEqual(m["files"]["kernel6/kbuild-id"]["size"], 17)
+
+    def test_language_packs(self):
+        # docs/TRANSLATIONS.md: in the signed manifest, with the fingerprint the pack itself holds
+        pack = lambda code, h="0123456789ab": gzip.compress(json.dumps({"code": code, "keysHash": h, "messages": []}).encode())
+        self.publish(art=self.artifact("4.0.0.58", extra={"locales/de.json.gz": pack("de"), "locales/zh-Hant.json.gz": pack("zh-Hant"),
+                                                          "locales/index.json": b"{}", "locales/X.json.gz": b"x"}))
+        m = json.loads((self.d / "out" / "pr" / "317" / "manifest.json").read_text())
+        self.assertEqual({n: f["keysHash"] for n, f in m["files"].items() if n.startswith("locales/")},
+                         {"locales/de.json.gz": "0123456789ab", "locales/zh-Hant.json.gz": "0123456789ab"})
+        self.assertTrue((self.d / "out" / "pr" / "317" / "locales" / "de.json.gz").is_file())
+
+    def test_a_file_that_is_no_language_pack(self):
+        sys.path.insert(0, str(REPO_DIR / "scripts"))
+        import publish_dev_ota as mod
+        for data in (b"plain", gzip.compress(b"[]"), gzip.compress(b'{"code": "fr", "keysHash": "0123456789ab"}'),
+                     gzip.compress(b'{"code": "de", "keysHash": "x"}'), gzip.compress(b'{"code": "de", "keysHash": 1}'),
+                     gzip.compress(b'{"code": "de"}')[:-9]):
+            (self.d / "de.json.gz").write_bytes(data)
+            with self.assertRaises(mod.PublishError):
+                mod.locale_keys_hash(self.d / "de.json.gz")
 
     def test_platform_from_the_build(self):
         # a uClibc-ng 1.0.59 build names v4-time64: every 32-bit time Hub refuses its manifest

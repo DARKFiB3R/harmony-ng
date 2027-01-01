@@ -1,9 +1,19 @@
 /// <reference types="node" />
-import { resolve } from 'node:path';
+import { createHash } from 'node:crypto';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import ts from 'typescript';
-import { describe, expect, it, vi } from 'vitest';
-import { packCatalogs } from '../../../scripts/pack-catalogs';
-import { keysOf, packMessages, unpackMessages, withFrenchSpaces } from './catalog-pack';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { keysHashOf, packCatalogs } from '../../../scripts/pack-catalogs';
+import {
+  keysOf,
+  packMessages,
+  unpackLocalePack,
+  unpackMessages,
+  withFrenchSpaces,
+} from './catalog-pack';
 import catalogKeys from './catalog-keys';
 import en, { type Catalog } from './locales/en';
 
@@ -221,6 +231,73 @@ describe('packCatalogs()', () => {
 
     expect(context.warn).toHaveBeenCalledWith('fr.ts: missing, shown in English: nav.activities');
     expect((result as { code: string }).code).toContain(JSON.stringify(en.nav.activities));
+  });
+
+  it('packs BCP 47 locale filenames with subtags such as zh-Hant.ts', async () => {
+    const { result, context } = await transform(
+      evaluate(sources['./locales/fr.ts']),
+      './locales/zh-Hant.ts',
+    );
+
+    expect(result).toEqual({
+      code: expect.stringMatching(
+        /^import keys from '\.\.\/catalog-keys';\nimport \{ unpackMessages \} from '\.\.\/catalog-pack';\nexport default unpackMessages\(keys, \["/,
+      ),
+      map: null,
+    });
+    expect(context.addWatchFile).toHaveBeenCalledWith(resolve(I18N_DIR, './locales/en.ts'));
+  });
+
+  it('validates keysHash and shape when unpacking an on-demand locale pack', () => {
+    const keys = keysOf(english);
+    const hash = keysHashOf(keys);
+    const { messages } = packMessages(english, french);
+
+    expect(hash).toMatch(/^[0-9a-f]{12}$/);
+    expect(keysHashOf(keys)).toBe(hash);
+    expect(unpackLocalePack(keys, hash, { code: 'fr', keysHash: hash, messages })).toEqual(french);
+    expect(() =>
+      unpackLocalePack(keys, hash, { code: 'fr', keysHash: '000000000000', messages }),
+    ).toThrow(/does not match this app version/);
+    expect(() => unpackLocalePack(keys, hash, { bad: true })).toThrow(/invalid format/);
+  });
+
+  it('emits verified standalone gzipped locale packs and index.json in on-demand mode', async () => {
+    const outDir = mkdtempSync(join(tmpdir(), 'locale-packs-'));
+    onTestFinished(() => rmSync(outDir, { recursive: true, force: true }));
+    const plugin = packCatalogs({ onDemand: true, outDir });
+
+    const runConfig = plugin.config as unknown as (
+      cfg: { root?: string },
+      env: { command: string },
+    ) => Promise<{ define: Record<string, string> }>;
+    const cfg = await runConfig({ root: process.cwd() }, { command: 'build' });
+    expect(cfg.define.__ON_DEMAND_LOCALES__).toBe('true');
+
+    const runClose = plugin.closeBundle as unknown as () => Promise<void>;
+    await runClose();
+
+    const index = JSON.parse(readFileSync(join(outDir, 'index.json'), 'utf8')) as {
+      keysHash: string;
+      locales: Record<string, { file: string; size: number; sha256: string }>;
+    };
+    const expectedHash = keysHashOf(keysOf(en));
+    expect(index.keysHash).toBe(expectedHash);
+    expect(Object.keys(index.locales)).toEqual(['de', 'es', 'fr', 'it', 'nb', 'nl', 'nn']);
+    expect(index.locales).not.toHaveProperty('en');
+
+    const frMeta = index.locales.fr;
+    const gz = readFileSync(join(outDir, frMeta.file));
+    expect(gz.byteLength).toBe(frMeta.size);
+    expect(gz.readUInt32LE(4)).toBe(0); // reproducible gzip mtime
+    expect(createHash('sha256').update(gz).digest('hex')).toBe(frMeta.sha256);
+
+    const parsed = JSON.parse(gunzipSync(gz).toString('utf8'));
+    const writtenFr = evaluate(sources['./locales/fr.ts']);
+    const expectedFr = packMessages(en, writtenFr).messages.map(withFrenchSpaces);
+    expect(unpackLocalePack(keysOf(en), expectedHash, parsed)).toEqual(
+      unpackMessages(keysOf(en), expectedFr),
+    );
   });
 
   it.each(Object.keys(built))('loads %s with every message as written', async (path) => {

@@ -1401,6 +1401,34 @@ The published development builds for this Hub's system (admin; `403` while authe
   is `null`. Pull request titles are text from anyone: show them as text, never as HTML. At most
   64 entries. `502` when the list cannot be fetched or is not valid.
 
+### 2.4a Language packs of the web app
+The web app on the Hub holds English; the other languages are packs in `/data/harmony/locales`
+([TRANSLATIONS.md](TRANSLATIONS.md)). A pack fits the texts of one version: `keysHash` is their
+fingerprint, and the app uses only a pack with its own. `<code>` is a language code such as `de` or
+`zh-Hant` (at most 16 characters), else `400`; `en` cannot be installed, uploaded or removed (`400`).
+
+#### `GET /api/locales` (also `HEAD`)
+- **Response `200 OK`**: `{"ok": true, "locales": [{"code": "de", "size": 44012, "keysHash": "0123456789ab", "sha256": "..."}]}`
+
+#### `GET /api/locales/<code>` (also `HEAD`)
+The pack, JSON with `Content-Encoding: gzip`: `{"code": "de", "keysHash": "0123456789ab", "messages": [...]}`.
+`404` when it is not installed.
+
+#### `POST /api/locales/<code>/install` (admin)
+Downloads the pack from the update source and checks it against the signed release manifest.
+- **Request**: `{"expected_keys_hash": "0123456789ab"}` (optional): the fingerprint of the app.
+- **Response `200 OK`**: `{"ok": true, "code": "de", "size": 44012, "sha256": "...", "keysHash": "0123456789ab"}`
+- `404`: the release has no such pack. `409`: its pack is for another version, so update the Hub first.
+  `502`: the download or a check failed. `500`: it could not be stored (flash full).
+
+#### `PUT /api/locales/<code>?keysHash=<hash>&sha256=<hash>` (admin)
+Stores the gzipped pack in the body, 256 KB at most, for a Hub without internet. Both parameters are
+optional; the answer is that of the install. `keysHash` is stored as given for the list: the web app
+checks the pack before it uploads, and every time it loads it. `400`: not gzip, a bad size or another `sha256`.
+
+#### `DELETE /api/locales/<code>` (admin)
+Removes the pack: `{"ok": true, "code": "de"}`, also when there was none.
+
 ---
 
 ### 2.5 The 64-bit time platform (v4-time64) and the crossing
@@ -7630,7 +7658,7 @@ With authentication on, each request is checked before its route runs:
 
   | Method | Paths |
   | --- | --- |
-  | `GET`, `HEAD` | `/api/status`, `/api/auth/me`, `/api/auth/tokens` (11.6, own tokens only), `/api/activities`, `/api/sequences` (`GET` only), `/api/activity`, `/api/current_activity`, `/api/devices`, `/api/inventory`, `/api/ha-bridge`, `/api/ha-bridge/icons`, `/api/device-state` (13.5), `/api/media/now-playing`, `/api/media/cover/...`, `/api/activity/help` (4.11), `/api/icons`, `/api/icons/...`, `/api/icons/archive`, `/api/custom-icons`, `/api/plugins/app-themes` (PLUGINS.md), `/api/ui-remote-layout`, `/api/sleep-timer` (4.4a), `/api/rf/layer` (`GET` only), `/api/activity-keys` (`GET` only), `/api/favorites` (`GET` only), `/api/hubs` (`GET` only), `/assets/...` |
+  | `GET`, `HEAD` | `/api/status`, `/api/auth/me`, `/api/auth/tokens` (11.6, own tokens only), `/api/activities`, `/api/sequences` (`GET` only), `/api/activity`, `/api/current_activity`, `/api/devices`, `/api/inventory`, `/api/ha-bridge`, `/api/ha-bridge/icons`, `/api/device-state` (13.5), `/api/media/now-playing`, `/api/media/cover/...`, `/api/activity/help` (4.11), `/api/icons`, `/api/icons/...`, `/api/icons/archive`, `/api/custom-icons`, `/api/plugins/app-themes` (PLUGINS.md), `/api/locales`, `/api/locales/...`, `/api/ui-remote-layout`, `/api/sleep-timer` (4.4a), `/api/rf/layer` (`GET` only), `/api/activity-keys` (`GET` only), `/api/favorites` (`GET` only), `/api/hubs` (`GET` only), `/assets/...` |
   | `POST` | `/api/auth/logout`, `/api/auth/tokens` (11.6, own tokens only), `/api/activity`, `/api/activity-start`, `/api/activity-stop`, `/api/activity-restart` (4.3b), `/api/poweroff`, `/api/activity-cancel`, `/api/activity/step-answer` (4.3a), `/api/device-power` (4.4b), `/api/activity/help/fix` (4.11), `/api/sleep-timer` (4.4a), `/api/sequences/run`, `/api/ir-send`, `/ir/send`, `/api/ir-raw`, `/api/button-press`, `/api/mqtt-publish`, `/api/bt-key`, `/api/bt-text`, `/api/bt-mouse`, `/api/v1/bt/mouse`, `/api/rf/layer`, `/api/activity-key`, `/api/favorite`, `/api/media/control` |
   | `DELETE` | `/api/auth/tokens` (11.6, own tokens only), `/api/sleep-timer` (4.4a) |
 

@@ -40,6 +40,7 @@ needs both listings, signs nothing, pushes only when a folder goes.
 from __future__ import annotations
 
 import argparse
+import gzip
 import hashlib
 import json
 import os
@@ -51,6 +52,7 @@ import sys
 import tarfile
 import tempfile
 import time
+import zlib
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -89,6 +91,12 @@ ALLOWED = {
     # the kernel build they fit (update.sh finds the release of the running system by it)
     "kernel6/kbuild-id": False,
 }
+# The web UI's language packs, optional: each one a language code (http_api_locales.c
+# locale_code_is_valid and HARMONY_LOCALE_MAX_BYTES), a build may bring a new one
+LOCALE_RE = re.compile(r"[a-z]{2}(-[A-Za-z0-9]+)*\.json\.gz")
+MAX_LOCALE_BYTES = 256 * 1024
+MAX_LOCALE_JSON = 2 * 1024 * 1024
+MAX_LOCALES = 64
 MAX_BUILD_BYTES = 32 * 1024 * 1024
 MAX_TOTAL_BYTES = 250 * 1024 * 1024
 MAX_KEPT_BUILDS = 10  # pull request and branch builds; the nightly comes on top
@@ -152,11 +160,38 @@ def sign(signer: Path, manifest: Path) -> str:
     return sig
 
 
+def locale_names(artifact: Path) -> list[str]:
+    folder = artifact / "locales"
+    if folder.is_symlink() or not folder.is_dir():
+        return []
+    names = sorted(n for n in os.listdir(folder) if LOCALE_RE.fullmatch(n))
+    if len(names) > MAX_LOCALES:
+        raise PublishError(f"the build has {len(names)} language packs: more than {MAX_LOCALES}")
+    return [f"locales/{n}" for n in names]
+
+
+def locale_keys_hash(pack: Path) -> str:
+    """The fingerprint of the texts a language pack is for, from the pack itself (pack-catalogs.ts):
+    a Hub installs it only for the web UI with the same one"""
+    try:
+        if pack.stat().st_size > MAX_LOCALE_BYTES:
+            raise ValueError("too large")
+        with gzip.open(pack) as f:
+            text = f.read(MAX_LOCALE_JSON + 1)
+        data = json.loads(text) if len(text) <= MAX_LOCALE_JSON else None
+        keys_hash = data["keysHash"]
+        if data["code"] != pack.name[:-len(".json.gz")] or not re.fullmatch(r"[0-9a-f]{12}", keys_hash):
+            raise ValueError("not the pack of this language")
+    except (OSError, EOFError, zlib.error, ValueError, TypeError, KeyError, RecursionError) as e:
+        raise PublishError(f"locales/{pack.name}: not a language pack ({e})")
+    return keys_hash
+
+
 def take_files(artifact: Path) -> dict[str, Path]:
     """The allow-listed files of the artifact: regular files (no link), within the size caps"""
     out = {}
     total = 0
-    for name, required in ALLOWED.items():
+    for name, required in [*ALLOWED.items(), *((n, False) for n in locale_names(artifact))]:
         p = artifact / name
         try:
             st = os.lstat(p)
@@ -386,6 +421,8 @@ def publish(args, current: Path, out: Path) -> dict:
             shutil.copyfile(src, dest / name)
             md5, h = file_hashes(dest / name)
             manifest_files[name] = {"size": (dest / name).stat().st_size, "md5": md5, "sha256": h}
+            if name.startswith("locales/"):
+                manifest_files[name]["keysHash"] = locale_keys_hash(dest / name)
         built_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(args.built_at or time.time()))
         dev = {"channel": args.channel, "kind": kind, "pr": int(args.pr) if kind == "pr" else None,
                "branch": args.branch if kind == "branch" else None, "sha": sha, "run": int(args.run), "built_at": built_at}
