@@ -485,11 +485,25 @@ static void stock_playout_checks(void) {
     ir_free_encoded(b);
     assert(n > 2 && n2 > 2 && w[0] == -13200 && w2[0] == -11550 && w[1] == 1650);
 
-    /* Bell 16 Bit: the repeat part starts with a space (its first data bit) after a start part
-     * that ends on a mark. The sender cannot join parts yet (40 ms and its own lead-in between
-     * them), so the first bit would be lost: refused until it can, as main did */
-    assert(ir_encode_harmony_keycode("G:Bell 16 Bit:(Start)(0xBBFB)():3", 0, &b, &len) == -2);
-    assert(ir_encode_harmony_keycode("G:Panasonic 31 Bit:()()(0x0):3", 0, &b, &len) == -2);
+    /* Bell 16 Bit, Panasonic 31 Bit and DreamMultimedia 16 Bit Hex: parts that start with a
+     * space after one ending on a mark are joined into one stream so no 40 ms idle gap hides
+     * the leading space (#1435). */
+    b = encode_ok("G:Bell 16 Bit:(Start)(0xBBFB)():3", &len);
+    n = raw_sequence(b, 10, w, 1024);
+    assert(n > 2);
+    ir_free_encoded(b);
+    b = encode_ok("G:Panasonic 31 Bit:()()(0x0):3", &len);
+    n = raw_sequence(b, 10, w, 1024);
+    assert(n > 2);
+    ir_free_encoded(b);
+    b = encode_ok("G:DreamMultimedia 16 Bit Hex:(0x0E0F441A_1x09002500)(4x0_0x0E0F441A_2x01802500)(4x1_0x0E0F441A_3x00902500):3", &len);
+    n = raw_sequence(b, 10, w, 1024);
+    assert(n > 4);
+    /* No 40 ms idle space inserted inside the joined DreamMultimedia stream */
+    for (int i = 0; i < n - 1; i++) {
+        assert(w[i] != -40000);
+    }
+    ir_free_encoded(b);
     /* the keycode with no data in any group, refused with a log line */
     assert(ir_encode_harmony_keycode("G:Bell 16 Bit:()()():3", 0, &b, &len) == -3);
 
