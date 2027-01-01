@@ -488,6 +488,7 @@ static void ds_reload_locked(const cJSON *root, long long now) {
             old->last_media = NULL;
 #endif
             old->cmds = NULL;
+            free(old->probe);
             old->probe = NULL;
             e->probe = kept_probe;
             if (e->probe) *e->probe = target;
