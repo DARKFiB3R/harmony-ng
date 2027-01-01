@@ -572,8 +572,8 @@ static int ir_encode_groups(uint32_t freq_hz,
 /* A part that ends on a mark (odd count) followed by one that starts with a space (a 0 us mark
  * at index 0): stock plays that space right after the mark, but the sender puts 40 ms of idle
  * (bb_append_sequence) and its own lead-in and tail between parts, so the receiver misses the
- * first symbol. Such a code is refused until the parts of a press are played as one stream. The
- * pairs follow the sender: start (or repeat, or finish), repeat (or start) again and again,
+ * first symbol. encode_proto_def() joins the parts of such a code into one sequence. The pairs
+ * follow the sender: start (or repeat, or finish), repeat (or start) again and again,
  * finish. Only for the five protocols whose definitions put a space-first part after one that
  * ends on a mark (measured against the archive's Pronto): another protocol whose data bit
  * happens to start with a space keeps the playout it had. */
@@ -660,8 +660,15 @@ static int encode_proto_def(const ir_proto_def_t *p, const char *start_hex, cons
         }
         int rc = ir_encode_groups(p->carrier_hz, joined, joined_n, NULL, 0, NULL, 0,
                                   1, out_buf, out_len);
-        if (rc != 0) fprintf(stderr, "[!] IR: '%s' code could not be encoded (%d), not sent\n", name, rc);
-        return rc;
+        if (rc != 0) {
+            fprintf(stderr, "[!] IR: '%s' code could not be encoded (%d), not sent\n", name, rc);
+            return rc;
+        }
+        /* The sequence is the whole press, its start and finish parts with codes of their own: no
+         * repeat location, so a press sends it once whatever N (ir_press_repeat_parts()) and a
+         * held key once per hold, as a learned code */
+        write_be16(&(*out_buf)[12], 0);
+        return 0;
     }
 
     int rc = ir_encode_groups(p->carrier_hz, start_t, start_n, rep_t, rep_n, fin_t, fin_n,
