@@ -81,7 +81,10 @@
     if (count === 0) return;
     const repeatsVal = repeatsInput.trim() === '' ? undefined : Number(repeatsInput);
     const portVal = portInput.trim() === '' ? undefined : Number(portInput);
-    if (repeatsVal !== undefined && (!Number.isInteger(repeatsVal) || repeatsVal < 0 || repeatsVal > 20)) {
+    if (
+      repeatsVal !== undefined &&
+      (!Number.isInteger(repeatsVal) || repeatsVal < 0 || repeatsVal > 20)
+    ) {
       appSnackbar().show('Repeats must be a whole number between 0 and 20.');
       return;
     }
@@ -139,7 +142,11 @@
   </Button>
   <Button variant="text" disabled={busy || count === 0} onclick={onclear}>Deselect all</Button>
   <Button variant="tonal" disabled={busy || count === 0} onclick={openIrEdit}>Bulk edit IR</Button>
-  <Button variant="outlined" disabled={busy || count === 0} onclick={() => (confirmingDelete = true)}>
+  <Button
+    variant="outlined"
+    disabled={busy || count === 0}
+    onclick={() => (confirmingDelete = true)}
+  >
     Delete selected
   </Button>
 </div>

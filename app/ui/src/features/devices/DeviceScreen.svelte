@@ -396,7 +396,9 @@
       {#if selecting && admin && commandsEditable(device)}
         <BulkCommandsBar
           {device}
-          selectedCommands={found.filter((m) => selectedKeys.has(commandKey(m))).map((m) => m.command)}
+          selectedCommands={found
+            .filter((m) => selectedKeys.has(commandKey(m)))
+            .map((m) => m.command)}
           filteredCount={found.length}
           {http}
           {inventory}

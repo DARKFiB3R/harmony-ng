@@ -99,8 +99,7 @@
       disabled={!selectable && (disabled || unsentReason(device, command, devices) !== null)}
       onclick={() => {
         if (selectable && ontoggle) ontoggle(match);
-        else
-          void sender.send(device, command, { title: commandTitle(device, command, devices) });
+        else void sender.send(device, command, { title: commandTitle(device, command, devices) });
       }}
       trailing={selectable ? undefined : onedit ? editButton : pins ? pinButton : undefined}
     >
