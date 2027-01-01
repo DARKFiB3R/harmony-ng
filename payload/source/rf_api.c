@@ -539,12 +539,13 @@ int rf_build_status_json(char *body, size_t len, unsigned flags) {
 
     static const char *const radio_results[] = { "", "done", "failed", "unknown" };
     int blen = snprintf(body, len,
-        "{\"running\":true,\"ok\":true,\"radio_ok\":%s,\"fw_version\":\"v%d.00\",\"radio_firmware\":{\"changeable\":%s,\"fast\":%s,\"result\":\"%s\"},\"paired\":%s,\"rf_address\":\"%s\",\"hub_rf_address\":\"%s\",\"pairing_active\":%s,"
+        "{\"running\":true,\"ok\":true,\"radio_ok\":%s,\"fw_version\":\"v%d.00\",\"radio_firmware\":{\"changeable\":%s,\"fast\":%s,\"result\":\"%s\",\"pending\":\"%s\"},\"paired\":%s,\"rf_address\":\"%s\",\"hub_rf_address\":\"%s\",\"pairing_active\":%s,"
         "\"sync_pending\":%s,\"sync_pending_slot\":%d,\"sync_pending_diff\":\"%s\",%s\"hub_config_version\":%d,"
         "\"ota\":{\"in_progress\":%s,\"slot\":%d,\"status\":%d,\"sent_bytes\":%u,\"total_bytes\":%u,\"sent_chunks\":%u,\"total_chunks\":%u,\"error\":\"%s\",\"image\":\"%s\"},"
         "\"slots\":[",
         g_radio_silent ? "false" : "true", g_fw_version,
-        cc2544_fw_supported() ? "true" : "false", rf_radio_large() ? "true" : "false", radio_results[g_radio_fw_result], (g_has_paired_device || any_active) ? "true" : "false",
+        cc2544_fw_supported() ? "true" : "false", rf_radio_large() ? "true" : "false", radio_results[g_radio_fw_result],
+        g_radio_fw_pending < 0 ? "" : g_radio_fw_pending ? "fast" : "stock", (g_has_paired_device || any_active) ? "true" : "false",
         hub_rf_str, hub_rf_str,
         g_pairing_mode ? "true" : "false",
         sync_pending ? "true" : "false",

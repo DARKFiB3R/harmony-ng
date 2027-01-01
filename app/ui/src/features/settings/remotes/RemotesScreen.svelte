@@ -85,6 +85,10 @@
   const updating = $derived(updateLocked(status));
   const running = $derived(status?.running === true);
   const radio = $derived(status?.radio_firmware);
+  /** After a failed change the button repeats the firmware that is waiting, else it turns the chip over. */
+  const radioInstall = $derived(
+    radio?.result === 'failed' && radio.pending ? radio.pending === 'fast' : !radio?.fast,
+  );
   const hubAddress = $derived(status?.hub_rf_address ?? status?.rf_address);
 
   // Maps belong to the Hub. A save can precede a push, and screenless remotes
@@ -326,9 +330,9 @@
           variant="outlined"
           disabled={!running || updating || status?.pairing_active}
           onclick={() =>
-            (confirm = { action: radio.fast ? 'radio_restore' : 'radio_install', slot: 0 })}
+            (confirm = { action: radioInstall ? 'radio_install' : 'radio_restore', slot: 0 })}
         >
-          {t(radio.fast ? 'rf.radio_fast_restore' : 'rf.radio_fast_install')}
+          {t(radioInstall ? 'rf.radio_fast_install' : 'rf.radio_fast_restore')}
         </Button>
       {/snippet}
     </ListRow>

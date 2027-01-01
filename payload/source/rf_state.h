@@ -163,6 +163,7 @@ extern int g_slot_key_ack[MAX_PAIRED_REMOTES];
  * again, which reads the slot table, the slot state and the pipe table afresh */
 extern volatile bool g_restart_requested;
 extern int g_radio_fw_result; /* cc2544_fw_result_t of this start */
+extern int g_radio_fw_pending; /* after CC2544_FW_FAILED: the firmware to try again, 1 fast, 0 stock; -1 none */
 bool rf_restart_due(void); /* rf_main.c */
 extern int g_rf_fd;
 extern pthread_mutex_t g_rf_mutex;

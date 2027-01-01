@@ -34,11 +34,14 @@ typedef enum {
 } cc2544_fw_result_t;
 
 /* This system has the programmer (harmony_cc2544_prog.ko) */
+#ifndef CC2544_PROG_KO /* a format with the kernel release; tests give their own */
+#define CC2544_PROG_KO "/lib/modules/%.64s/updates/harmony_cc2544_prog.ko"
+#endif
 static inline bool cc2544_fw_supported(void) {
     struct utsname u;
     char path[160];
     if (uname(&u) != 0) return false;
-    snprintf(path, sizeof(path), "/lib/modules/%.64s/updates/harmony_cc2544_prog.ko", u.release);
+    snprintf(path, sizeof(path), CC2544_PROG_KO, u.release);
     return access(path, F_OK) == 0;
 }
 

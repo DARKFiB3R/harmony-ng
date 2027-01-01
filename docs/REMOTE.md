@@ -642,6 +642,14 @@ In the web app, **Settings > Remotes > Faster transfers** does the same for the 
 - It takes about a minute, without remotes and without Bluetooth: one reset line serves both chips. Bluetooth starts
   again by itself. Pairings of both are kept.
 - When the write is cut, `hub_rf` writes the firmware kept in `/data/harmony/radio_pending.bin` at its next start.
+  A chip that still holds a whole known firmware gives its own bytes; only the choice (fast or stock) comes from the
+  file. An update that goes back keeps the file as it is.
+- Going back to an older release, such as v4.1.3, or to the stock firmware leaves the changed firmware on the chip.
+  They work with it: the added code runs only for frames that they never send. Choose **Restore original** first for
+  the stock firmware all the same.
+- When the file is lost during a write that was cut, `lib/firmware/cc2544.bin` of a stock Hub's root file system is
+  radio firmware 39.00.0010. Filled up with `0xff` to 28 KB and put in place as `/data/harmony/radio_pending.bin`, the
+  next start of `hub_rf` writes it. Linux 6.18 Hubs do not have that file.
 
 ## Hub-to-Remote Settings Configuration & Sync
 

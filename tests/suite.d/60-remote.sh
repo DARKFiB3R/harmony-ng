@@ -229,7 +229,7 @@ rm -rf "$CLOCK_FORMAT_DIR"
 
 # The radio firmware change that the remote makes itself (Settings > System > Faster radio)
 python3 "$SCRIPT_DIR/test_cc2544_header.py"
-build_test -Wall -O2 -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_cc2544_fw" \
+build_test -Wall -O2 -DCC2544_FW_TEST -Wl,--wrap=write -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_cc2544_fw" \
     "$SCRIPT_DIR/test_cc2544_fw.c" "$REPO_ROOT"/payload/source/{cc2544_fw,sha256}.c
 "$BUILD_DIR/test_cc2544_fw"
 

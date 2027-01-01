@@ -4605,7 +4605,8 @@ paths:
         reach the Hub until it was unplugged for a minute. docs/API.md 7.1.
         radio_firmware: changeable (this system can change the firmware of the radio chip), fast (the
         chip has the added code for faster transfers) and result of a change at the last start of
-        hub_rf: "" (none), done, failed or unknown (not the stock firmware the change is for).
+        hub_rf: "" (none), done, failed or unknown (not the stock firmware the change is for), and
+        pending: after failed, the firmware the next start of hub_rf writes again (fast, stock or "").
         When hub_rf does not run, hub_daemon answers this route, and every other /api/rf/*
         request whatever its method, with 200 and
         {"ok": true, "running": false, "state": "stopped", "connected": false,
@@ -4626,6 +4627,7 @@ paths:
                   changeable: true
                   fast: false
                   result: ""
+                  pending: ""
                 paired: true
                 rf_address: "12345678"
                 hub_rf_address: "12345678"

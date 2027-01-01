@@ -9,8 +9,19 @@
 
 #include "sha256.h"
 
+#ifdef CC2544_FW_TEST /* tests/test_cc2544_fw.c: a file is the chip */
+extern char cc2544_test_chip[];
+#define PROG_DEV cc2544_test_chip
+#define PROG_MODULE "/"
+#define PROG_LOAD "true"
+#define PROG_UNLOAD "true"
+#else
 #define PROG_DEV "/dev/rffw"
 #define PROG_MODULE "/sys/module/harmony_cc2544_prog"
+#define PROG_LOAD "rmmod harmony_cc2544 2>/dev/null; [ -d " PROG_MODULE " ] || " \
+                  "insmod /lib/modules/$(uname -r)/updates/harmony_cc2544_prog.ko"
+#define PROG_UNLOAD "rmmod harmony_cc2544_prog; modprobe harmony_cc2544"
+#endif
 #define WRITE_TRIES 3
 
 /* Back to stock, also from another version of the code; the checksum proves the result. Else the hooks
@@ -97,17 +108,27 @@ static bool write_chip(const uint8_t *fw, uint8_t *check) {
     return false;
 }
 
-/* With the programmer loaded. The source is what a cut left or else the chip. */
+/* With the programmer loaded. A cut write leaves its choice in pending. The source is the chip when it
+ * holds a known firmware: page 0 is erased first and written last, so then it holds all of it, and a
+ * pending file from another Hub (a backup) cannot bring that model's radio tuning. Else the bytes of
+ * pending. */
 static cc2544_fw_result_t change_chip(const cc2544_change_t *change, const char *pending, int want, bool *fast,
                                       uint8_t *fw, uint8_t *check) {
-    if (!read_image(pending, fw) || !cc2544_fw_patch(change, fw, want, fast)) {
-        if (want < 0) { /* not a firmware: nothing to repair with */
-            unlink(pending);
+    if (want < 0) {
+        if (!read_image(pending, check) || !cc2544_fw_patch(change, check, -1, fast)) {
+            unlink(pending); /* not a firmware: nothing to repair with */
             return CC2544_FW_FAILED;
         }
-        if (!read_image(PROG_DEV, fw)) return CC2544_FW_FAILED;
-        if (!cc2544_fw_patch(change, fw, want, fast)) return CC2544_FW_UNKNOWN;
+        want = *fast;
     }
+    bool read = false, known = false;
+    for (int i = 0; i < 2 && !known; i++) { /* read again before one wrong bit says "unknown" */
+        bool ok = read_image(PROG_DEV, fw);
+        read |= ok;
+        known = ok && cc2544_fw_patch(change, fw, want, fast);
+    }
+    if (!known && !(read_image(pending, fw) && cc2544_fw_patch(change, fw, want, fast)))
+        return read ? CC2544_FW_UNKNOWN : CC2544_FW_FAILED;
     if (!save_pending(pending, fw)) return CC2544_FW_FAILED; /* never a write that a cut could not repair */
     return write_chip(fw, check) ? CC2544_FW_DONE : CC2544_FW_FAILED;
 }
@@ -125,14 +146,13 @@ cc2544_fw_result_t cc2544_fw_change(const cc2544_change_t *change, const char *p
         printf("[*] Radio firmware: %s\n", want < 0 ? "finishing a write that was cut" : want ? "fast" : "stock");
         fflush(stdout);
         uint8_t *fw = malloc(2 * CC2544_FW_SIZE);
-        if (fw && system("rmmod harmony_cc2544 2>/dev/null; [ -d " PROG_MODULE " ] || "
-                         "insmod /lib/modules/$(uname -r)/updates/harmony_cc2544_prog.ko") == 0) {
+        if (fw && system(PROG_LOAD) == 0) {
             for (int i = 0; i < 20 && access(PROG_DEV, F_OK) != 0; i++) usleep(100000);
             result = change_chip(change, pending, want, fast, fw, fw + CC2544_FW_SIZE);
         }
         free(fw);
     }
-    if (system("rmmod harmony_cc2544_prog; modprobe harmony_cc2544") != 0)
+    if (system(PROG_UNLOAD) != 0)
         printf("[-] The radio's driver did not load again\n");
     if (result == CC2544_FW_DONE) {
         unlink(pending);
