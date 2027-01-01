@@ -133,6 +133,7 @@ static void enqueue_browsed_device_cmd(uint8_t slot, const uint8_t *payload, uin
 }
 
 static void handle_rf_frame_body(const rf_frame_t *f);
+static bool cmdstate_hold(void);
 
 /* The key frames carry RF_FLAG_IR_SENT / RF_FLAG_IR_TOGGLE when the remote sent the IR code
  * itself: g_rf_key_ir_flags hands them to the key queue for this frame only */
@@ -161,7 +162,7 @@ static void handle_rf_frame_body(const rf_frame_t *f) {
         if (!rf_slot_takes_frames(f->dev_slot)) return; /* released: no remote on its pipe (#935) */
         mark_remote_slot_active(f->dev_slot);
         rf_slot_saw_protocol_frame(f->dev_slot);
-        rf_diag_heard(f->dev_slot, f->msg_type==RF_MSG_VERSION_REPORT ? (f->payload[13] & RF_CAP13_DIAG) : -1);
+        if (f->msg_type != RF_MSG_VERSION_REPORT) rf_diag_heard(f->dev_slot, cmdstate_hold());
     }
     switch (f->msg_type) {
         case RF_MSG_ACK: {
@@ -471,7 +472,8 @@ static void handle_rf_frame_body(const rf_frame_t *f) {
             g_remote_versions[idx].config_version = cfg_ver;
             g_remote_versions[idx].caps = caps;
             g_remote_versions[idx].caps9 = caps9;
-            g_remote_versions[idx].caps13 = caps13;
+            __atomic_store_n(&g_remote_versions[idx].caps13, caps13, __ATOMIC_RELAXED);
+            rf_diag_heard(slot, cmdstate_hold());
             g_remote_versions[idx].libc = f->payload[6]; /* RF_LIBC_ID; 0 from older remotes */
             /* remote plugins: [10] app API, [11] theme API; 0 from older and stock-kernel remotes
              * (the frame is zero-filled) */
@@ -619,8 +621,9 @@ static bool cmdstate_hold(void) {
     return rf_config_push_active() || is_ota_busy() || rf_plugin_busy() || rf_blob_busy();
 }
 
-/* What rf_cmdstate.c takes from the rest of hub_rf; a function of its own for the tests, which run no main() */
 static void forget_slot(uint8_t slot) { rf_cmdstate_forget(slot); rf_diag_forget(slot); }
+
+/* What rf_cmdstate.c takes from the rest of hub_rf; a function of its own for the tests, which run no main() */
 void hub_rf_wire_cmdstate(void) {
     g_rf_slot_forget_hook = forget_slot;
     rf_cmdstate_set_hold(cmdstate_hold);

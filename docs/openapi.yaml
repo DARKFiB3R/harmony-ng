@@ -5540,11 +5540,11 @@ paths:
                   received: {type: integer}
                   total: {type: integer}
         '400':
-          description: Invalid slot
+          description: Invalid slot, source or size
         '403':
           description: Administrator required
         '409':
-          description: Invalid request or capture unavailable
+          description: Unsupported remote or capture already pending
   /api/rf/diag-status:
     get:
       tags: [RF & Remote]

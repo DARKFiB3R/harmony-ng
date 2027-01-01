@@ -1,6 +1,10 @@
 <script lang="ts">
   import { t } from '../../../lib/i18n/index.svelte';
-  import { onDestroy } from 'svelte';
+  import { untrack } from 'svelte';
+  import Disclosure from '../../../lib/components/Disclosure.svelte';
+  import SelectField from '../../../lib/components/SelectField.svelte';
+  import Button from '../../../lib/components/Button.svelte';
+  import Progress from '../../../lib/components/Progress.svelte';
   import type { HubHttpClient } from '../../../lib/services/http';
   import type { RfHttp } from '../../../lib/services/rf';
   let {
@@ -11,21 +15,27 @@
     $props();
   type Status = { state: string; capable: boolean; received: number; total: number };
   let source = $state('flight'),
-    kb = $state(2),
+    kb = $state('2'),
     message = $state('');
   let status = $state<Status>(),
     loading = $state(false);
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let disposed = false;
+  let generation = 0;
   let expanded = $state(false);
   const pending = $derived(['waiting', 'requested', 'receiving'].includes(status?.state ?? ''));
-  onDestroy(() => {
-    disposed = true;
-    clearTimeout(timer);
+  $effect(() => {
+    if (!expanded) return;
+    untrack(() => void update());
+    return () => {
+      generation++;
+      clearTimeout(timer);
+    };
   });
   async function update(action = 'status') {
     clearTimeout(timer);
-    loading = true;
+    // A user action supersedes any in-flight status read.
+    const current = ++generation;
+    loading = action !== 'status';
     message = '';
     try {
       const path = '/api/rf/diag-' + action + '?slot=' + slot;
@@ -49,103 +59,83 @@
             );
       if (!result?.state || typeof result.capable !== 'boolean')
         throw Error('RF service unavailable');
-      status = result;
-      if (!disposed && expanded && pending) timer = setTimeout(() => void update(), 2000);
+      if (current === generation) status = result;
     } catch {
-      message = t('remote_diag.error');
+      if (current === generation) message = t('remote_diag.error');
     } finally {
-      loading = false;
+      if (current === generation) {
+        loading = false;
+        if (expanded && pending) timer = setTimeout(() => void update(), 2000);
+      }
     }
   }
 </script>
 
-<details
-  ontoggle={(event) => {
-    expanded = event.currentTarget.open;
-    if (expanded) void update();
-    else clearTimeout(timer);
-  }}
->
-  <summary>{t('remote_diag.title')}</summary>
+<Disclosure title={t('remote_diag.title')} bind:open={expanded}>
   {#if expanded}
-    <p>
-      {t('remote_diag.hint')}
-    </p>
-    <div>
-      <select aria-label={t('remote_diag.source')} bind:value={source} disabled={pending}>
-        <option value="flight">{t('remote_diag.flight')}</option>
-        <option value="ui">{t('remote_diag.ui')}</option>
-        <option value="kernel">{t('remote_diag.kernel')}</option>
-        <option value="crash">{t('remote_diag.crash')}</option>
-      </select>
-      <select aria-label={t('remote_diag.size')} bind:value={kb} disabled={pending}>
-        {#each [1, 2, 4, 8, 16, 32, 64] as n (n)}<option value={n}>{n} KiB</option>{/each}
-      </select>
+    <p>{t('remote_diag.hint')}</p>
+    <SelectField
+      label={t('remote_diag.source')}
+      bind:value={source}
+      disabled={pending}
+      options={[
+        { value: 'flight', label: t('remote_diag.flight') },
+        { value: 'ui', label: t('remote_diag.ui') },
+        { value: 'kernel', label: t('remote_diag.kernel') },
+        { value: 'crash', label: t('remote_diag.crash') },
+      ]}
+    />
+    <SelectField
+      label={t('remote_diag.size')}
+      bind:value={kb}
+      disabled={pending}
+      options={['1', '2', '4', '8', '16', '32', '64'].map((value) => ({
+        value,
+        label: value + ' KiB',
+      }))}
+    />
+    <div class="actions">
       {#if pending}
-        <button disabled={loading} onclick={() => update('cancel')}>{t('actions.cancel')}</button>
+        <Button disabled={loading} onclick={() => update('cancel')}>{t('actions.cancel')}</Button>
       {:else}
-        <button disabled={loading || locked || !status?.capable} onclick={() => update('start')}>
+        <Button disabled={loading || locked || !status?.capable} onclick={() => update('start')}>
           {t('remote_diag.collect')}
-        </button>
+        </Button>
       {/if}
       {#if status?.state === 'ready'}
-        <button disabled={loading} onclick={() => update('download')}>
+        <Button disabled={loading} onclick={() => update('download')}>
           {t('remote_diag.download')}
-        </button>
+        </Button>
       {/if}
-      <button disabled={loading} onclick={() => update()}>{t('remote_diag.refresh')}</button>
+      <Button variant="outlined" disabled={loading} onclick={() => update()}>
+        {t('remote_diag.refresh')}
+      </Button>
     </div>
-    <p aria-live="polite">
+    <div aria-live="polite">
       {#if message}{message}
       {:else if status && !status.capable}{t('remote_diag.version')}
       {:else if status?.state === 'waiting'}{t('remote_diag.waiting')}
       {:else if status?.state === 'requested'}{t('remote_diag.sent')}
-      {:else if status?.state === 'receiving'}<progress
-          aria-label={t('remote_diag.received')}
+      {:else if status?.state === 'receiving'}<Progress
+          variant="stepped"
+          label={t('remote_diag.received')}
           value={status.received}
           max={status.total}
-        ></progress>
+        />
         {status.received} / {status.total}
         {t('remote_diag.bytes')}
       {:else if status?.state === 'ready'}{status.total}
         {t('remote_diag.bytes')}. {t('remote_diag.ready')}
       {:else if status?.state === 'failed'}{t('remote_diag.failed')}
       {/if}
-    </p>
+    </div>
   {/if}
-</details>
+</Disclosure>
 
 <style>
-  details {
-    padding: 0.8rem 1rem;
-  }
-  summary,
-  button {
-    cursor: pointer;
-  }
-  div {
+  .actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.5rem;
-  }
-  p {
-    font-size: 0.9em;
-    margin: 0.6rem 0;
-  }
-  button,
-  select {
-    background: transparent;
-    color: inherit;
-    padding: 0.5rem;
-    border: 1px solid currentColor;
-    border-radius: 0.5rem;
-  }
-  option {
-    color: CanvasText;
-    background: Canvas;
-  }
-  button:disabled {
-    opacity: 0.5;
-    cursor: default;
+    gap: var(--space-2);
   }
 </style>

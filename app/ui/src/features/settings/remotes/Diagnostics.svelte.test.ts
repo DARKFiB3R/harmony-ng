@@ -36,3 +36,29 @@ it('keeps collection disabled until a compatible remote reports its version', as
   expect(screen.getByRole('button', { name: 'Collect' })).toBeDisabled();
   expect(http.post).not.toHaveBeenCalled();
 });
+
+it('retries missed polls and ignores a late status after Cancel', async () => {
+  const user = userEvent.setup();
+  const waiting = { capable: true, state: 'waiting', received: 0, total: 0 };
+  let resolvePoll!: (value: typeof waiting) => void;
+  const http = {
+    get: vi
+      .fn()
+      .mockResolvedValueOnce(waiting)
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockReturnValueOnce(
+        new Promise<typeof waiting>((resolve) => {
+          resolvePoll = resolve;
+        }),
+      ),
+    post: vi.fn().mockResolvedValue({ ...waiting, state: 'idle' }),
+  };
+  render(Diagnostics, { http, slot: 2, locked: false });
+  await user.click(screen.getByText('Remote diagnostics'));
+  const cancel = await screen.findByText('Cancel');
+  await waitFor(() => expect(http.get).toHaveBeenCalledTimes(3), { timeout: 6000 });
+  await user.click(cancel);
+  expect(http.post).toHaveBeenCalledWith('/api/rf/diag-cancel?slot=2');
+  resolvePoll(waiting);
+  expect(await screen.findByRole('button', { name: 'Collect' })).toBeEnabled();
+}, 10000);

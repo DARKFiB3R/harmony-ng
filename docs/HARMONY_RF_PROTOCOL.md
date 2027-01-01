@@ -1450,7 +1450,7 @@ bit `0x80` ("RF remote", `IR_PORT_REMOTE`) is sent from the remote, not from the
   `0x02` the IR protocol table (`ir_tables.h`, `HIRT` 1), `0x03` the remote's IR config
   (`ir_remote_config.h`, format 1, its own config version in byte 1), `0x04` a learned code (raw
   timings as text, remote to Hub), `0x05` a system update of the remote, `0x07` an icon (below),
-  `0x08` a config push (below). Formats: `0x01` `tar.gz`, `0x02` raw (the IR kinds: the data names
+  `0x08` a config push (below), `0x09` a requested diagnostic log (remote to Hub). Formats: `0x01` `tar.gz`, `0x02` raw (the IR kinds: the data names
   its format; a wrong one fails at the install).
   - **Icon (`0x07`, raw).** A remote that takes it answers `RF_MSG_ICON_START` with `0x00` and `0xF3`
     (`RF_ICON_BY_BLOB`) in `payload[2]`. The Hub then sends the PNG as one blob in place of
@@ -1479,7 +1479,9 @@ bit `0x80` ("RF remote", `IR_PORT_REMOTE`) is sent from the remote, not from the
     otherwise, a partial blob is kept for the resume), installs it, then ACKs: `0x00`, or `0x07`
     with the reason in `payload[2]`. The Hub sends END up to 3 times, 8 s each; a repeat after the
     install gets the same answer.
-  - Remote to Hub (kind `0x04` only, at most 16 KB): the same frames, stop-and-wait chunks only.
+  - Remote to Hub uses stop-and-wait chunks for learned IR (`0x04`, up to 16 KiB)
+    and diagnostic logs (`0x09`, up to 64 KiB). A valid START replaces an unfinished
+    transfer of the other kind. Saving a learned code interrupts a log transfer.
   - The Hub pushes the protocol table (only when the IR config has codes; about 65 KB once, then
     `0x08`) and the IR config after every config push to a remote with `RF_CAP_IR_TX`, in power
     mode `0x30`. The remote keeps both in `/data/ir` outside the update.

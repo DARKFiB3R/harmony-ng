@@ -215,9 +215,9 @@ int main(void) {
     test_picture(sv[1]);
 
     CHECK(api("POST /api/rf/diag-start?slot=2 HTTP/1.1\r\n\r\n") == 409, "unsupported handset");
-    rf_diag_heard(2, RF_CAP13_DIAG);
-    CHECK(api("POST /api/rf/diag-start?slot=2&source=other HTTP/1.1\r\n\r\n") == 409, "unknown source");
-    CHECK(api("POST /api/rf/diag-start?slot=2&kb=65 HTTP/1.1\r\n\r\n") == 409, "oversized tail");
+    g_remote_versions[1].caps13 = 0x8F; /* restored without a new report */
+    CHECK(api("POST /api/rf/diag-start?slot=2&source=other HTTP/1.1\r\n\r\n") == 400, "unknown source");
+    CHECK(api("POST /api/rf/diag-start?slot=2&kb=65 HTTP/1.1\r\n\r\n") == 400, "oversized tail");
     CHECK(api("POST /api/rf/diag-start?slot=2 HTTP/1.1\r\n\r\n") == 202, "diagnostic defaults");
     CHECK(api("GET /api/rf/diag-status?slot=2 HTTP/1.1\r\n\r\n") == 200, "diagnostic status");
     CHECK(api("GET /api/rf/diag-download?slot=2 HTTP/1.1\r\n\r\n") == 409, "unfinished capture");

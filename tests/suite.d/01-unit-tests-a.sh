@@ -287,7 +287,7 @@ build_test -Wall -O2 -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_rf_blob_r
 # Diagnostics across a simulated radio, including interrupted and damaged transfers.
 build_test -Wall -O2 -I"$REPO_ROOT/payload/source" -I"$REPO_ROOT/payload/source/remote" \
     -o "$BUILD_DIR/test_diag" "$SCRIPT_DIR/test_diag.c" "$REPO_ROOT"/payload/source/{remote/remote_blob,rf_blob,sha256}.c \
-    -pthread -Wl,--wrap=open,--wrap=clock_gettime && "$BUILD_DIR/test_diag"
+    -pthread -Wl,--wrap=open,--wrap=clock_gettime,--wrap=klogctl,--wrap=fdopen && "$BUILD_DIR/test_diag"
 # Remote's blob receiver (remote_blob.c): both chunk sizes, out-of-order, loss, resume
 build_test -Wall -O2 -I"$REPO_ROOT/payload/source" -I"$REPO_ROOT/payload/source/remote" -o "$BUILD_DIR/test_remote_blob" "$SCRIPT_DIR/test_remote_blob.c" "$REPO_ROOT/payload/source/remote/remote_blob.c" "$REPO_ROOT/payload/source/sha256.c" -lpthread && "$BUILD_DIR/test_remote_blob"
 # Remote: images too large in pixels are refused before they are decoded

@@ -47,9 +47,9 @@ bool rf_blob_busy(void);
 /* The text of a RF_BLOB_* status, for logs and API answers */
 const char *rf_blob_status_text(uint8_t status);
 
-/* Per-slot diagnostics. Negative capability means no new version report. */
+/* Per-slot diagnostics. A busy Hub defers sending until the next contact or tick. */
 void rf_diag_forget(uint8_t slot);
-void rf_diag_heard(uint8_t slot, int capability);
+void rf_diag_heard(uint8_t slot, bool busy);
 void rf_diag_tick(bool busy);
 void rf_diag_api(int cli, int slot, int op, unsigned src, unsigned kb);
 /* Receive learned IR or diagnostic data on the RF thread. */

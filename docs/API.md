@@ -5262,19 +5262,22 @@ Only administrators can use these routes. Each request needs one paired
 - `POST /api/rf/diag-start?slot=1&source=flight&kb=2` queues one tail and returns
   202. Sources are `flight` (default), `ui`, `crash` and `kernel`. The limit is
   1–64 KiB (default 2). The request neither enables logging nor clears the kernel
-  buffer. An empty or unavailable source returns a short explanation.
+  buffer. With the flight recorder enabled, the remote itself drains the kernel
+  ring after each suspend, so the kernel tail can be nearly empty. An empty or
+  unavailable source returns a short explanation.
 - `GET /api/rf/diag-status?slot=1` returns `state`, `capable`, `received` and
   `total` (byte counts). States are `idle`, `waiting`, `requested`, `receiving`,
-  `ready` and `failed`. After a Hub restart, wait for a fresh version report.
+  `ready` and `failed`. The Hub reuses the saved version report after a restart.
   A sleeping remote has up to one hour to check in. Reception expires after
-  20 seconds without progress or 15 minutes in total.
+  60 seconds without progress or 15 minutes in total. Saving a learned IR code
+  interrupts reception. Request the log again after saving the code.
 - `GET /api/rf/diag-download?slot=1` returns the verified log as
   `application/octet-stream` for five minutes. A new request replaces it.
 - `POST /api/rf/diag-cancel?slot=1` cancels a pending request or discards a
   completed capture. The reply has the same shape as status.
 
 The service returns 409 for an unavailable capture, unsupported remote, busy
-slot or invalid source or size. A malformed slot returns 400.
+slot or transfer. Invalid slots, sources and sizes return 400.
 
 #### `GET /api/rf/ota-status`
 Returns remote firmware chunk update progress.
