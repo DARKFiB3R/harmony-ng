@@ -758,6 +758,47 @@ const it: Catalog = {
       'Un codice Bluetooth viene inviato via Bluetooth una volta salvato: Prova invia solo infrarossi.',
     delete_title: 'Eliminare {command}?',
     delete_message: 'Viene rimosso da questo dispositivo per sempre.',
+    bulk_select: 'Seleziona',
+    bulk_label: 'Comandi selezionati',
+    bulk_count: {
+      one: '{count} selezionato',
+      other: '{count} selezionati',
+    },
+    bulk_hidden: {
+      one: '{count} altro è nascosto dalla ricerca e resta escluso.',
+      other: '{count} altri sono nascosti dalla ricerca e restano esclusi.',
+    },
+    bulk_all: 'Seleziona tutto',
+    bulk_none: 'Deseleziona tutto',
+    bulk_edit: 'Modifica infrarossi',
+    bulk_delete: 'Elimina selezionati',
+    bulk_delete_title: {
+      one: 'Eliminare {count} comando?',
+      other: 'Eliminare {count} comandi?',
+    },
+    bulk_delete_message:
+      'Vengono rimossi da {device} per sempre. I tasti dei telecomandi che li inviano non vengono controllati.',
+    bulk_used: 'Ancora usati da {names}.',
+    bulk_users_unknown:
+      'Non è stato possibile leggere le attività: controlla che nessuna usi questi comandi.',
+    bulk_edit_title: {
+      one: 'Modifica {count} comando a infrarossi',
+      other: 'Modifica {count} comandi a infrarossi',
+    },
+    bulk_edit_message: 'Attiva ciò che vuoi modificare. Il resto rimane com’è in ogni comando.',
+    bulk_not_ir: {
+      one: '{count} comando selezionato non è a infrarossi e resta com’è.',
+      other: '{count} comandi selezionati non sono a infrarossi e restano come sono.',
+    },
+    bulk_deleted: {
+      one: '{count} comando eliminato.',
+      other: '{count} comandi eliminati.',
+    },
+    bulk_changed: {
+      one: '{count} comando modificato.',
+      other: '{count} comandi modificati.',
+    },
+    bulk_failed: 'Non è stato fatto tutto: {error}',
     locked_badge: 'Bloccato',
     locked_hint:
       'Connect e Disconnect gestiscono il collegamento Bluetooth: non possono essere rinominati né eliminati.',

@@ -753,6 +753,43 @@ const en = {
       'A Bluetooth code goes out over Bluetooth once saved: Test sends infrared only.',
     delete_title: 'Delete {command}?',
     delete_message: 'It is removed from this device for good.',
+    bulk_select: 'Select',
+    bulk_label: 'Selected commands',
+    bulk_count: '{count} selected',
+    bulk_hidden: {
+      one: '{count} more is hidden by the search and left out.',
+      other: '{count} more are hidden by the search and left out.',
+    },
+    bulk_all: 'Select all',
+    bulk_none: 'Select none',
+    bulk_edit: 'Change infrared',
+    bulk_delete: 'Delete selected',
+    bulk_delete_title: {
+      one: 'Delete {count} command?',
+      other: 'Delete {count} commands?',
+    },
+    bulk_delete_message:
+      'They are removed from {device} for good. Remote keys that send them are not checked.',
+    bulk_used: 'Still used by {names}.',
+    bulk_users_unknown: 'The activities could not be read: check that none uses these commands.',
+    bulk_edit_title: {
+      one: 'Change {count} infrared command',
+      other: 'Change {count} infrared commands',
+    },
+    bulk_edit_message: 'Turn on what you want to change. The rest stays as each command has it.',
+    bulk_not_ir: {
+      one: '{count} selected command is not infrared and stays as it is.',
+      other: '{count} selected commands are not infrared and stay as they are.',
+    },
+    bulk_deleted: {
+      one: '{count} command deleted.',
+      other: '{count} commands deleted.',
+    },
+    bulk_changed: {
+      one: '{count} command changed.',
+      other: '{count} commands changed.',
+    },
+    bulk_failed: 'Not everything was done: {error}',
     locked_badge: 'Locked',
     locked_hint:
       'Connect and Disconnect run the Bluetooth link: they cannot be renamed or deleted.',

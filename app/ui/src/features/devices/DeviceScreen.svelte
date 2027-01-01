@@ -41,7 +41,6 @@
   import DeviceRemote from './DeviceRemote.svelte';
   import {
     choiceKey,
-    commandKey,
     commandMatches,
     commandsEditable,
     deviceCommands,
@@ -54,6 +53,7 @@
     type CommandMatch,
     type TransportChoice,
   } from './devices';
+  import { selectionKey } from './bulk-commands';
   import { addCommandPath, creatableChoices } from './add/add-command';
   import InventoryGate from './InventoryGate.svelte';
   import RemoteLimitNotice from './RemoteLimitNotice.svelte';
@@ -139,18 +139,15 @@
   let macro = $state<DeviceCommand | null>(null);
   let sendAllOpen = $state(false);
   let selecting = $state(false);
-  let selectedKeys = new SvelteSet<string>();
+  const selectedKeys = new SvelteSet<string>();
 
-  function toggleSelected(match: CommandMatch): void {
-    const key = commandKey(match);
-    if (selectedKeys.has(key)) selectedKeys.delete(key);
-    else selectedKeys.add(key);
-  }
-
-  function selectAllFiltered(): void {
-    selectedKeys.clear();
-    for (const m of found) selectedKeys.add(commandKey(m));
-  }
+  const selection = {
+    has: (match: CommandMatch) => selectedKeys.has(selectionKey(match)),
+    toggle: (match: CommandMatch) => {
+      const key = selectionKey(match);
+      if (!selectedKeys.delete(key)) selectedKeys.add(key);
+    },
+  };
 
   function exitSelectMode(): void {
     selecting = false;
@@ -178,6 +175,7 @@
       editing = null;
       macroOpen = false;
       sendAllOpen = false;
+      exitSelectMode();
     });
   });
   const commands = $derived(device ? deviceCommands(device) : []);
@@ -382,7 +380,7 @@
             variant="outlined"
             onclick={() => (selecting ? exitSelectMode() : (selecting = true))}
           >
-            {selecting ? 'Done' : 'Select'}
+            {selecting ? t('actions.done') : t('commands.bulk_select')}
           </Button>
           <Button
             variant="tonal"
@@ -396,13 +394,13 @@
       {#if selecting && admin && commandsEditable(device)}
         <BulkCommandsBar
           {device}
-          selectedCommands={found
-            .filter((m) => selectedKeys.has(commandKey(m)))
-            .map((m) => m.command)}
-          filteredCount={found.length}
+          selected={found.filter(selection.has).map(({ command }) => command)}
+          hidden={commands.filter((match) => selection.has(match) && !found.includes(match)).length}
+          shown={found.length}
+          devices={inventory.devices ?? []}
           {http}
-          {inventory}
-          onselectall={selectAllFiltered}
+          reload={() => inventory.load()}
+          onselectall={() => found.forEach((match) => selectedKeys.add(selectionKey(match)))}
           onclear={() => selectedKeys.clear()}
           ondone={exitSelectMode}
         />
@@ -428,9 +426,7 @@
             {sender}
             disabled={unreachable}
             onedit={admin && commandsEditable(device) ? editCommand : undefined}
-            selectable={selecting && admin && commandsEditable(device)}
-            selected={selectedKeys}
-            ontoggle={toggleSelected}
+            selection={selecting && admin && commandsEditable(device) ? selection : undefined}
             devices={inventory.devices ?? []}
           />
         </section>

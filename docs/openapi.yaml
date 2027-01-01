@@ -2105,6 +2105,7 @@ paths:
                 deviceId: {type: string}
                 command: {type: string}
                 commandId: {type: string, description: "Optional stable command ID to delete that exact command"}
+                commandIds: {type: array, items: {type: string}, description: "Deletes several commands by their stable ids with one write, in place of command and commandId. The reply has count, the commands deleted"}
                 transport: {type: string, enum: [ir, bt, http, tcp, mqtt, plugin], description: "Optional transport filter on a Combined device"}
                 plugin: {type: string, description: "Optional plugin filter on a multi-plugin Combined device"}
               required: [deviceId]

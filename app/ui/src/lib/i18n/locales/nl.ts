@@ -756,6 +756,44 @@ const nl: Catalog = {
       'Een Bluetooth-code gaat via Bluetooth zodra hij is opgeslagen: Testen verzendt alleen infrarood.',
     delete_title: '{command} verwijderen?',
     delete_message: 'Het wordt definitief van dit apparaat verwijderd.',
+    bulk_select: 'Selecteren',
+    bulk_label: 'Geselecteerde commando’s',
+    bulk_count: '{count} geselecteerd',
+    bulk_hidden: {
+      one: 'Nog {count} is verborgen door de zoekopdracht en doet niet mee.',
+      other: 'Nog {count} zijn verborgen door de zoekopdracht en doen niet mee.',
+    },
+    bulk_all: 'Alles selecteren',
+    bulk_none: 'Niets selecteren',
+    bulk_edit: 'Infrarood wijzigen',
+    bulk_delete: 'Selectie verwijderen',
+    bulk_delete_title: {
+      one: '{count} commando verwijderen?',
+      other: '{count} commando’s verwijderen?',
+    },
+    bulk_delete_message:
+      'Ze worden definitief van {device} verwijderd. Toetsen van afstandsbedieningen die ze versturen worden niet gecontroleerd.',
+    bulk_used: 'Nog in gebruik door {names}.',
+    bulk_users_unknown:
+      'De activiteiten konden niet worden gelezen: controleer of geen ervan deze commando’s gebruikt.',
+    bulk_edit_title: {
+      one: '{count} infraroodcommando wijzigen',
+      other: '{count} infraroodcommando’s wijzigen',
+    },
+    bulk_edit_message: 'Zet aan wat je wilt wijzigen. De rest blijft zoals elk commando het heeft.',
+    bulk_not_ir: {
+      one: '{count} geselecteerd commando is geen infrarood en blijft zoals het is.',
+      other: '{count} geselecteerde commando’s zijn geen infrarood en blijven zoals ze zijn.',
+    },
+    bulk_deleted: {
+      one: '{count} commando verwijderd.',
+      other: '{count} commando’s verwijderd.',
+    },
+    bulk_changed: {
+      one: '{count} commando gewijzigd.',
+      other: '{count} commando’s gewijzigd.',
+    },
+    bulk_failed: 'Niet alles is gedaan: {error}',
     locked_badge: 'Vergrendeld',
     locked_hint:
       'Connect en Disconnect regelen de Bluetooth-verbinding: ze kunnen niet worden hernoemd of verwijderd.',

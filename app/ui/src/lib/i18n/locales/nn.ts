@@ -758,6 +758,47 @@ const nn: Catalog = {
       'Ein Bluetooth-kode blir send over Bluetooth når han er lagra: Test sender berre infraraudt.',
     delete_title: 'Slette {command}?',
     delete_message: 'Han blir fjerna frå denne eininga for godt.',
+    bulk_select: 'Vel',
+    bulk_label: 'Valde kommandoar',
+    bulk_count: {
+      one: '{count} vald',
+      other: '{count} valde',
+    },
+    bulk_hidden: {
+      one: '{count} til er skjult av søket og blir ikkje med.',
+      other: '{count} til er skjulte av søket og blir ikkje med.',
+    },
+    bulk_all: 'Vel alle',
+    bulk_none: 'Vel ingen',
+    bulk_edit: 'Endre infraraudt',
+    bulk_delete: 'Slett valde',
+    bulk_delete_title: {
+      one: 'Slette {count} kommando?',
+      other: 'Slette {count} kommandoar?',
+    },
+    bulk_delete_message:
+      'Dei blir fjerna frå {device} for godt. Fjernkontrolltastar som sender dei, blir ikkje kontrollerte.',
+    bulk_used: 'Framleis i bruk av {names}.',
+    bulk_users_unknown:
+      'Aktivitetane kunne ikkje lesast: kontroller at ingen brukar desse kommandoane.',
+    bulk_edit_title: {
+      one: 'Endre {count} infraraud kommando',
+      other: 'Endre {count} infraraude kommandoar',
+    },
+    bulk_edit_message: 'Slå på det du vil endre. Resten blir som det er for kvar kommando.',
+    bulk_not_ir: {
+      one: '{count} vald kommando er ikkje infraraud og blir som han er.',
+      other: '{count} valde kommandoar er ikkje infraraude og blir som dei er.',
+    },
+    bulk_deleted: {
+      one: '{count} kommando sletta.',
+      other: '{count} kommandoar sletta.',
+    },
+    bulk_changed: {
+      one: '{count} kommando endra.',
+      other: '{count} kommandoar endra.',
+    },
+    bulk_failed: 'Ikkje alt vart gjort: {error}',
     locked_badge: 'Låst',
     locked_hint:
       'Connect og Disconnect styrer Bluetooth-tilkoplinga: dei kan ikkje få nytt namn eller slettast.',
