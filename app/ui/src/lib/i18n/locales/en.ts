@@ -1496,6 +1496,7 @@ const en = {
     state_disabled: 'Disabled',
     state_incompatible: 'Needs an update',
     state_on_demand: 'On demand',
+    state_unused: 'Not used by a device',
     version: 'Version {version}',
     restarts: {
       one: 'restarted {count} time',

@@ -1512,6 +1512,7 @@ const nb: Catalog = {
     state_disabled: 'Av',
     state_incompatible: 'Må oppdateres',
     state_on_demand: 'Ved behov',
+    state_unused: 'Ikke brukt av noen enhet',
     version: 'Versjon {version}',
     restarts: {
       one: 'startet på nytt {count} gang',

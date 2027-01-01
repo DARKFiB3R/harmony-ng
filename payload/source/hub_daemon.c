@@ -250,6 +250,12 @@ static void on_sequences_changed(void) {
     state_watch_notify_config_changed("sequences");
 }
 
+/* After a save of devices.json, on the thread that saved it */
+static void devices_changed(void) {
+    device_state_config_changed();
+    plugin_mgr_devices_changed();
+}
+
 int main(int argc, char **argv) {
     /* hub_fetch (run for every TLS download and HTTPS device command) and the plugins load
      * libbearssl.so.0 from here: the stock ld-uClibc ignores rpath. Set before any thread. */
@@ -461,6 +467,7 @@ int main(int argc, char **argv) {
         fprintf(stderr, "[-] Plugin IPC socket not bound\n");
     }
     plugin_mgr_init();
+    config_store_set_devices_listener(devices_changed); /* in place of device_state_init()'s own */
 
     /* The activity machine sends its steps on its own thread; without one the main loop runs it */
     int orch_on_thread = orch_thread_start(hub_events_waiting) == 0;

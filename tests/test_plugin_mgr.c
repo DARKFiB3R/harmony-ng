@@ -18,6 +18,7 @@
 #include "../payload/source/tweetnacl.h"
 #include "../payload/source/cJSON.h"
 #include "../payload/source/http_util.h"
+#include "../payload/source/config_store.h"
 
 /* Plugin manager on the host: install checks, the fork/exec lifecycle, binding of devices.
  * Built with -DHARMONY_PLUGIN_ROOT under the build folder (tests/suite.d/27-plugins.sh). */
@@ -33,6 +34,17 @@ cJSON *config_store_devices_copy(void) {
     cJSON *obj = cJSON_Parse(txt);
     free(txt);
     return obj;
+}
+/* No sharing here: a snapshot is a tree of its own */
+const cJSON *config_store_devices_acquire(cfg_snap_t **snap) {
+    cJSON *root = config_store_devices_copy();
+    *snap = (cfg_snap_t *)root;
+    return root;
+}
+const cJSON *config_store_devices_acquire_now(cfg_snap_t **snap) { return config_store_devices_acquire(snap); }
+void config_store_release(cfg_snap_t **snap) {
+    cJSON_Delete((cJSON *)*snap);
+    *snap = NULL;
 }
 
 static void write_file(const char *path, const char *text, int exec) {
@@ -1194,6 +1206,57 @@ int main(void) {
     assert(plugin_mgr_uninstall("crashy") == 0);
     unlink("/tmp/test_crashy.tar.gz");
     printf("[+] Crash reaped, watchdog backoff, stop-by-request respected.\n");
+
+    /* 14b. At init a plugin starts for a device, or when its manifest says it works without one */
+    {
+        static const char *const extra[][2] = {
+            { "a-idle", "" }, { "a-events", ", \"events\": [\"activity_state\"]" }, { "a-apps", ", \"apps\": true" },
+            { "a-needs", ", \"needs\": [\"ipv6\"]" }, { "a-auto", ", \"autostart\": true" },
+        };
+        enum { N = sizeof(extra) / sizeof(extra[0]) };
+        for (int i = 0; i < N; i++) {
+            char path[256], text[512];
+            snprintf(path, sizeof(path), "mkdir -p " ROOT "/plugins/%s/bin", extra[i][0]);
+            sh(path);
+            snprintf(path, sizeof(path), ROOT "/plugins/%s/manifest.json", extra[i][0]);
+            snprintf(text, sizeof(text), "{\"id\": \"%s\", \"version\": \"1\", \"platform\": \"any\", \"entrypoint\": \"bin/drv\"%s}",
+                     extra[i][0], extra[i][1]);
+            write_file(path, text, 0);
+            snprintf(path, sizeof(path), ROOT "/plugins/%s/bin/drv", extra[i][0]);
+            write_file(path, "#!/bin/sh\nexec sleep 308\n", 1);
+        }
+        assert(plugin_mgr_init() == 0);
+        plugin_mgr_watchdog_tick();
+        for (int i = 0; i < N; i++) {
+            if (plugin_mgr_is_running(extra[i][0]) != (i > 0)) fprintf(stderr, "%s\n", extra[i][0]);
+            assert(plugin_mgr_is_running(extra[i][0]) == (i > 0));
+            assert(installed_field(extra[i][0], "unused") == (i == 0));
+        }
+        /* started by hand it is kept up, also after a crash */
+        assert(plugin_mgr_start("a-idle") == 0 && installed_field("a-idle", "unused") == 0);
+        kill(installed_field("a-idle", "pid"), SIGKILL);
+        for (int i = 0; i < 100 && plugin_mgr_is_running("a-idle"); i++) usleep(20000);
+        assert(!plugin_mgr_is_running("a-idle") && installed_field("a-idle", "unused") == 0);
+        plugin_mgr_watchdog_tick();
+        assert(plugin_mgr_is_running("a-idle"));
+        plugin_mgr_stop("a-idle");
+        /* a device saved after the start of the Hub starts it at once, also by a command without a code */
+        assert(plugin_mgr_init() == 0);
+        plugin_mgr_devices_changed();
+        assert(!plugin_mgr_is_running("a-idle"));
+        unlink(RUN "/a-idle.stopped");
+        plugin_mgr_devices_changed();
+        assert(!plugin_mgr_is_running("a-idle"));
+        write_file(ROOT "/config/devices.json", "{\"devices\": [{\"id\": \"tv\", \"type\": \"ir\", \"commands\":"
+                   " [{\"name\": \"Power\", \"raw\": \"PLUGIN:a-idle\"}]},"
+                   " {\"id\": \"r1\", \"name\": \"Roku\", \"plugin\": \"test-roku\"}]}", 0);
+        plugin_mgr_devices_changed();
+        assert(plugin_mgr_is_running("a-idle"));
+        assert(!plugin_mgr_is_in_use_by_device("a-idl", NULL, 0) && plugin_mgr_is_in_use_by_device("a-idle", NULL, 0));
+        write_file(ROOT "/config/devices.json", "{\"devices\": [{\"id\": \"r1\", \"name\": \"Roku\", \"plugin\": \"test-roku\"}]}", 0);
+        for (int i = 0; i < N; i++) assert(plugin_mgr_uninstall(extra[i][0]) == 0);
+    }
+    printf("[+] Init starts what a device, events, apps, needs or autostart asks for; a new device starts its plugin.\n");
 
     /* 15. A plugin left by a killed hub_daemon (not our child, HARMONY_PLUGIN_ID in its
      * environment) is stopped at init. A program started by hand in the plugin folder is no

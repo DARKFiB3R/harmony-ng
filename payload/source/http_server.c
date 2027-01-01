@@ -129,7 +129,7 @@ static void static_cache_drop(struct static_cache_entry *e) {
 }
 
 /* Remember the last seen stats for /index.html and /app/index.html outside g_static_cache so a
- * page that is streamed (too large for the small-Hub limit, or crowded out of the 256 KB cap)
+ * page that is streamed (too large for the small-Hub limit, or crowded out of the total cap)
  * still drops stale bundle entries when replaced. Indexed by [page][is_gzip]. */
 struct static_page_stamp {
     int valid;

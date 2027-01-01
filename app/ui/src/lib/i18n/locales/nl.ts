@@ -1527,6 +1527,7 @@ const nl: Catalog = {
     state_disabled: 'Uitgeschakeld',
     state_incompatible: 'Update nodig',
     state_on_demand: 'Op aanvraag',
+    state_unused: 'Niet gebruikt door een apparaat',
     version: 'Versie {version}',
     restarts: {
       one: '{count} keer herstart',

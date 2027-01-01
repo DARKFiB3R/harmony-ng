@@ -77,6 +77,9 @@ void plugin_mgr_watchdog_tick(void);
    log size cap. Never waits. */
 void plugin_mgr_tick(void);
 
+/* After devices.json was saved: starts the plugins that a device now uses for the first time */
+void plugin_mgr_devices_changed(void);
+
 /* Returns cJSON array of all installed plugins, their status, manifest, and device_definition */
 cJSON *plugin_mgr_get_installed_json(void);
 

@@ -1540,6 +1540,7 @@ const de: Catalog = {
     state_disabled: 'Deaktiviert',
     state_incompatible: 'Update nötig',
     state_on_demand: 'Bei Bedarf',
+    state_unused: 'Von keinem Gerät verwendet',
     version: 'Version {version}',
     restarts: {
       one: '{count}-mal neu gestartet',
