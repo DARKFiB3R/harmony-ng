@@ -6,6 +6,7 @@
 #include "remote_ir.h"
 #include "harmony_version.h"
 #include "remote_plugin_app.h"
+#include "remote_radio.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -64,6 +65,7 @@ int get_settings_sub_count(void) {
         case SETTINGS_VIEW_REBOOT:        return 2;
         case SETTINGS_VIEW_SUSPEND:       return 2;
         case SETTINGS_VIEW_IR_LEARN:      return ui_ir_learn_button_count();
+        case SETTINGS_VIEW_RADIO:         return 2;
         default: return 0;
     }
 }
@@ -83,13 +85,12 @@ static int settings_cat_h(int n) {
 #define SETTINGS_UPDATE_INFO_H 36
 
 /* Five to eight whole rows. Leave one pixel between neighbours and a little
- * more at the group boundaries. Theme has three pairs (choice, colours,
- * times). System groups pairing, logging and the clock above restart and reset. */
+ * more at the group boundaries. Theme has three pairs (choice, colours, times). */
 #define SETTINGS_GROUP_GAP 6
 
 static int settings_group(settings_subview_t page, int i) {
-    if (page == SETTINGS_VIEW_DISPLAY || page == SETTINGS_VIEW_ACTIVITIES || page == SETTINGS_VIEW_THEME_SCHEDULE) return 0;
-    if (page == SETTINGS_VIEW_SYSTEM) return i >= SETTINGS_SYSTEM_REBOOT;
+    if (page == SETTINGS_VIEW_DISPLAY || page == SETTINGS_VIEW_ACTIVITIES || page == SETTINGS_VIEW_THEME_SCHEDULE ||
+        page == SETTINGS_VIEW_SYSTEM) return 0;
     return i / 3;
 }
 
@@ -456,6 +457,14 @@ static void render_settings_reboot(void) {
     settings_decision(tr(STR_REBOOT_REMOTE_NOW), RGB_TEAL);
 }
 
+static void render_settings_radio(void) {
+    bool fast = remote_radio_is_fast();
+    settings_message(tr(STR_RADIO_SPEED), tr(fast ? STR_RADIO_IS_ON : STR_RADIO_GAIN),
+                     tr(fast ? STR_RADIO_BACK : STR_RADIO_IF_HUB), tr(STR_RADIO_ABOUT_A_MINUTE),
+                     tr(STR_RADIO_KEEP_BATTERY), RGB_YELLOW);
+    settings_decision(tr(fast ? STR_RADIO_RESTORE : STR_RADIO_INSTALL), RGB_TEAL);
+}
+
 static void render_settings_suspend(void) {
     uint64_t now = get_monotonic_ms();
     uint64_t elapsed = g_suspend_countdown_start_ms && now >= g_suspend_countdown_start_ms ?
@@ -772,7 +781,7 @@ static void render_settings_view(settings_subview_t page, int selected) {
         case SETTINGS_VIEW_SYSTEM: {
             const char *labels[SETTINGS_SYSTEM_COUNT] = {
                 tr(STR_RF_PAIRING_LINK), tr(STR_DEBUG_LOGGING), tr(STR_CLOCK_FORMAT), tr(STR_IR_LEARN),
-                tr(STR_REBOOT_REMOTE), tr(STR_FACTORY_RESET)
+                tr(STR_RADIO_SPEED), tr(STR_REBOOT_REMOTE), tr(STR_FACTORY_RESET)
             };
             /* Learn infrared: muted on a remote without a receiver it can use (a notice says so) */
             bool ir_rx = (remote_ir_caps() & RF_CAP_IR_RX) != 0;
@@ -780,21 +789,24 @@ static void render_settings_view(settings_subview_t page, int selected) {
             snprintf(values[SETTINGS_SYSTEM_HUB], sizeof(values[0]), "%s", tr(g_rf_link_connected ? STR_DETAIL_LINKED : STR_DETAIL_OPEN));
             snprintf(values[SETTINGS_SYSTEM_DEBUG], sizeof(values[0]), "%s", tr(g_debug_logging ? STR_DETAIL_ON : STR_DETAIL_OFF));
             snprintf(values[SETTINGS_SYSTEM_CLOCK], sizeof(values[0]), "%s", g_clock_format == CLOCK_FORMAT_12H ? "12h" : "24h");
+            const bool radio = remote_radio_supported(), radio_fast = remote_radio_is_fast();
+            snprintf(values[SETTINGS_SYSTEM_RADIO], sizeof(values[0]), "%s", tr(radio_fast ? STR_DETAIL_ON : STR_DETAIL_OFF));
             uint16_t cols[SETTINGS_SYSTEM_COUNT] = {
                 g_rf_link_connected ? RGB_TEAL : RGB_YELLOW,
                 g_debug_logging ? RGB_TEAL : RGB_TEXT_MUTED, RGB_TEAL, ir_rx ? RGB_TEAL : RGB_TEXT_MUTED,
-                RGB_TEAL, RGB_RED
+                radio && radio_fast ? RGB_TEAL : RGB_TEXT_MUTED, RGB_TEAL, RGB_RED
             };
             static const setting_icon_t icons[SETTINGS_SYSTEM_COUNT] = {
                 { NULL, "pairing/connectHub" },
                 { "settings/log", "header/charging" },
                 { NULL, "commands/145" },
                 { "settings/infrared", "footer/devices" },
+                { "settings/motion", "footer/flip" },
                 { NULL, "home/power_icon" },
                 { "settings/restore", "footer/close" },
             };
             const setting_control_t controls[SETTINGS_SYSTEM_COUNT] = {
-                SUBPAGE, toggle(g_debug_logging), VALUE, SUBPAGE, SUBPAGE, SUBPAGE
+                SUBPAGE, toggle(g_debug_logging), VALUE, SUBPAGE, SUBPAGE, SUBPAGE, SUBPAGE
             };
             render_settings_items(page, selected, tr(STR_CAT_SYSTEM), SETTINGS_SYSTEM_COUNT, labels, values, cols, icons, controls);
             break;
@@ -804,6 +816,9 @@ static void render_settings_view(settings_subview_t page, int selected) {
             break;
         case SETTINGS_VIEW_REBOOT:
             render_settings_reboot();
+            break;
+        case SETTINGS_VIEW_RADIO:
+            render_settings_radio();
             break;
         case SETTINGS_VIEW_SUSPEND:
             render_settings_suspend();
@@ -837,6 +852,9 @@ settings_subview_t settings_parent(int *row) {
             return SETTINGS_VIEW_POWER;
         case SETTINGS_VIEW_IR_LEARN:
             *row = SETTINGS_SYSTEM_IR_LEARN;
+            return SETTINGS_VIEW_SYSTEM;
+        case SETTINGS_VIEW_RADIO:
+            *row = SETTINGS_SYSTEM_RADIO;
             return SETTINGS_VIEW_SYSTEM;
         case SETTINGS_VIEW_THEME_PICKER:
             *row = settings_theme_picker_row();

@@ -5,6 +5,7 @@
 #include "remote_state.h"
 #include "remote_fb.h"
 #include "remote_power.h"
+#include "remote_radio.h"
 #include "remote_config.h"
 #include "remote_rf.h"
 #include "mfg_id.h"
@@ -568,6 +569,7 @@ int main(int argc, char **argv) {
                     g_deep_standby_min, g_timeout_seconds);
 
     bool do_pairing = false;
+    int radio = -1;
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--no-touch") == 0) {
             g_touch_enabled = false;
@@ -575,6 +577,8 @@ int main(int argc, char **argv) {
         if (strcmp(argv[i], "--no-gyro") == 0)   g_gyro_enabled = false;
         if (strcmp(argv[i], "--no-cap") == 0)    g_cap_buttons_enabled = false;
         if (strcmp(argv[i], "--blank") == 0)     g_screen_on = false;
+        if (strcmp(argv[i], RADIO_FAST_OPTION) == 0)  radio = 1;
+        if (strcmp(argv[i], RADIO_STOCK_OPTION) == 0) radio = 0;
         if (strcmp(argv[i], "--pair") == 0)      do_pairing = true;
         if (strcmp(argv[i], "--no-screen") == 0) g_no_screen_mode = true;
     }
@@ -637,6 +641,8 @@ int main(int argc, char **argv) {
             init_gyro_interrupt();
         }
     }
+
+    remote_radio_run(radio);
 
     /*
      * EXCLUSIVE SPI ACCESS REQUIREMENT:

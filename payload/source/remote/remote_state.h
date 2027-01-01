@@ -134,7 +134,8 @@ typedef enum {
     SETTINGS_VIEW_SUSPEND,
     SETTINGS_VIEW_THEME_SCHEDULE,
     SETTINGS_VIEW_THEME_PICKER,
-    SETTINGS_VIEW_IR_LEARN       /* System > Learn infrared (remote_ui_ir_learn.c) */
+    SETTINGS_VIEW_IR_LEARN,      /* System > Learn infrared (remote_ui_ir_learn.c) */
+    SETTINGS_VIEW_RADIO          /* System > Faster radio (remote_radio.h) */
 } settings_subview_t;
 
 
