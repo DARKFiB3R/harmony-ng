@@ -40,7 +40,7 @@ SCRIPT = REPO_DIR / "payload" / "scripts" / "update.sh"
 # /proc/mtd up to its first partition, of a Hub with U-Boot-NG: without it an update writes no system
 # image (kernel6_needs_uboot_ng)
 NG_MTD = 'dev:    size   erasesize  name\nmtd0: 00050000 00010000 "u-boot-ng"\n'
-GATE = ("net_dl_drop", "download_big", "store_root", "is_pro_2400", "kernel6_root_name", "kernel6_in_flash", "kernel6_in_release", "has_uboot_ng", "kernel6_needs_uboot_ng", "tests_dev_builds",
+GATE = ("net_dl_drop", "unpack_scripts", "download_big", "store_root", "is_pro_2400", "kernel6_root_name", "kernel6_in_flash", "kernel6_in_release", "has_uboot_ng", "kernel6_needs_uboot_ng", "tests_dev_builds",
         "version_fields")
 
 

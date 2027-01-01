@@ -95,6 +95,17 @@ def package_remote(ota_tar: Path, remote_bin: Path) -> None:
 PLATFORMS = ("v4", "v4-time64")
 
 
+def add_script_folders(tar: tarfile.TarFile) -> None:
+    """Entries for scripts/ and config/ themselves: update.sh of v4.9.0 unpacks the two by name on a
+    32 MB Hub, and BusyBox tar ends with an error ("not found in archive") without them."""
+    for name in ("scripts", "config"):
+        info = tarfile.TarInfo(name)
+        info.type = tarfile.DIRTYPE
+        info.mode = 0o755
+        info.mtime = int(time.time())
+        tar.addfile(info)
+
+
 def shared_package_missing(signed: bool, platform) -> None:
     """No shared-library remote_ui in the build. Only a v4-time64 build has one
     (build/compile_all.sh); a release of that platform without it would send every remote the
@@ -364,6 +375,7 @@ def package_ota(output_dir: Path, version: str, ota_installable: bool = True, ch
         # Version
         ver_file = (output_dir / "v2" / "VERSION") if (major >= 2 and (output_dir / "v2" / "VERSION").exists()) else (output_dir / "VERSION")
         tar.add(ver_file, arcname="VERSION")
+        add_script_folders(tar)
         # Binaries
         # BusyBox and dropbear are the Linux 6.18 root file system's (build/build_rootfs6.sh)
         for bname in HUB_BINARIES:
@@ -447,6 +459,7 @@ def package_ota(output_dir: Path, version: str, ota_installable: bool = True, ch
     # Small scripts + config bundle for low-RAM modular updates (avoids downloading hub_ota.tar.gz)
     scripts_tar = output_dir / "scripts.tar.gz"
     with tarfile.open(scripts_tar, "w:gz") as star:
+        add_script_folders(star)
         scripts_dir = REPO_ROOT / "payload" / "scripts"
         if scripts_dir.is_dir():
             for f in sorted(scripts_dir.iterdir()):
