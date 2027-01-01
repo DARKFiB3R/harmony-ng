@@ -173,7 +173,27 @@ static const char * const g_remote_strings[STR_COUNT][REMOTE_LANG_COUNT] = {
     /* STR_DISPLAY_THEME */
     { "Themes", "Designs", "Themes", "Thema's", "Temas", "Temi", "ערכות נושא" },
     /* STR_HOME_LAYOUT */
-    { "Home layout", "Startseite", "Accueil", "Startscherm", "Inicio", "Home", "פריסת הבית" },
+    { "Layout", "Layout", "Disposition", "Indeling", "Diseño", "Layout", "פריסה" },
+    /* STR_HOME_SCREEN_STYLE */
+    { "Home screen", "Startseite", "Accueil", "Startscherm", "Inicio", "Home", "מסך הבית" },
+    /* STR_HOME_STYLE_THEME_DEFAULT */
+    { "Theme default", "Designstandard", "Selon le thème", "Themastandaard", "Según el tema", "Come da tema", "לפי ערכה" },
+    /* STR_HOME_STYLE_GRAPHIC_TILES */
+    { "Graphic Tiles", "Grafikkacheln", "Tuiles graphiques", "Grafische tegels", "Mosaicos", "Riquadri grafici", "אריחים גרפיים" },
+    /* STR_INSIDE_ACTIVITY */
+    { "Inside an activity", "In einer Aktivität", "Dans une activité", "In een activiteit", "En una actividad", "In un'attività", "בתוך פעילות" },
+    /* STR_GRID_LARGE_LABELS */
+    { "Large labels", "Grosse Texte", "Grands libellés", "Grote labels", "Etiquetas grandes", "Etichette grandi", "תוויות גדולות" },
+    /* STR_GRID_SIDE_LABEL */
+    { "Icon beside label", "Symbol neben Text", "Texte à droite", "Pictogram naast label", "Icono al lado", "Icona a lato", "סמל לצד תווית" },
+    /* STR_GRID_BELOW_LABEL */
+    { "Icon above label", "Symbol über Text", "Texte en dessous", "Pictogram boven label", "Icono encima", "Icona in alto", "סמל מעל תווית" },
+    /* STR_GRID_ICONS_ONLY */
+    { "Icons only", "Nur Symbole", "Symboles seuls", "Alleen pictogrammen", "Solo iconos", "Solo icone", "סמלים בלבד" },
+    /* STR_GRID_SIZE */
+    { "Grid size", "Raster", "Grille", "Raster", "Cuadrícula", "Griglia", "גודל רשת" },
+    /* STR_SHOW_FOOTER */
+    { "Show footer", "Fussleiste", "Barre du bas", "Voetbalk", "Barra inferior", "Barra in basso", "סרגל תחתון" },
     /* STR_CLEAN_WAKE */
     { "Clean Wake", "Sauberes Aufwachen", "Reveil sans neige", "Schoon ontwaken", "Encendido limpio", "Risveglio pulito", "הדלקה חלקה" },
     /* STR_FONT_SIZE */

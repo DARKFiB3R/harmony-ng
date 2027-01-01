@@ -36,6 +36,7 @@ static void extract_fmt_sig(const char *s, char *out, size_t cap) {
 #define L_es (1u << REMOTE_LANG_ES)
 #define L_it (1u << REMOTE_LANG_IT)
 static const struct { remote_str_id_t id; unsigned langs; } s_same_as_en[] = {
+    { STR_HOME_LAYOUT, L_de | L_it },
     { STR_NO_HUB, L_it },
     { STR_TAB_ACT, L_fr | L_nl | L_es },
     { STR_TAB_CMD, L_fr | L_es | L_it },

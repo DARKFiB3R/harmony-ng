@@ -54,7 +54,8 @@ static struct { int y, h; } s_card[MAX_CARDS];
 static int s_cards;
 
 static void record_target(int x, int y, int w, int h) {
-    if (x == 8 && w == FB_WIDTH - 16 && s_cards < MAX_CARDS) {
+    int margin = g_settings_subview == SETTINGS_VIEW_HOME_LAYOUT ? 6 : 8;
+    if (x == margin && w == FB_WIDTH - 2 * margin && s_cards < MAX_CARDS) {
         s_card[s_cards].y = y;
         s_card[s_cards].h = h;
         s_cards++;
@@ -69,6 +70,12 @@ void __real_ui_row(int x, int y, int w, int h, bool focus, bool press, bool rule
 void __wrap_ui_row(int x, int y, int w, int h, bool focus, bool press, bool rule) {
     record_target(x, y, w, h);
     __real_ui_row(x, y, w, h, focus, press, rule);
+}
+void __real_fb_round(int x, int y, int w, int h, int radius, uint16_t top, uint16_t bottom);
+void __wrap_fb_round(int x, int y, int w, int h, int radius, uint16_t top, uint16_t bottom) {
+    if (g_settings_subview == SETTINGS_VIEW_HOME_LAYOUT && radius == 5)
+        record_target(x, y, w, h);
+    __real_fb_round(x, y, w, h, radius, top, bottom);
 }
 
 /* ---- the key lights a tap writes ---- */
@@ -90,7 +97,7 @@ void __wrap_execute_settings_action(int idx) {
 static const char *page_name(int v) {
     if (v == -1) return "OTA";
     static const char *names[] = { "categories", "config", "display", "touch", "power", "system", "update",
-                                   "factory reset", "reboot", "suspend", "schedule", "theme picker" };
+                                   "factory reset", "reboot", "suspend", "layout", "schedule", "theme picker" };
     return v >= 0 && v < (int)(sizeof(names) / sizeof(names[0])) ? names[v] : "?";
 }
 
@@ -329,7 +336,7 @@ static void check_return(settings_subview_t parent, int item, settings_subview_t
             if (g_factory_reset_stage != 1 || g_selected_sub_item != 0) s_fail = 1;
         }
         if (keys[i]) handle_navigation_key(keys[i], 1);
-        else if (child == SETTINGS_VIEW_THEME_SCHEDULE || child == SETTINGS_VIEW_THEME_PICKER) ui_go_back();
+        else if (child == SETTINGS_VIEW_HOME_LAYOUT || child == SETTINGS_VIEW_THEME_SCHEDULE || child == SETTINGS_VIEW_THEME_PICKER) ui_go_back();
         else __real_execute_settings_action(0);
         if (g_current_view != VIEW_SETTINGS || g_settings_subview != parent ||
             g_selected_sub_item != item || g_factory_reset_stage || g_suspend_countdown_start_ms) {
@@ -352,6 +359,39 @@ static void put_power_source(const char *source) {
     }
     fputs(source, f);
     fclose(f);
+}
+
+static void check_grid_pickers(void) {
+    const struct {
+        int item, choice, grid;
+        settings_subview_t view;
+    } cases[] = {
+        {SETTINGS_HOME_GRID, 3, RF_GRID_3X5, SETTINGS_VIEW_HOME_GRID}
+    };
+    g_current_view = VIEW_SETTINGS;
+    g_home_grid = RF_GRID_DEFAULT;
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+        g_settings_subview = SETTINGS_VIEW_HOME_LAYOUT;
+        __real_execute_settings_action(cases[i].item);
+        int x = 0, y = 0;
+        for (y = 0; y < FB_HEIGHT; ++y) {
+            for (x = 0; x < FB_WIDTH; ++x)
+                if (settings_item_at(x, y) == cases[i].choice) break;
+            if (x < FB_WIDTH) break;
+        }
+        if (g_settings_subview != cases[i].view || y == FB_HEIGHT ||
+            settings_item_at(FB_WIDTH / 2 - 1, y) >= 0) {
+            fprintf(stderr, "Grid picker did not expose separate preset targets\n");
+            s_fail = 1;
+            continue;
+        }
+        __real_execute_settings_action(settings_item_at(x, y));
+        if (g_home_grid != cases[i].grid || g_settings_subview != SETTINGS_VIEW_HOME_LAYOUT ||
+            g_selected_sub_item != cases[i].item) {
+            fprintf(stderr, "Grid picker changed the wrong layout or return focus\n");
+            s_fail = 1;
+        }
+    }
 }
 
 static bool drawn(const char *text) {
@@ -419,10 +459,12 @@ int main(void) {
         s_fail = 1;
     }
     s_pass_actions = true;
+    check_grid_pickers();
     snprintf(g_battery_info.powersource, sizeof(g_battery_info.powersource), "%s", "usb");
     for (int paired = 0; paired <= 1; paired++) {
         g_pairing_state = paired ? 2 : 0;
         check_return(SETTINGS_VIEW_POWER, SETTINGS_POWER_SUSPEND_ITEM, SETTINGS_VIEW_SUSPEND);
+        check_return(SETTINGS_VIEW_DISPLAY, SETTINGS_DISPLAY_LAYOUT, SETTINGS_VIEW_HOME_LAYOUT);
         check_return(SETTINGS_VIEW_DISPLAY, SETTINGS_DISPLAY_THEME, SETTINGS_VIEW_THEME_SCHEDULE);
         /* Back restores the source row for each entry into the picker. */
         check_return(SETTINGS_VIEW_THEME_SCHEDULE, SETTINGS_COLOUR, SETTINGS_VIEW_THEME_PICKER);

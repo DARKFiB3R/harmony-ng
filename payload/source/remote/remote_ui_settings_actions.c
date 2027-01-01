@@ -44,6 +44,14 @@ static void restart_remote_ui(char *option) {
     exit(143);
 }
 
+static void apply_home_layout(int layout) {
+    g_home_layout = layout;
+    home_scroll_cancel();
+    list_scroll_cancel();
+    g_selected_activity = 0;
+    home_select_running();
+}
+
 static void execute_remote_reboot(void) {
     /* The power source as it is now: a reboot on battery switches the remote off */
     bool docked = remote_on_external_power();
@@ -180,6 +188,53 @@ void execute_settings_action(int idx) {
         return;
     }
 
+    if (g_settings_subview == SETTINGS_VIEW_HOME_LAYOUT) {
+        switch (idx) {
+            case SETTINGS_HOME_LAYOUT:
+                g_settings_subview = SETTINGS_VIEW_HOME_STYLE;
+                g_selected_sub_item = g_home_layout;
+                break;
+            case SETTINGS_HOME_GRID:
+                g_settings_subview = SETTINGS_VIEW_HOME_GRID;
+                g_selected_sub_item = g_home_grid >= RF_GRID_1X2 && g_home_grid <= RF_GRID_3X5
+                    ? g_home_grid - RF_GRID_1X2 : 0;
+                break;
+            case SETTINGS_ROW_HEIGHT:
+                g_settings_subview = SETTINGS_VIEW_ROW_HEIGHT;
+                g_selected_sub_item = g_row_size;
+                break;
+            case SETTINGS_HOME_FOOTER:
+                apply_home_footer((g_home_footer + 1) % RF_FOOTER_COUNT);
+                save_settings_conf();
+                break;
+            default: break;
+        }
+        return;
+    }
+
+    if (g_settings_subview == SETTINGS_VIEW_HOME_STYLE || g_settings_subview == SETTINGS_VIEW_HOME_GRID ||
+        g_settings_subview == SETTINGS_VIEW_ROW_HEIGHT) {
+        if (idx < 0 || idx >= get_settings_sub_count()) return;
+        switch (g_settings_subview) {
+            case SETTINGS_VIEW_HOME_STYLE:
+                apply_home_layout(idx);
+                break;
+            case SETTINGS_VIEW_HOME_GRID:
+                g_home_grid = RF_GRID_1X2 + idx;
+                apply_home_layout(HOME_LAYOUT_GRID);
+                break;
+            case SETTINGS_VIEW_ROW_HEIGHT:
+                g_row_size = idx;
+                list_scroll_cancel();
+                break;
+            default:
+                return;
+        }
+        save_settings_conf();
+        settings_go_back();
+        return;
+    }
+
     if (g_settings_subview == SETTINGS_VIEW_DISPLAY) {
         switch (idx) {
             case SETTINGS_DISPLAY_BRIGHTNESS:
@@ -212,10 +267,8 @@ void execute_settings_action(int idx) {
                 save_settings_conf();
                 break;
             case SETTINGS_DISPLAY_LAYOUT:
-                g_home_layout = (g_home_layout + 1) % HOME_LAYOUT_COUNT;
-                g_selected_activity = 0;
-                home_select_running();
-                save_settings_conf();
+                g_settings_subview = SETTINGS_VIEW_HOME_LAYOUT;
+                g_selected_sub_item = 0;
                 break;
             case SETTINGS_DISPLAY_THEME:
                 g_settings_subview = SETTINGS_VIEW_THEME_SCHEDULE;

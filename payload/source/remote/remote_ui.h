@@ -194,6 +194,8 @@ bool home_scrolls_continuously(void);
 int home_row_items(void);
 int home_grid_rows(void);
 int home_grid_pitch(void);
+/* Columns and rows of an RF_GRID_ size */
+void ui_grid_dims(int grid, int *columns, int *rows);
 /* The bottom of the home page's content, above the page dots and any footer */
 int home_page_bottom(void);
 /* Shows the running activity's page in the carousel */
@@ -448,6 +450,10 @@ int settings_theme_picker_row(void);
 const char *settings_theme_choice(int idx);
 #define SETTINGS_PICKER_PAGE 8
 /* Keep the drawn order, actions and return focus in agreement. */
+enum {
+    SETTINGS_HOME_LAYOUT, SETTINGS_HOME_GRID, SETTINGS_ROW_HEIGHT,
+    SETTINGS_HOME_FOOTER, SETTINGS_HOME_COUNT
+};
 enum {
     SETTINGS_DISPLAY_BRIGHTNESS, SETTINGS_DISPLAY_TIMEOUT, SETTINGS_DISPLAY_KEYS,
     SETTINGS_DISPLAY_KEYS_LEVEL,

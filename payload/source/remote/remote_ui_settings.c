@@ -54,6 +54,10 @@ int get_settings_sub_count(void) {
     switch (g_settings_subview) {
         case SETTINGS_VIEW_CATEGORIES: return settings_category_count();
         case SETTINGS_VIEW_ACTIVITIES: return app_page_name() ? 8 : 7;
+        case SETTINGS_VIEW_HOME_LAYOUT: return SETTINGS_HOME_COUNT;
+        case SETTINGS_VIEW_HOME_STYLE: return HOME_LAYOUT_COUNT;
+        case SETTINGS_VIEW_HOME_GRID: return 4;
+        case SETTINGS_VIEW_ROW_HEIGHT: return ROW_SIZE_COUNT;
         case SETTINGS_VIEW_DISPLAY:    return SETTINGS_DISPLAY_COUNT;
         case SETTINGS_VIEW_THEME_SCHEDULE: return SETTINGS_THEME_COUNT;
         case SETTINGS_VIEW_THEME_PICKER: return s_preview_count;
@@ -87,19 +91,29 @@ static int settings_cat_h(int n) {
 /* Five to eight whole rows. Leave one pixel between neighbours and a little
  * more at the group boundaries. Theme has three pairs (choice, colours, times). */
 #define SETTINGS_GROUP_GAP 6
+#define LAYOUT_GROUP_HEADING 17
+#define LAYOUT_MARGIN 6
+#define LAYOUT_GAP 4
 
 static int settings_group(settings_subview_t page, int i) {
+    if (page == SETTINGS_VIEW_HOME_LAYOUT) return i >= SETTINGS_ROW_HEIGHT;
     if (page == SETTINGS_VIEW_DISPLAY || page == SETTINGS_VIEW_ACTIVITIES || page == SETTINGS_VIEW_THEME_SCHEDULE ||
         page == SETTINGS_VIEW_SYSTEM) return 0;
     return i / 3;
 }
 
 static int settings_list_height(settings_subview_t page, int count) {
+    if (page == SETTINGS_VIEW_HOME_LAYOUT)
+        return (ui_content_bottom() - SETTINGS_LIST_Y - 9 - 2 * LAYOUT_GROUP_HEADING -
+                (count - 1) * LAYOUT_GAP) / count;
     int gaps = count - 1 + settings_group(page, count - 1) * SETTINGS_GROUP_GAP;
     return (FB_HEIGHT - 5 - (SETTINGS_LIST_Y + 4) - gaps) / count;
 }
 
 static int settings_list_y(settings_subview_t page, int i, int height) {
+    if (page == SETTINGS_VIEW_HOME_LAYOUT)
+        return SETTINGS_LIST_Y + 4 + i * (height + LAYOUT_GAP) +
+               (1 + settings_group(page, i)) * LAYOUT_GROUP_HEADING;
     return SETTINGS_LIST_Y + 4 + i * (height + 1) + settings_group(page, i) * SETTINGS_GROUP_GAP;
 }
 
@@ -125,9 +139,29 @@ static picker_rect_t picker_rect(int i) {
                             single ? FB_WIDTH - 16 : pair - 12, 54 };
 }
 
+static picker_rect_t grid_picker_rect(int i) {
+    const int gap = LAYOUT_GAP, margin = LAYOUT_MARGIN;
+    const int top = SETTINGS_LIST_Y + 4;
+    int bottom = ui_content_bottom() - 5;
+    const int across = 2;
+    int w = (FB_WIDTH - 2 * margin - (across - 1) * gap) / across;
+    int h = (bottom - top - gap) / 2;
+    int column = remote_lang_is_rtl() ? across - 1 - i % across : i % across;
+    return (picker_rect_t){margin + column * (w + gap), top + (i / across) * (h + gap), w, h};
+}
+
 int settings_item_at(int x, int y) {
     int n = get_settings_sub_count();
     if (!n) return -1;
+    if (g_settings_subview == SETTINGS_VIEW_HOME_LAYOUT &&
+        (x < LAYOUT_MARGIN || x >= FB_WIDTH - LAYOUT_MARGIN)) return -1;
+    if (g_settings_subview == SETTINGS_VIEW_HOME_GRID) {
+        for (int i = 0; i < n; i++) {
+            picker_rect_t r = grid_picker_rect(i);
+            if (x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) return i;
+        }
+        return -1;
+    }
     if (g_settings_subview == SETTINGS_VIEW_THEME_PICKER) {
         int first = g_selected_sub_item / SETTINGS_PICKER_PAGE * SETTINGS_PICKER_PAGE;
         for (int i = first; i < n && i < first + SETTINGS_PICKER_PAGE; i++) {
@@ -261,6 +295,113 @@ static void setting_heading(const char *text) {
     ui_back_heading(text, FB_WIDTH);
 }
 
+static const char *const grid_sizes[] = {
+    NULL, "1 × 2", "1 × 3", "2 × 3", "3 × 5", "1 × 1", "2 × 2", "2 × 4",
+    "1 × 4", "1 × 5", "2 × 1", "2 × 5", "3 × 1", "3 × 2", "3 × 3", "3 × 4"
+};
+
+static const remote_str_id_t grid_captions[] = {
+    STR_GRID_LARGE_LABELS, STR_GRID_SIDE_LABEL, STR_GRID_BELOW_LABEL, STR_GRID_ICONS_ONLY
+};
+static const remote_str_id_t home_styles[] = {
+    STR_HOME_STYLE_THEME_DEFAULT, STR_DETAIL_LIST, STR_HOME_STYLE_GRAPHIC_TILES, STR_DETAIL_CAROUSEL
+};
+
+static void layout_card(picker_rect_t r, bool selected) {
+    bool down = ui_pressed(r.x, r.y, r.w, r.h);
+    uint16_t border = selected || down ? RGB_TEAL : RGB_CARD_BORDER;
+    uint16_t face = selected ? RGB_CARD_SEL : RGB_CARD;
+    if (down) face = fb_mix(face, RGB_TEAL, 10);
+    fb_round(r.x, r.y, r.w, r.h, 5, border, border);
+    fb_round(r.x + 1, r.y + 1, r.w - 2, r.h - 2, 4, face, face);
+}
+
+static void render_layout(int selected) {
+    static const remote_str_id_t labels[] = {
+        STR_HOME_SCREEN_STYLE, STR_GRID_SIZE, STR_ROW_SIZE, STR_SHOW_FOOTER
+    };
+    static const remote_str_id_t heights[] = { STR_FONT_NORMAL, STR_FONT_LARGE, STR_FONT_XLARGE };
+    static const setting_icon_t icons[] = {
+        { "controls/home", "footer/wiihome" },
+        { "settings/keypad", "footer/devices" },
+        { "settings/preferences", "footer/settings" },
+        { NULL, "footer/menu" }
+    };
+    char home_grid[96], row_height[96];
+    snprintf(home_grid, sizeof(home_grid), "%s", g_home_grid ? grid_sizes[g_home_grid] : tr(STR_DETAIL_THEME));
+    if (g_home_grid >= RF_GRID_1X2 && g_home_grid <= RF_GRID_3X5)
+        snprintf(home_grid, sizeof(home_grid), "%s · %s",
+                 grid_sizes[g_home_grid], tr(grid_captions[g_home_grid - RF_GRID_1X2]));
+    snprintf(row_height, sizeof(row_height), "%s · %s", tr(STR_DETAIL_LIST), tr(heights[g_row_size]));
+    const char *const values[] = {
+        tr(home_styles[g_home_layout]),
+        home_grid, row_height,
+        tr(g_home_footer == RF_FOOTER_THEME ? STR_DETAIL_THEME :
+           g_home_footer == RF_FOOTER_SHOW ? STR_DETAIL_ON : STR_DETAIL_OFF)
+    };
+    const font_aa_t *small = g_theme.font_main_base ? g_theme.font_main_base : &g_font_main;
+    bool rtl = remote_lang_is_rtl();
+    picker_rect_t r = {
+        .x = LAYOUT_MARGIN,
+        .w = FB_WIDTH - 2 * LAYOUT_MARGIN,
+        .h = settings_list_height(SETTINGS_VIEW_HOME_LAYOUT, SETTINGS_HOME_COUNT)
+    };
+    setting_heading(tr(STR_HOME_LAYOUT));
+    for (int i = 0; i < SETTINGS_HOME_COUNT; i++) {
+        r.y = settings_list_y(SETTINGS_VIEW_HOME_LAYOUT, i, r.h);
+        if (i == SETTINGS_HOME_LAYOUT || i == SETTINGS_ROW_HEIGHT) {
+            const char *group = tr(i == SETTINGS_HOME_LAYOUT ? STR_ACTIVITIES : STR_INSIDE_ACTIVITY);
+            ui_label(r.x + 4, r.y - LAYOUT_GROUP_HEADING, r.w - 8, LAYOUT_GROUP_HEADING,
+                     group, small, RGB_TEAL, false);
+        }
+        layout_card(r, i == selected && ui_local_focus());
+        bool icon = setting_icon(rtl ? r.x + r.w - 30 : r.x + 10,
+                                 r.y + (r.h - 20) / 2, 20, icons[i]);
+        int inset = icon ? 39 : 10;
+        int end = i == SETTINGS_HOME_FOOTER ? 10 : 23;
+        if (i != SETTINGS_HOME_FOOTER)
+            fb_chevron(rtl ? r.x + 12 : r.x + r.w - 12, r.y + r.h / 2, rtl, RGB_TEAL);
+        const font_aa_t *title = g_font_main.height + small->height + 3 <= r.h ? &g_font_main : small;
+        int top = r.y + (r.h - title->height - small->height - 1) / 2;
+        int x = r.x + (rtl ? end : inset);
+        int w = r.w - inset - end;
+        ui_label(x, top, w, title->height, tr(labels[i]), title, RGB_WHITE, false);
+        ui_label(x, top + title->height + 1, w, small->height, values[i], small, RGB_TEXT_MUTED, false);
+    }
+}
+
+static void render_grid_picker(int selected) {
+    setting_heading(tr(STR_GRID_SIZE));
+    for (int i = 0; i < 4; ++i) {
+        picker_rect_t r = grid_picker_rect(i);
+        int grid = RF_GRID_1X2 + i;
+        bool applied = g_home_grid == grid;
+        layout_card(r, applied || (ui_key_focus() && i == selected));
+        const font_aa_t *small = g_theme.font_main_base ? g_theme.font_main_base : &g_font_main;
+        int columns, rows;
+        ui_grid_dims(grid, &columns, &rows);
+        const char *caption = tr(grid_captions[i]);
+        int caption_h = small->height * (fb_text_width_aa(caption, small) > r.w - 6 ? 2 : 1);
+        int diagram_h = r.h - g_font_main.height - caption_h - 14;
+        if (diagram_h > 53) diagram_h = 53;
+        if (diagram_h < 12) diagram_h = 12;
+        int diagram_w = 46, gap = 2;
+        int cell_w = (diagram_w - (columns - 1) * gap) / columns;
+        int cell_h = (diagram_h - (rows - 1) * gap) / rows;
+        int x = r.x + (r.w - columns * cell_w - (columns - 1) * gap) / 2;
+        int y = r.y + (r.h - diagram_h - g_font_main.height - caption_h - 5) / 2;
+        for (int row = 0; row < rows; ++row)
+            for (int col = 0; col < columns; ++col)
+                fb_fill_rect(x + col * (cell_w + gap), y + row * (cell_h + gap),
+                             cell_w, cell_h, applied ? RGB_TEAL : RGB_TEXT_MUTED);
+        y += diagram_h + 3;
+        ui_label(r.x + 3, y, r.w - 6, g_font_main.height + 1,
+                 grid_sizes[grid], &g_font_main, RGB_WHITE, true);
+        ui_label(r.x + 3, y + g_font_main.height + 2, r.w - 6, caption_h,
+                 caption, small, RGB_TEXT_MUTED, true);
+    }
+}
+
 static void render_theme_picker(void) {
     remote_str_id_t heading = s_picker_row == SETTINGS_DAY ? STR_THEME_DAY :
                               s_picker_row == SETTINGS_NIGHT ? STR_THEME_NIGHT : STR_THEME_MANUAL;
@@ -355,8 +496,9 @@ static void render_settings_items(settings_subview_t page, int selected, const c
     for (int i = 0; i < count; i++) {
         int y = settings_list_y(page, i, card_h);
         int cy = y + card_h / 2;
-        if (i && settings_group(page, i) != settings_group(page, i - 1))
+        if (i && settings_group(page, i) != settings_group(page, i - 1)) {
             fb_fill_rect(14, y - SETTINGS_GROUP_GAP / 2 - 1, FB_WIDTH - 28, 1, RGB_DIVIDER);
+        }
         setting_row(y, card_h, i == selected, true);
         bool icon = icons && setting_icon(rtl ? FB_WIDTH - 34 : 14, y + (card_h - 20)/2, 20, icons[i]);
         int inset = icon ? (glass ? 42 : 38) : 14;
@@ -655,6 +797,29 @@ static void render_settings_view(settings_subview_t page, int selected) {
                                   g_theme.glass_controls ? icons : NULL, controls);
             break;
         }
+        case SETTINGS_VIEW_HOME_LAYOUT:
+            render_layout(selected);
+            break;
+        case SETTINGS_VIEW_HOME_GRID:
+            render_grid_picker(selected);
+            break;
+        case SETTINGS_VIEW_HOME_STYLE:
+        case SETTINGS_VIEW_ROW_HEIGHT: {
+            bool home = page == SETTINGS_VIEW_HOME_STYLE;
+            const char *heights[] = { tr(STR_FONT_NORMAL), tr(STR_FONT_LARGE), tr(STR_FONT_XLARGE) };
+            int count = home ? HOME_LAYOUT_COUNT : ROW_SIZE_COUNT;
+            int current = home ? g_home_layout : g_row_size;
+            setting_heading(tr(home ? STR_HOME_SCREEN_STYLE : STR_ROW_SIZE));
+            int h = settings_list_height(page, count);
+            for (int i = 0; i < count; i++) {
+                picker_rect_t r = { LAYOUT_MARGIN, settings_list_y(page, i, h),
+                                    FB_WIDTH - 2 * LAYOUT_MARGIN, h };
+                layout_card(r, i == current || (ui_key_focus() && i == selected));
+                ui_label(r.x + 10, r.y, r.w - 20, r.h, home ? tr(home_styles[i]) : heights[i],
+                         &g_font_main, RGB_WHITE, false);
+            }
+            break;
+        }
         case SETTINGS_VIEW_DISPLAY: {
             const char *labels[SETTINGS_DISPLAY_COUNT] = {
                 tr(STR_DISPLAY_BRIGHTNESS), tr(STR_DISPLAY_TIMEOUT), tr(STR_BTN_BACKLIGHT),
@@ -695,6 +860,7 @@ static void render_settings_view(settings_subview_t page, int selected) {
             };
             const setting_control_t controls[SETTINGS_DISPLAY_COUNT] = {
                 [SETTINGS_DISPLAY_BRIGHTNESS] = BRIGHTNESS, [SETTINGS_DISPLAY_THEME] = SUBPAGE,
+                [SETTINGS_DISPLAY_LAYOUT] = SUBPAGE,
                 [SETTINGS_DISPLAY_SNAP_ROWS] = toggle(g_snap_rows)
             };
             render_settings_items(page, selected, tr(STR_CAT_DISPLAY), SETTINGS_DISPLAY_COUNT, labels, values, cols, icons, controls);
@@ -859,6 +1025,14 @@ settings_subview_t settings_parent(int *row) {
         case SETTINGS_VIEW_THEME_PICKER:
             *row = settings_theme_picker_row();
             return SETTINGS_VIEW_THEME_SCHEDULE;
+        case SETTINGS_VIEW_HOME_LAYOUT:
+            *row = SETTINGS_DISPLAY_LAYOUT;
+            return SETTINGS_VIEW_DISPLAY;
+        case SETTINGS_VIEW_HOME_STYLE:
+        case SETTINGS_VIEW_HOME_GRID:
+        case SETTINGS_VIEW_ROW_HEIGHT:
+            *row = SETTINGS_HOME_LAYOUT + (g_settings_subview - SETTINGS_VIEW_HOME_STYLE);
+            return SETTINGS_VIEW_HOME_LAYOUT;
         case SETTINGS_VIEW_THEME_SCHEDULE:
             *row = SETTINGS_DISPLAY_THEME;
             return SETTINGS_VIEW_DISPLAY;

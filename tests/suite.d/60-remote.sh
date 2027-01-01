@@ -86,7 +86,7 @@ rm -rf "$HAPTIC_DIR"
 # the Restart remote page follows the power source
 build_test -Wall -O2 -I"$REPO_ROOT/payload/source" -I"$REPO_ROOT/payload/source/remote" -o "$BUILD_DIR/test_remote_settings_screens" \
     "$SCRIPT_DIR/test_remote_settings_screens.c" "${REMOTE_TEST_SRCS[@]}" \
-    -Wl,--wrap=fb_draw_text_aa,--wrap=ui_row,--wrap=ui_key,--wrap=execute_settings_action,--wrap=blit_png_file,--wrap=update_btn_backlight -lpthread -lm
+    -Wl,--wrap=fb_draw_text_aa,--wrap=fb_round,--wrap=ui_row,--wrap=ui_key,--wrap=execute_settings_action,--wrap=blit_png_file,--wrap=update_btn_backlight -lpthread -lm
 SETTINGS_SCREENS_DIR="$(mktemp -d /tmp/hng_settings_screens.XXXXXX)"
 HARMONY_MOCK_DIR="$SETTINGS_SCREENS_DIR" LD_PRELOAD="$BUILD_DIR/libmock_hardware.so" "$BUILD_DIR/test_remote_settings_screens"
 rm -rf "$SETTINGS_SCREENS_DIR"

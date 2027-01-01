@@ -132,10 +132,14 @@ typedef enum {
     SETTINGS_VIEW_FACTORY_RESET,
     SETTINGS_VIEW_REBOOT,
     SETTINGS_VIEW_SUSPEND,
+    SETTINGS_VIEW_HOME_LAYOUT,
     SETTINGS_VIEW_THEME_SCHEDULE,
     SETTINGS_VIEW_THEME_PICKER,
     SETTINGS_VIEW_IR_LEARN,      /* System > Learn infrared (remote_ui_ir_learn.c) */
-    SETTINGS_VIEW_RADIO          /* System > Faster radio (remote_radio.h) */
+    SETTINGS_VIEW_RADIO,         /* System > Faster radio (remote_radio.h) */
+    SETTINGS_VIEW_HOME_STYLE,
+    SETTINGS_VIEW_HOME_GRID,
+    SETTINGS_VIEW_ROW_HEIGHT
 } settings_subview_t;
 
 

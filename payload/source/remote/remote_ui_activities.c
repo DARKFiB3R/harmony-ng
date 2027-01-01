@@ -340,6 +340,11 @@ static const uint8_t grid_dims[RF_GRID_COUNT][2] = {
     {1,4}, {1,5}, {2,1}, {2,5}, {3,1}, {3,2}, {3,3}, {3,4}
 };
 
+void ui_grid_dims(int grid, int *columns, int *rows) {
+    *columns = grid_dims[grid][0];
+    *rows = grid_dims[grid][1];
+}
+
 int home_row_items(void) {
     return home_layout_is_grid() ? grid_dims[g_home_grid][0] : 1;
 }
