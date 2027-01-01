@@ -71,13 +71,20 @@ and settings persistence. The synthetic walkthrough uses fictional activities.
 
 ## Optional list settings
 
-For footer navigation in list view, theme.json accepts integer pixel values
-`list_pitch` (72–80, default 72) and `footer_height` (28–44, default 28).
-Scheduled colour changes retain the manual theme's geometry. Grid geometry stays fixed.
+With footer navigation and List as the Home layout, these settings apply across
+the activity list, commands, device list and keypad as shown below. Choosing
+Grid or Carousel restores the standard geometry and captions on all pages.
 
-Set `spacious_list` to true with flat rows for a compact header, wider active
-icon background and full-width separators. Set `list_uppercase` for ASCII
-capitals. Set `wrap_first` to break activity names wider than two thirds of
-the label area at the first space when both lines fit. These flags default to false.
-Telephone keypads can supply both `key_digits` and `key_letters` in `fonts`.
-Oversized or missing faces fall back to the normal keypad.
+| Theme key | Values and default | Effect |
+| --- | --- | --- |
+| `list_pitch` | Integer 72–80 px, default 72 | Activity row height and target command row height. |
+| `footer_height` | Integer 28–44 px, default 28 | Sets the footer height and centres its icons on all footer pages. |
+| `spacious_list` | Boolean, default false | With flat rows, uses a compact header with page dots, full-width separators and a wider power target. |
+| `list_uppercase` | Boolean, default false | Capitalises ASCII and Latin-1 à–þ except ÷ in activity names, full-width flat or glass activity commands and compact header titles. Device names, device commands and menu items keep their case. |
+| `wrap_first` | Boolean, default false | Splits activity names wider than two thirds of the label area after the first word when both lines fit. Ignores leading and repeated spaces at the break. |
+| `fonts.key_digits` and `fonts.key_letters` | Optional font files, default unset | On telephone keypads in any layout, both faces must fit every key. Otherwise the entire pad uses the normal fonts. |
+
+Scheduled changes keep the manual pitch, footer height and spacious layout
+(including the flat rows it requires). Capitalisation, wrapping and keypad
+fonts follow the displayed theme. A package that requires any of these
+options can declare its [required features](REMOTE_PLUGINS.md) in `needs`.

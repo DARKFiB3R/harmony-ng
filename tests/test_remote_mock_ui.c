@@ -16,8 +16,55 @@
 #include "remote/remote_battery.h"
 #include "remote/remote_input.h"
 #include "remote/remote_power.h"
+#include "remote/remote_plugin.h"
 #include "remote/remote_rf.h"
 #include "remote/remote_rf_sync.h"
+
+static uint16_t reference_frame[FB_WIDTH * FB_HEIGHT];
+
+static void check_list_labels(void) {
+    const font_aa_t *f = &g_font_title;
+    int h = 74, w = 162;
+    assert(fb_text_width_aa("Watch Television", f) > w*2/3);
+    memset(g_backbuffer, 0, sizeof(g_backbuffer));
+    stock_label(0, 0, w, h, "  Watch  Television", RGB_WHITE, true);
+    memcpy(reference_frame, g_backbuffer, sizeof(reference_frame));
+    memset(g_backbuffer, 0, sizeof(g_backbuffer));
+    int top = (h - 2*f->height - 2)/2;
+    fb_draw_text_aa(0, top, "Watch", RGB_WHITE, f);
+    fb_draw_text_aa(0, top + f->height + 2, "Television", RGB_WHITE, f);
+    assert(!memcmp(reference_frame, g_backbuffer, sizeof(reference_frame)));
+
+    const char *labels[] = {"Go TV", "Tap again to confirm", "Go to a very long television name"};
+    for (int i = 0; i < 3; i++) {
+        memset(g_backbuffer, 0, sizeof(g_backbuffer));
+        stock_label(0, 0, w, h, labels[i], RGB_WHITE, i != 1);
+        memcpy(reference_frame, g_backbuffer, sizeof(reference_frame));
+        memset(g_backbuffer, 0, sizeof(g_backbuffer));
+        g_theme.wrap_first = false;
+        stock_label(0, 0, w, h, labels[i], RGB_WHITE, false);
+        g_theme.wrap_first = true;
+        assert(!memcmp(reference_frame, g_backbuffer, sizeof(reference_frame)));
+    }
+}
+
+static void check_phone_fonts(void) {
+    memset(g_backbuffer, 0, sizeof(g_backbuffer));
+    render_numpad_screen();
+    memcpy(reference_frame, g_backbuffer, sizeof(reference_frame));
+    g_theme.key_digits = &g_font_main;
+    g_theme.key_letters = &g_font_title;
+    memset(g_backbuffer, 0, sizeof(g_backbuffer));
+    render_numpad_screen();
+    assert(memcmp(reference_frame, g_backbuffer, sizeof(reference_frame)));
+    font_aa_t tall = g_font_title;
+    tall.height = 60;
+    g_theme.key_letters = &tall;
+    memset(g_backbuffer, 0, sizeof(g_backbuffer));
+    render_numpad_screen();
+    assert(!memcmp(reference_frame, g_backbuffer, sizeof(reference_frame))); /* including zero */
+    g_theme.key_digits = g_theme.key_letters = NULL;
+}
 
 static void tap(int x, int y) {
     g_touch_down_x = x;
@@ -1457,10 +1504,14 @@ int main(void) {
         mkdir("/data/themes", 0755);
         mkdir("/data/themes/example", 0755);
         g_theme_auto = false;
+        const char *needs[] = {"list.pitch", "list.spacious", "list.uppercase", "list.wrap_first",
+                               "footer.height", "fonts.keypad"};
+        for (size_t i = 0; i < sizeof(needs)/sizeof(*needs); i++) assert(remote_theme_need_ok(needs[i]));
+        assert(!remote_theme_need_ok("list.unknown"));
         const char *options[] = {
             "{\"list_pitch\":80.5,\"footer_height\":100,\"navigation\":true,\"rows\":[],\"keypad\":\"unknown\"}",
             "{\"rows\":\"flat\",\"list_pitch\":74,\"footer_height\":44,\"wrap_first\":true}",
-            "{\"keypad\":\"telephone\",\"footer_center\":\"help\"}",
+            "{\"list_pitch\":81,\"footer_height\":38.5,\"keypad\":\"telephone\",\"footer_center\":\"help\"}",
             "{\"navigation\":\"footer\",\"footer_center\":\"unknown\"}",
             "{\"navigation\":\"footer\",\"rows\":\"flat\",\"keypad\":\"telephone\",\"footer_center\":\"help\"}"
         };
@@ -1484,7 +1535,7 @@ int main(void) {
                     theme_apply_font_size(size);
                     int h = ui_list_row_h();
                     memset(g_backbuffer, 0, sizeof(g_backbuffer));
-                    stock_label(10, 60, 100, h, "Very long device name", RGB_WHITE);
+                    stock_label(10, 60, 100, h, "Very long device name", RGB_WHITE, false);
                     for (int y = 40; y < 60 + h + 20; y++) {
                         if (y >= 60 && y < 60 + h - 1) continue;
                         for (int x = 0; x < FB_WIDTH; x++) assert(!g_backbuffer[y * FB_WIDTH + x]);
@@ -1494,6 +1545,14 @@ int main(void) {
             }
             if (i >= 3) assert(numpad_key_at(120, STOCK_FOOTER_Y) == -1);
         }
+        FILE *manual = fopen("/data/themes/example/theme.json", "w");
+        assert(manual);
+        fputs("{\"navigation\":\"footer\",\"rows\":\"flat\",\"keypad\":\"telephone\","
+              "\"footer_center\":\"help\",\"list_pitch\":80,\"footer_height\":44,\"spacious_list\":true}", manual);
+        fclose(manual);
+        apply_theme("classic");
+        apply_theme("example");
+        assert(g_theme.list_pitch == 80 && g_theme.footer_height == 44 && g_theme.spacious_list);
         mkdir("/data/themes/scheduled", 0755);
         FILE *scheduled = fopen("/data/themes/scheduled/theme.json", "w");
         assert(scheduled);
@@ -1503,7 +1562,12 @@ int main(void) {
         snprintf(g_theme_night, sizeof(g_theme_night), "scheduled");
         g_screen_on = g_theme_auto = true;
         theme_schedule_tick(time(NULL));
-        assert(!strcmp(g_theme.name, "scheduled") && !g_theme.flat_rows);
+        assert(!strcmp(g_theme.name, "scheduled") && g_theme.flat_rows);
+        assert(g_theme.list_pitch == 80 && g_theme.footer_height == 44 && g_theme.spacious_list);
+        manual = fopen("/data/themes/example/theme.json", "w");
+        assert(manual);
+        fputs(options[4], manual);
+        fclose(manual);
         assert(g_theme.layout == THEME_LAYOUT_LIST);
         assert(g_theme.footer_navigation && g_theme.telephone_keypad);
         assert(g_theme.footer_help);
@@ -1630,7 +1694,59 @@ int main(void) {
             assert(home_activity_at(90,276)==-1);
             assert(footer_gesture_area(120,276) && !footer_gesture_area(120,275));
             assert(gestures_available());
-            tap(35,149);
+            assert(!strcmp(list_caption(caps, sizeof(caps), "Geräte ÷ attività"), "GERÄTE ÷ ATTIVITÀ"));
+            assert(!strcmp(list_caption(caps, 4, "Test"), "Test"));
+            check_list_labels();
+            check_phone_fonts();
+            for (int upper = 0; upper < 2; upper++) {
+                g_theme.list_uppercase = upper;
+                memset(g_backbuffer, 0, sizeof(g_backbuffer));
+                render_header();
+                render_activities_screen();
+                if (!upper) memcpy(reference_frame, g_backbuffer, sizeof(reference_frame));
+            }
+            assert(memcmp(reference_frame, g_backbuffer, 18*FB_WIDTH*sizeof(uint16_t)));
+            assert(memcmp(reference_frame + 38*FB_WIDTH, g_backbuffer + 38*FB_WIDTH, 74*FB_WIDTH*sizeof(uint16_t)));
+            int page = -1, pages = ui_top_nav_pages(NULL, 0, &page);
+            assert(pages > 1 && page >= 0);
+            assert(g_backbuffer[29*FB_WIDTH + 118 + (2*page - pages + 1)*6] == RGB_WHITE);
+            rf_button_t saved_button = g_rf_buttons[0];
+            int saved_count = g_rf_button_count;
+            bool saved_config = g_has_hub_config;
+            g_has_hub_config = true;
+            g_rf_button_count = 1;
+            g_rf_buttons[0] = (rf_button_t){.context_type = RF_CTYPE_SCREEN_BTN, .context_id = "101",
+                                            .width = RF_BTN_WIDTH_FULL, .label = "Home"};
+            g_current_view = VIEW_DEVICES;
+            for (int upper = 0; upper < 2; upper++) {
+                g_theme.list_uppercase = upper;
+                memset(g_backbuffer, 0, sizeof(g_backbuffer));
+                render_devices_screen();
+                if (!upper) memcpy(reference_frame, g_backbuffer, sizeof(reference_frame));
+            }
+            assert(memcmp(reference_frame, g_backbuffer, sizeof(reference_frame)));
+            g_rf_buttons[0] = saved_button;
+            g_rf_button_count = saved_count;
+            g_has_hub_config = saved_config;
+            g_current_view = VIEW_ACTIVITIES;
+            g_physical_nav_enabled = true;
+            g_selected_activity = 1;
+            render_activities_screen();
+            assert(g_backbuffer[149*FB_WIDTH+1] == RGB_WHITE);
+            render_stock_footer();
+            assert(g_backbuffer[290*FB_WIDTH+194] == RGB_WHITE);
+            g_physical_nav_enabled = physical;
+            g_rf_link_connected = false;
+            header_layout(&header);
+            assert(header.clock_y == 1 && header.badge_x == 22);
+            tap(header.badge_x + header.badge_w - 1, 25);
+            assert(g_link_panel_open);
+            g_link_panel_open = false;
+            g_rf_link_connected = true;
+            link_reset();
+            tap(20, 10);
+            assert(!g_link_panel_open);
+            tap(2,114);
             assert(!g_is_switching_activity && g_confirm_pending_rf_code==CONFIRM_TILE_OFF);
             handle_navigation_key(158,1);
             assert(!g_confirm_pending_rf_code);
@@ -1702,6 +1818,21 @@ int main(void) {
         list_scroll_to(53);ui_menu_open();list_scroll_to(40);ui_menu_close();
         assert(list_scroll_offset()==53);
         stock_go_home();assert(list_scroll_offset()==0);
+        __typeof__(g_activities) saved_rows;
+        memcpy(saved_rows, g_activities, sizeof(saved_rows));
+        for (int opt = 0; opt < 2; opt++) {
+            if (opt) g_theme.list_pitch = 80;
+            else g_theme.footer_height = 44;
+            list_scroll_to(53);
+            list_scroll_touch_down(80,210,1000);
+            assert(list_scroll_touch_move(80,150,1040) && list_scroll_active());
+            theme_reload("example");
+            assert(!list_scroll_active());
+            memcpy(g_activities, saved_rows, sizeof(saved_rows));
+            g_activity_count = 7;
+            stock_go_home();
+        }
+        g_theme.footer_help = false;
         /* Footer navigation keeps the chosen layout: grid rows scroll continuously above the
            footer, and the carousel pages sideways with its card and dots above it */
         g_home_layout = HOME_LAYOUT_GRID;

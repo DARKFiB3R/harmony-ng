@@ -747,30 +747,31 @@ void render_activities_page(ui_view_t view) {
             else if (!g_theme.flat_rows)
                 fb_fill_rect(4, y + 2, FB_WIDTH - 8, STOCK_ROW_PITCH - 4,
                              i == sel ? RGB_CARD_SEL : RGB_CARD);
+            int icon_y = y + (STOCK_ROW_PITCH - 72) / 2;
+            if (active && g_theme.glass_rows) fb_glass_card(12, icon_y + 15, 44, 42, g_theme.pal.icon_well_sel);
+            else if(active && spacious_list())fb_fill_rect(0,y,STOCK_POWER_W,STOCK_ROW_PITCH,g_theme.pal.icon_well_sel);
+            else if(active)fb_fill_rect(9,icon_y+12,48,48,g_theme.pal.icon_well_sel);
             if (i == sel && ui_key_focus())
                 fb_fill_rect(0, y, 4, STOCK_ROW_PITCH - 1, RGB_WHITE);
-            if (active && g_theme.glass_rows) fb_glass_card(12, y + 15, 44, 42, g_theme.pal.icon_well_sel);
-            else if(active && spacious_list())fb_fill_rect(0,y,66,STOCK_ROW_PITCH,g_theme.pal.icon_well_sel);
-            else if(active)fb_fill_rect(9,y+12,48,48,g_theme.pal.icon_well_sel);
             if (active) {
-                if (!blit_png_file_tinted(19, y + 20, 32, 32, "/opt/luadraws/appscommon/asset/home/power_icon.png", g_theme.pal.accent)) {
+                if (!blit_png_file_tinted(19, icon_y + 20, 32, 32, "/opt/luadraws/appscommon/asset/home/power_icon.png", g_theme.pal.accent)) {
                     /* Keep the off target recognizable even without stock assets. */
                     for (int dy = -11; dy <= 11; dy++)
                         for (int dx = -11; dx <= 11; dx++) {
                             int r2 = dx * dx + dy * dy;
                             if (r2 >= 81 && r2 <= 121 && (dy >= 0 || abs(dx) >= 5))
-                                fb_fill_rect(35 + dx, y + 37 + dy, 1, 1, g_theme.pal.accent);
+                                fb_fill_rect(35 + dx, icon_y + 37 + dy, 1, 1, g_theme.pal.accent);
                         }
-                    fb_fill_rect(34, y + 23, 3, 13, g_theme.pal.accent);
+                    fb_fill_rect(34, icon_y + 23, 3, 13, g_theme.pal.accent);
                 }
             } else
             if (!g_activities[i].icon_path[0] ||
-                !blit_png_file(12, y + 15, 42, 42, g_activities[i].icon_path)) {
-                fb_draw_rect(19, y + 25, 28, 18, RGB_WHITE);
-                fb_fill_rect(28, y + 45, 10, 2, RGB_WHITE);
+                !blit_png_file(12, icon_y + 15, 42, 42, g_activities[i].icon_path)) {
+                fb_draw_rect(19, icon_y + 25, 28, 18, RGB_WHITE);
+                fb_fill_rect(28, icon_y + 45, 10, 2, RGB_WHITE);
             }
             char caps[128];
-            stock_label(spacious_list()?70:65,y,g_theme.glass_rows ? 154 : spacious_list()?162:166,STOCK_ROW_PITCH,confirm?activity_confirm_prompt():list_caption(caps,sizeof(caps),g_activities[i].name),RGB_WHITE);
+            stock_label(spacious_list()?70:65,y,g_theme.glass_rows ? 154 : spacious_list()?162:166,STOCK_ROW_PITCH,confirm?activity_confirm_prompt():list_caption(caps,sizeof(caps),g_activities[i].name),RGB_WHITE,!confirm);
             if (g_theme.flat_rows) fb_fill_rect(spacious_list()?0:8,y+STOCK_ROW_PITCH-1,spacious_list()?240:224,1,RGB_DIVIDER);
         }
         fb_clip_reset(); return;
