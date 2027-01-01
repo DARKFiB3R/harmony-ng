@@ -2309,6 +2309,7 @@ const en = {
     duplicate: 'Duplicate',
     move_up_name: 'Move {name} up',
     move_down_name: 'Move {name} down',
+    delete: 'Delete activity',
     delete_title: 'Delete {name}?',
     delete_message: 'Its steps are deleted with it; its devices stay.',
     deleted: '{name} deleted',

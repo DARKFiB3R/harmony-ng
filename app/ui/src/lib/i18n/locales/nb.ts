@@ -2337,6 +2337,7 @@ const nb: Catalog = {
     duplicate: 'Dupliser',
     move_up_name: 'Flytt {name} opp',
     move_down_name: 'Flytt {name} ned',
+    delete: 'Slett aktivitet',
     delete_title: 'Slette {name}?',
     delete_message: 'Trinnene slettes sammen med den; enhetene blir værende.',
     deleted: '{name} er slettet',

@@ -474,10 +474,10 @@
         />
       {/if}
     </fieldset>
-    {#if editing}
+    {#if editing && !powerOff && saved}
       <div class="delete-footer">
         <Button variant="outlined" disabled={saving} onclick={() => (confirmingDelete = true)}>
-          {t('actions.delete')}
+          {t('activities.delete')}
         </Button>
       </div>
     {/if}
@@ -564,6 +564,10 @@
   /* Only there to switch the step off: its parts are laid out by the wizard. */
   fieldset {
     display: contents;
+  }
+
+  .delete-footer {
+    margin-top: var(--space-6);
   }
 
   .long {

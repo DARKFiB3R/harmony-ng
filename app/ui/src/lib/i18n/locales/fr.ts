@@ -2379,6 +2379,7 @@ const fr: Catalog = {
     duplicate: 'Dupliquer',
     move_up_name: 'Monter {name}',
     move_down_name: 'Descendre {name}',
+    delete: 'Supprimer l’activité',
     delete_title: 'Supprimer {name} ?',
     delete_message: 'Ses étapes sont supprimées avec elle ; ses appareils restent.',
     deleted: '{name} supprimée',
