@@ -8,13 +8,23 @@
 #include <unistd.h>
 
 #include "cJSON.h"
+#include "config_store.h"
 #include "icon_trim.h"
 #include "plugin_mgr.h"
 
 #define MNT HARMONY_PLUGIN_ROOT "/mnt"
 
-/* config_store.c is not linked: no devices */
-cJSON *config_store_devices_copy(void) { return NULL; }
+/* config_store.c is not linked: one device, which uses the plugin, so that it starts by itself */
+const cJSON *config_store_devices_acquire(cfg_snap_t **snap) {
+    cJSON *root = cJSON_Parse("{\"devices\": [{\"id\": \"d1\", \"plugin\": \"demo\"}]}");
+    *snap = (cfg_snap_t *)root;
+    return root;
+}
+const cJSON *config_store_devices_acquire_now(cfg_snap_t **snap) { return config_store_devices_acquire(snap); }
+void config_store_release(cfg_snap_t **snap) {
+    cJSON_Delete((cJSON *)*snap);
+    *snap = NULL;
+}
 
 static void sh(const char *cmd) { assert(system(cmd) == 0); }
 
