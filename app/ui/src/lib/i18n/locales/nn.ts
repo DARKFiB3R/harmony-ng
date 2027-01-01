@@ -1182,6 +1182,7 @@ const nn: Catalog = {
     start_page_commands: 'Kommandoar',
     start_page_numpad: 'Taltastatur',
     start_page_favorites: 'Favorittar',
+    start_page_activities: 'Aktivitetsliste',
     start_app: 'App',
     start_app_hint:
       'Opnast over den sida når aktiviteten blir starta på denne fjernkontrollen, og blir lukka saman med aktiviteten.',

@@ -186,6 +186,7 @@
             { value: 'commands', label: t('remote_map.start_page_commands') },
             { value: 'numpad', label: t('remote_map.start_page_numpad') },
             { value: 'favorites', label: t('remote_map.start_page_favorites') },
+            { value: 'activities', label: t('remote_map.start_page_activities') },
           ]}
           onchange={(value) => onstartpage(value as StartPage)}
         />

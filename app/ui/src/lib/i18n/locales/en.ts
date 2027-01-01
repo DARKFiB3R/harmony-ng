@@ -1166,6 +1166,7 @@ const en = {
     start_page_commands: 'Commands',
     start_page_numpad: 'Number pad',
     start_page_favorites: 'Favourites',
+    start_page_activities: 'Activity list',
     start_app: 'App',
     start_app_hint:
       'Opens over that page when the activity is started on this remote, and closes with the activity.',

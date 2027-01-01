@@ -46,6 +46,10 @@ static void open_activity_first_page(const char *act_id) {
         uint8_t page = activity_start_page();
         if (page == RF_ACT_START_NUMPAD && numpad_open()) return;
         if (page == RF_ACT_START_FAVORITES && favorites_open()) return;
+        if (page == RF_ACT_START_ACTIVITIES && !home_lists_nothing()) {
+            g_current_view = VIEW_ACTIVITIES;
+            return;
+        }
     }
     g_current_view = VIEW_DEVICES;
 }

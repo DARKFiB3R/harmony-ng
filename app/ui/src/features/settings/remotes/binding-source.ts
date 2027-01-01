@@ -22,7 +22,7 @@ export const FAVORITES_OPTIONS = {
 } as const;
 
 /** The page a touch remote opens an activity on: its commands, its number pad or its favourites. */
-export type StartPage = 'commands' | 'numpad' | 'favorites';
+export type StartPage = 'commands' | 'numpad' | 'favorites' | 'activities';
 
 export const SWIPE_ORDERS: readonly (readonly StartPage[])[] = [
   ['commands', 'numpad', 'favorites'],
@@ -184,7 +184,7 @@ export function startPageOf(map: RemoteSlotMap, activityId: string): StartPage {
   if (!isEntry(entry)) return 'commands';
   const page = entry['startPage'];
   if (typeof page === 'string')
-    return page === 'numpad' || page === 'favorites' ? page : 'commands';
+    return page === 'numpad' || page === 'favorites' || page === 'activities' ? page : 'commands';
   return entry['numpadFirst'] === true ? 'numpad' : 'commands';
 }
 

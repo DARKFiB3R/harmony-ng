@@ -1193,6 +1193,7 @@ const fr: Catalog = {
     start_page_commands: 'Commandes',
     start_page_numpad: 'Pavé numérique',
     start_page_favorites: 'Favoris',
+    start_page_activities: 'Liste des activités',
     start_app: 'App',
     start_app_hint:
       'S’ouvre par-dessus cette page quand l’activité est lancée sur cette télécommande, et se ferme avec l’activité.',
