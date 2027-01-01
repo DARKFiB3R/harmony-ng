@@ -609,6 +609,27 @@ Back or a touch closes the view, and it closes by itself 15 s after the last pic
 come, the screen stays on and the remote does not sleep, also on battery. A menu or a page behind
 the picture gets no keys and no touches.
 
+## Faster Radio Transfers (CC2544)
+The stock firmware of the remote's radio takes frames of 26 data bytes and needs about 2.4 ms for each, so an
+update or a picture comes at about 11 KB/s. `tools/remote_cc2544.py`, run from a checkout of this repository with the
+remote on its USB cable, adds a faster receive loop (`tools/cc2544/fast_v72.asm`) to the firmware that it reads from the
+remote itself. Logitech's firmware is not part of this project.
+
+```sh
+python3 tools/remote_cc2544.py fast my-remote-radio.bin      # saves the radio's flash, then installs the loop
+python3 tools/remote_cc2544.py restore my-remote-radio.bin   # the stock firmware again
+```
+
+- Measured on a Harmony Elite with the nRF52840 dongle: 133 KB/s in place of 11.4 for a system update.
+- **Only the dongle sends the large frames that need it.** With a Harmony Hub the remote keeps the small frames, until
+  the Hub's own radio firmware can send large ones.
+- Needs Linux 6.18 on the remote with the module `harmony_cc2544_prog`, and radio firmware 72. The tool refuses
+  any other firmware.
+- Each step takes about a minute, and the radio is off meanwhile. Leave the cable in. A write that was cut leaves the
+  remote without radio; `restore` repairs it. Keep the saved file: nothing else has the stock firmware.
+- Pairings are kept. The loop runs only during a transfer (power mode `0x30`); the rest stays stock code.
+- A Hub that tried large frames before the change uses small ones for up to 10 minutes more.
+
 ## Hub-to-Remote Settings Configuration & Sync
 
 Settings on the remote can be inspected and updated remotely from the Harmony Hub via REST API and over-the-air RF frames.

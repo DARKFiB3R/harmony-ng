@@ -1505,8 +1505,8 @@ a theme or plugin API (`payload[10..11]` of `RF_MSG_VERSION_REPORT`) gets them; 
   22-byte chunk to resume from. The Hub sends up to 4 `RF_MSG_WAKE` first and both sides use power
   mode `0x30` for the transfer, as for an OTA.
 - Large frames, bursts: the same data frames with 59 data bytes, for a remote whose CC2544 has the fast
-  receive loop (a Hub and a remote with stock CC2544 firmware keep 26-byte frames and window 64; window
-  112 is for the nRF52840 dongle only). `remote_ui` offers large frames in the START ACK
+  receive loop (`tools/cc2544/fast_v72.asm`, see docs/REMOTE.md; a Hub and a remote with stock CC2544
+  firmware keep 26-byte frames and window 64; window 112 is for the nRF52840 dongle only). `remote_ui` offers large frames in the START ACK
   (`payload[9]` = 59, `[10..12]` = the chunk to resume from in that size). The remote cannot tell which
   CC2544 firmware it runs, so if no large chunk is confirmed within 2 s, the Hub falls back to small
   frames and retries large frames after 10 minutes.
@@ -1523,6 +1523,21 @@ a theme or plugin API (`payload[10..11]` of `RF_MSG_VERSION_REPORT`) gets them; 
   - Hub's SPI: `2D <session << 4 | address entry, 0 to 5> 00 00 <61 bytes>`. The third byte back is `0xA0` + free
     slots of 11, 7 for more; with none free the exchange ends after 4 bytes.
   - On the remote, `RF_LARGE_MIXED` frames are XOR-unmixed before handling.
+  - Air: the ACK to an ordinary poll offers a burst, `03 13 4E <n> <session>`. The remote's CC2544 polls with 9
+    bytes, `00 4E <next> <map, 4 bytes> <room> <round>`: `next` is the number of the first frame it misses, bit i
+    of `map` says that it has `next + 1 + i`. After the ACK follow up to `room` NO_ACK frames of 62 bytes,
+    `<number, 6 bits | 0x40 mixed | 0x80 last> <61 bytes>`, those it does not have. An ordinary frame that goes
+    with the ACK of such a poll takes the burst's place. Another session (never 0) says that the numbers mean
+    other frames now; with the same one the remote goes on with what it has.
+  - The CC2544 loses some contents nearly every time, so with an odd `round` the 61 bytes are XORed with
+    `x = 0x5A`, `x = 109 x + 89` for each next byte, marked by `0x40`.
+  - The remote waits 7.6 ms for the first and the next frame of a burst, also when the poll got no ACK. What it
+    sends into a running burst is lost, as the burst's next frame passes for its ACK: with 1.2 and 2 ms this took
+    1 of 100 key presses during a transfer. A poll without the radio's "task done" is stopped after 3.9 ms.
+  - The remote's CC2544 receives a burst with its dc offset measured at the start only (register `0x607E` =
+    `0x50`). With the value written back after each frame (`0x90`) it lost about 5 % of them on every channel.
+  - Remote's SPI: one exchange carries k = 1 to 7 frames of 64 bytes by DMA, without pauses between bytes. The
+    first byte is `0x20 + k`, and each frame, `<number> <61 bytes>`, begins at the second byte of its 64.
 - Data: the OTA data frames (header `0x60`, 26 bytes, windowed, see the RF OTA transfer above),
   which a remote takes while a blob is open and no OTA runs; or `RF_MSG_BLOB_CHUNK` (`0x41`, ACK'd,
   `payload[0..1]` chunk index, `payload[2]` length, `payload[3..24]` up to 22 bytes; the ACK carries
