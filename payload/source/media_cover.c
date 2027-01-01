@@ -55,7 +55,7 @@ typedef struct {
 
 static pthread_mutex_t g_cov_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t g_helper_lock = PTHREAD_MUTEX_INITIALIZER; /* 1 hub_cover at a time */
-static cover_slot_t g_slots[MAX_COVER_SLOTS];
+static cover_slot_t *g_slots[MAX_COVER_SLOTS];
 static cache_entry_t g_cache[MAX_COVER_CACHE_TRACK];
 static int g_in_flight_total;
 static char g_cache_dir[256] = MEDIA_COVER_CACHE_DIR_DEFAULT;
@@ -436,18 +436,22 @@ static cover_slot_t *find_or_alloc_slot_locked(const char *device, const char *c
     int old_unwatched = -1;
     int old_idle = -1;
     for (int i = 0; i < MAX_COVER_SLOTS; i++) {
-        if (g_slots[i].device[0] && strcmp(g_slots[i].device, device) == 0) {
-            g_slots[i].last_used_ms = now;
-            return &g_slots[i];
+        if (!g_slots[i]) {
+            if (free_i < 0) free_i = i;
+            continue;
         }
-        if (!g_slots[i].device[0] && free_i < 0) free_i = i;
-        if (g_slots[i].device[0] && !g_slots[i].in_flight) {
-            if (old_idle < 0 || g_slots[i].last_used_ms < g_slots[old_idle].last_used_ms) {
+        if (g_slots[i]->device[0] && strcmp(g_slots[i]->device, device) == 0) {
+            g_slots[i]->last_used_ms = now;
+            return g_slots[i];
+        }
+        if (!g_slots[i]->device[0] && free_i < 0) free_i = i;
+        if (g_slots[i]->device[0] && !g_slots[i]->in_flight) {
+            if (old_idle < 0 || g_slots[i]->last_used_ms < g_slots[old_idle]->last_used_ms) {
                 old_idle = i;
             }
-            if (!dev_in_list(g_slots[i].device, watch_devs, n_watch_devs)) {
+            if (!dev_in_list(g_slots[i]->device, watch_devs, n_watch_devs)) {
                 if (old_unwatched < 0 ||
-                    g_slots[i].last_used_ms < g_slots[old_unwatched].last_used_ms) {
+                    g_slots[i]->last_used_ms < g_slots[old_unwatched]->last_used_ms) {
                     old_unwatched = i;
                 }
             }
@@ -455,10 +459,15 @@ static cover_slot_t *find_or_alloc_slot_locked(const char *device, const char *c
     }
     int idx = free_i >= 0 ? free_i : (old_unwatched >= 0 ? old_unwatched : old_idle);
     if (idx < 0) return NULL;
-    memset(&g_slots[idx], 0, sizeof(g_slots[idx]));
-    snprintf(g_slots[idx].device, sizeof(g_slots[idx].device), "%s", device);
-    g_slots[idx].last_used_ms = now;
-    return &g_slots[idx];
+    if (!g_slots[idx]) {
+        g_slots[idx] = calloc(1, sizeof(*g_slots[idx]));
+        if (!g_slots[idx]) return NULL;
+    } else {
+        memset(g_slots[idx], 0, sizeof(*g_slots[idx]));
+    }
+    snprintf(g_slots[idx]->device, sizeof(g_slots[idx]->device), "%s", device);
+    g_slots[idx]->last_used_ms = now;
+    return g_slots[idx];
 }
 
 static int parse_fetch_status(const char *spath) {
@@ -482,8 +491,8 @@ static void mark_slot_done(const char *device, const char *url, int ok, const ch
     if (g_in_flight_total > 0) g_in_flight_total--;
     cover_slot_t *s = NULL;
     for (int i = 0; i < MAX_COVER_SLOTS; i++) {
-        if (g_slots[i].device[0] && strcmp(g_slots[i].device, device) == 0) {
-            s = &g_slots[i];
+        if (g_slots[i] && g_slots[i]->device[0] && strcmp(g_slots[i]->device, device) == 0) {
+            s = g_slots[i];
             break;
         }
     }

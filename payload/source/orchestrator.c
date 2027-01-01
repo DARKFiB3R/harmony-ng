@@ -339,7 +339,7 @@ typedef enum {
     ORCH_TAIL_SENT,   /* gone out, or taken by the next transition, or dropped with its macro */
 } orch_tail_state_t;
 
-static orch_step_t g_queue[ORCH_MAX_STEPS];
+static orch_step_t *g_queue = NULL;
 static size_t g_queue_len = 0;
 static size_t g_current_step = 0;
 static orch_step_state_t g_step_state = ORCH_STEP_NONE;
@@ -447,7 +447,7 @@ static void verdict(step_end_t *end, const char *result, const char *reason) {
 static size_t g_tail_first;
 #define TAIL_NR(pos) ((int)(g_tail_first + (pos)) + 1)
 
-static orch_bg_step_t g_bg_queue[ORCH_MAX_STEPS];
+static orch_bg_step_t *g_bg_queue = NULL;
 /* The key a step holds (see hold_press() below) */
 static void hold_release(void);
 static int hold_active(void);
@@ -761,7 +761,15 @@ static void orch_event_sink(const hub_event_t *ev, void *user) {
     queue_unlock();
 }
 
+/* Both step queues. orch_init() allocates them, so a switch cannot fail on them later. */
+static int queues_alloc(void) {
+    if (!g_queue) g_queue = calloc(ORCH_MAX_STEPS, sizeof(*g_queue));
+    if (!g_bg_queue) g_bg_queue = calloc(ORCH_MAX_STEPS, sizeof(*g_bg_queue));
+    return g_queue && g_bg_queue ? 0 : -1;
+}
+
 int orch_init(void) {
+    const int rc = queues_alloc();
     main_track_clear();
     problem_clear(ORCH_PROBLEM_FAILED);
     left_set("", 0);
@@ -771,7 +779,7 @@ int orch_init(void) {
     memset(g_tail_wait, 0, sizeof(g_tail_wait));
     g_next_deadline_ms = 0;
     g_bg_len = 0;
-    memset(g_bg_queue, 0, sizeof(g_bg_queue));
+    if (g_bg_queue) memset(g_bg_queue, 0, sizeof(*g_bg_queue) * ORCH_MAX_STEPS);
     pthread_mutex_lock(&g_act_lock);
     load_current_activity();
     /* The saved activity may no longer exist (deleted, or a restored configuration without it):
@@ -789,7 +797,7 @@ int orch_init(void) {
     if (hub_events_subscribe(orch_event_sink, NULL) != 0) {
         fprintf(stderr, "[-] Orch: could not subscribe to the event bus\n");
     }
-    return 0;
+    return rc;
 }
 
 void orch_set_progress_callback(orch_progress_cb cb, void *user_data) {
@@ -999,7 +1007,7 @@ void orch_cancel(void) {
     memset(g_tail_wait, 0, sizeof(g_tail_wait));
     pthread_mutex_lock(&g_bg_lock);
     AT_SET(g_bg_len, 0);
-    memset(g_bg_queue, 0, sizeof(g_bg_queue));
+    if (g_bg_queue) memset(g_bg_queue, 0, sizeof(*g_bg_queue) * ORCH_MAX_STEPS);
     pthread_mutex_unlock(&g_bg_lock);
     pthread_mutex_lock(&g_act_lock);
     g_queued_act[0] = '\0'; /* a cancel is the user's last word too */
@@ -1042,8 +1050,13 @@ void orch_cancel(void) {
 int orch_enqueue_steps(const orch_step_t *steps, size_t count) {
     if (count > ORCH_MAX_STEPS) return -1;
     queue_lock();
+    if (count > 0 && queues_alloc() != 0) {
+        queue_unlock();
+        HUB_LOG_ERROR("Orch: no memory for %u steps, not sent", (unsigned)count);
+        return -1;
+    }
     g_release_held = 1; /* a key a step of the transition before still holds: before the first step */
-    memcpy(g_queue, steps, count * sizeof(orch_step_t));
+    if (count > 0 && steps) memcpy(g_queue, steps, count * sizeof(orch_step_t));
     main_track_start(count);
     queue_unlock_wake();
     return 0;
@@ -1057,8 +1070,13 @@ static void orch_enqueue_bg_steps(const orch_bg_step_t *bg_steps, size_t count, 
     if (count > ORCH_MAX_STEPS) count = ORCH_MAX_STEPS;
     pthread_mutex_lock(&g_bg_lock);
     if (bg_steps && count > 0) {
-        memcpy(g_bg_queue, bg_steps, count * sizeof(orch_bg_step_t));
-        AT_SET(g_bg_len, count);
+        if (queues_alloc() == 0) {
+            memcpy(g_bg_queue, bg_steps, count * sizeof(orch_bg_step_t));
+            AT_SET(g_bg_len, count);
+        } else {
+            HUB_LOG_ERROR("Orch: no memory for %u background steps, not sent", (unsigned)count);
+            AT_SET(g_bg_len, 0);
+        }
     } else {
         AT_SET(g_bg_len, 0);
     }
@@ -1450,7 +1468,7 @@ static int execute_step(const orch_step_t *step, const step_from_t *from, step_s
     g_macro_step = step->macro_group ? 1 : 0;
     switch (step->type) {
     case STEP_ACT_IR_PRONTO:
-        if (step->pronto_hex[0]) {
+        if (step->pronto_hex && step->pronto_hex[0]) {
             rc = hw_ir_send_pronto(step->pronto_hex, step->ir_ports, step->ir_repeats ? step->ir_repeats : -1);
         }
         break;

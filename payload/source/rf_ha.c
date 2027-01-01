@@ -61,10 +61,13 @@ typedef struct {
 
 static pthread_mutex_t s_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t s_send_lock = PTHREAD_MUTEX_INITIALIZER; /* one of these frames in flight at a time */
-static ha_slot_t s_slot[MAX_PAIRED_REMOTES] = {
-    { .pushed = -1 }, { .pushed = -1 }, { .pushed = -1 }, { .pushed = -1 }, { .pushed = -1 }, { .pushed = -1 }
-};
-_Static_assert(MAX_PAIRED_REMOTES == 6, "s_slot starts every slot with pushed -1");
+static ha_slot_t s_slot[MAX_PAIRED_REMOTES];
+static bool s_slot_inited;
+static void slots_init_locked(void) {
+    if (s_slot_inited) return;
+    for (int i = 0; i < MAX_PAIRED_REMOTES; i++) s_slot[i].pushed = -1;
+    s_slot_inited = true;
+}
 static ha_state_t s_states[STATES_MAX];
 static int s_bridge = -1;
 static bool s_states_read, s_icons_read;
@@ -85,6 +88,7 @@ void rf_ha_reset(void) {
     pthread_mutex_lock(&s_lock);
     memset(s_slot, 0, sizeof(s_slot));
     for (int i = 0; i < MAX_PAIRED_REMOTES; i++) s_slot[i].pushed = -1;
+    s_slot_inited = true;
     memset(s_states, 0, sizeof(s_states));
     s_bridge = -1;
     s_states_read = s_icons_read = false;
@@ -108,17 +112,20 @@ static bool ready_locked(void) {
 
 /* The remotes RF_MSG_HA_STATE goes to (5.3) */
 static bool is_recipient_locked(int idx) {
+    slots_init_locked();
     return g_paired_remotes[idx].active && (g_remote_versions[idx].caps & RF_CAP_HA_DEVICES) &&
            s_slot[idx].pushed != 0 && !s_slot[idx].hold;
 }
 
 /* RF_MSG_HA_BRIDGE and the chosen icons: not to one that has only the pages of plugin devices */
 static bool wants_bridge_locked(int idx) {
+    slots_init_locked();
     return s_slot[idx].pushed < 0 || s_slot[idx].pushed_ha;
 }
 
 /* The slot's last push carried the device; before the first push every HomeAssistant device counts */
 static bool slot_has_locked(int idx, const ha_state_t *st) {
+    slots_init_locked();
     if (s_slot[idx].pushed < 0 && !st->plugin) return true;
     const rf_ha_pages_t *p = &g_rf_ha_pages[idx];
     bool has = false;
@@ -369,6 +376,7 @@ typedef enum { SENT, NO_ACK, WAIT, NOT_DUE } send_result_t;
 
 static bool build_bridge(uint8_t slot, uint8_t *p) {
     pthread_mutex_lock(&s_lock);
+    slots_init_locked();
     ha_slot_t *s = &s_slot[slot - 1];
     memset(p, 0, 25);
     p[0] = s_bridge == 1;
@@ -396,6 +404,7 @@ static void forget_values(ha_state_t *st) {
  * again. */
 static bool build_state(uint8_t slot, int i, uint8_t *p) {
     pthread_mutex_lock(&s_lock);
+    slots_init_locked();
     ha_slot_t *s = &s_slot[slot - 1];
     ha_state_t st = s_states[i];
     bool due = s->pending[i] && st.id[0] && is_recipient_locked(slot - 1) && slot_has_locked(slot - 1, &st);
@@ -489,6 +498,7 @@ static send_result_t sync_icons(uint8_t slot, bool from_push, const uint16_t *sy
     char names[RF_HA_ICON_COUNT][64];
     uint16_t ids[RF_HA_ICON_COUNT];
     pthread_mutex_lock(&s_lock);
+    slots_init_locked();
     ha_slot_t *s = &s_slot[slot - 1];
     bool due = s->icon_tries > 0 && !s->asleep;
     unsigned gen = s_icons_gen;
@@ -673,6 +683,7 @@ void rf_ha_icons_changed(void) {
 void rf_ha_heard(uint8_t slot) {
     if (slot < 1 || slot > MAX_PAIRED_REMOTES) return;
     pthread_mutex_lock(&s_lock);
+    slots_init_locked();
     ha_slot_t *s = &s_slot[slot - 1];
     s->asleep = false;
     s->heard++;
@@ -688,6 +699,7 @@ void rf_ha_heard(uint8_t slot) {
 void rf_ha_slot_started(uint8_t slot, int same_config) {
     if (slot < 1 || slot > MAX_PAIRED_REMOTES) return;
     pthread_mutex_lock(&s_lock);
+    slots_init_locked();
     ha_slot_t *s = &s_slot[slot - 1];
     s->hold = !same_config;
     s->asleep = false;
@@ -709,6 +721,7 @@ void rf_ha_after_push(uint8_t slot, const uint16_t *synced, int synced_count) {
     bool has_ha;
     int pages = slot_pages(slot - 1, &has_ha);
     pthread_mutex_lock(&s_lock);
+    slots_init_locked();
     ha_slot_t *s = &s_slot[slot - 1];
     s->pushed = pages > 0;
     s->pushed_ha = has_ha;
