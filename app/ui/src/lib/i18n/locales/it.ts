@@ -1515,6 +1515,7 @@ const it: Catalog = {
     state_disabled: 'Disattivato',
     state_incompatible: 'Serve un aggiornamento',
     state_on_demand: 'Su richiesta',
+    state_unused: 'Non usato da alcun dispositivo',
     version: 'Versione {version}',
     restarts: {
       one: 'riavviato {count} volta',

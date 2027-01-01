@@ -41,6 +41,16 @@ int main(int argc, char **argv) {
         static_cache_insert(key, 0, "text/plain", data, 65536, "bundle.js", &st);
     }
     assert(g_static_cache_count == (small ? 4 : 5));
+    if (!small) {
+        /* Total cap on large Hubs (STATIC_CACHE_MAX_TOTAL = 512 KB): 5 * 64 KB = 320 KB used,
+         * so a 200 KB file would hit 520 KB and must be refused, while 192 KB fits. */
+        static_cache_insert("/over", 0, "text/plain", data, 200 * 1024, "bundle.js", &st);
+        assert(!static_cache_find("/over", 0));
+        static_cache_insert("/fit", 0, "text/plain", data, 192 * 1024, "bundle.js", &st);
+        struct static_cache_entry *fit = static_cache_find("/fit", 0);
+        assert(fit);
+        static_cache_release(fit);
+    }
     struct static_cache_entry *held = static_cache_find("/0", 0);
     assert(held);
     static_cache_flush();

@@ -1533,6 +1533,7 @@ const fr: Catalog = {
     state_disabled: 'Désactivé',
     state_incompatible: 'Mise à jour requise',
     state_on_demand: 'À la demande',
+    state_unused: 'Utilisé par aucun appareil',
     version: 'Version {version}',
     restarts: {
       one: 'redémarré {count} fois',

@@ -303,6 +303,9 @@
 #ifndef STATIC_CACHE_MAX_SIZE
 #define STATIC_CACHE_MAX_SIZE            (384 * 1024)
 #endif
+#ifndef STATIC_CACHE_MAX_TOTAL
+#define STATIC_CACHE_MAX_TOTAL           (512 * 1024)
+#endif
 #ifndef STATIC_CACHE_SMALL_FILE
 #define STATIC_CACHE_SMALL_FILE          (64 * 1024)
 #endif

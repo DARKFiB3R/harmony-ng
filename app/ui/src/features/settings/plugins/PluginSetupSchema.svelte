@@ -102,12 +102,15 @@
     }
   }
 
+  /** The Hub starts an unused plugin at its first setup call. */
+  const callable = $derived(plugin.running || !!plugin.unused);
+
   $effect(() => {
     const shown = schema;
     // Only a new schema starts over: the fields and the running action are read below too
     untrack(() => {
       values = initialValues(shown);
-      if (shown.init_action && plugin.running) void runAction(shown.init_action);
+      if (shown.init_action && callable) void runAction(shown.init_action);
     });
   });
 
@@ -197,7 +200,7 @@
           {#each section.actions ?? [] as action (action.id)}
             <Button
               variant={actionVariant(action)}
-              disabled={busyAction !== null || !plugin.running}
+              disabled={busyAction !== null || !callable}
               onclick={() => void runAction(action.id)}
             >
               {action.label}

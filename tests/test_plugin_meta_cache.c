@@ -1,5 +1,6 @@
 /* plugin_mgr.c with a manifest cache of 2 (-DMAX_PLUGIN_META=2) and 3 plugins: the one the cache
  * does not hold is read from its folder, so its on_demand and enabled state are still known */
+#include "config_store.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -9,7 +10,9 @@
 #include "plugin_mgr.h"
 
 /* config_store.c is not linked: no devices */
-cJSON *config_store_devices_copy(void) { return NULL; }
+const cJSON *config_store_devices_acquire(cfg_snap_t **snap) { *snap = NULL; return NULL; }
+const cJSON *config_store_devices_acquire_now(cfg_snap_t **snap) { *snap = NULL; return NULL; }
+void config_store_release(cfg_snap_t **snap) { *snap = NULL; }
 
 static void plugin(const char *id, const char *manifest) {
     char cmd[512];

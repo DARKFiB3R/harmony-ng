@@ -1518,6 +1518,7 @@ const nn: Catalog = {
     state_disabled: 'Av',
     state_incompatible: 'Må oppdaterast',
     state_on_demand: 'Ved behov',
+    state_unused: 'Ikkje brukt av noka eining',
     version: 'Versjon {version}',
     restarts: {
       one: 'starta på nytt {count} gong',

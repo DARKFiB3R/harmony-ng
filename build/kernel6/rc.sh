@@ -529,13 +529,13 @@ if [ $SERIAL = 0 ]; then
 fi
 
 # --- the system ---
-# syslogd logs system messages into a ring buffer (read with logread). 64 KB on 32 MB Hubs, 256 KB on 64 MB.
+# syslogd logs system messages into a ring buffer (read with logread). 64 KB on 32 MB Hubs, 128 KB on 64 MB.
 # Kernel messages remain in dmesg ring buffer (and ramoops); omitting klogd saves ~1.0 MB RSS.
 _mem_kb=$(sed -n 's/^MemTotal: *\([0-9]*\) kB/\1/p' /proc/meminfo 2>/dev/null)
 if [ "${_mem_kb:-0}" -lt 40000 ] 2>/dev/null; then
     syslogd -C64
 else
-    syslogd -C256
+    syslogd -C128
 fi
 # Hardware watchdog (ath79_wdt, at most about 21 s): the kernel restarts the Hub when nothing
 # feeds it for 15 s, after a hang that stops the scheduler. A panic restarts it after 5 s
