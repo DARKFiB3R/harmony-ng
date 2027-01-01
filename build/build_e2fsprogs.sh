@@ -1,10 +1,11 @@
 #!/bin/bash
-# Build mke2fs from e2fsprogs for the Linux 6.18 Hub system (shared uClibc-ng), to format the USB
-# stick that holds data and cache (build/kernel6/usb_storage.sh) as ext4 with a journal: the Hub
-# has no shutdown, a power cut is its normal end, and BusyBox's mke2fs makes ext2 without one.
+# Build mke2fs and e2fsck from e2fsprogs for the Linux 6.18 Hub system (shared uClibc-ng), to format
+# the USB stick that holds data and cache (build/kernel6/usb_storage.sh) as ext4 with a journal: the
+# Hub has no shutdown, a power cut is its normal end, and BusyBox's mke2fs makes ext2 without one.
+# e2fsck is for the disk on the network (payload/scripts/net_disk.sh), whose server can go away.
 # Run in WSL/Linux.
 #
-# Output: $OUT_DIR/mke2fs (default build/output/kernel6/bin), for build/build_rootfs6.sh.
+# Output: $OUT_DIR/mke2fs and e2fsck (default build/output/kernel6/bin), for build/build_rootfs6.sh.
 set -euo pipefail
 
 E2_VER=1.47.1
@@ -29,7 +30,7 @@ rm -rf "e2fsprogs-$E2_VER"
 tar -xJf "e2fsprogs-$E2_VER.tar.xz"
 cd "e2fsprogs-$E2_VER"
 
-# libext2fs and friends linked in (only mke2fs uses them), libc shared
+# libext2fs and friends linked in (only these two use them), libc shared
 ./configure --host=mips-buildroot-linux-uclibc CC="${TC}gcc" AR="${TC}ar" RANLIB="${TC}ranlib" \
     CFLAGS="-Os -ffunction-sections -fdata-sections" LDFLAGS="-Wl,--gc-sections" \
     --disable-nls --disable-fuse2fs --disable-e2initrd-helper --disable-debugfs --disable-imager \
@@ -39,5 +40,7 @@ cd "e2fsprogs-$E2_VER"
     || { tail -20 configure.log; exit 1; }
 make -j"$(nproc)" libs > build.log 2>&1 || { tail -30 build.log; exit 1; }
 make -C misc -j"$(nproc)" mke2fs >> build.log 2>&1 || { tail -30 build.log; exit 1; }
+make -C e2fsck -j"$(nproc)" e2fsck >> build.log 2>&1 || { tail -30 build.log; exit 1; }
 "${TC}strip" -o "$OUT_DIR/mke2fs" misc/mke2fs
-echo "mke2fs: $(stat -c %s "$OUT_DIR/mke2fs") bytes"
+"${TC}strip" -o "$OUT_DIR/e2fsck" e2fsck/e2fsck
+echo "mke2fs: $(stat -c %s "$OUT_DIR/mke2fs") bytes, e2fsck: $(stat -c %s "$OUT_DIR/e2fsck") bytes"

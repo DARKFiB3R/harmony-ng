@@ -47,6 +47,8 @@ APP_WWW = "app"
 # The MD5 of an empty file: an icon archive of 0 bytes is no archive
 EMPTY_MD5 = "d41d8cd98f00b204e9800998ecf8427e"
 WWW_ROOT = "/cache/www"
+NET_DISK = "/tmp/netdisk"
+NET_DISK_FILES = f"{NET_DISK}/icons.tar.gz {NET_DISK}/www/assets/* {NET_DISK}/www/assets/themes/*"
 WWW_STAGE = "/cache/.www-stage"
 # The web UI's folders on the Hub, under /cache/www: their files' hashes are read before the upload
 # and the folders are made readable after it
@@ -1509,6 +1511,10 @@ class HubDeployer:
             parts = line.strip().split()
             if len(parts) >= 2:
                 self.remote_hashes[parts[1]] = parts[0].lower()
+        # files the Hub moved to its network disk (payload/scripts/net_disk.sh), by their place on flash
+        for path, md5 in list(self.remote_hashes.items()):
+            if path.startswith(NET_DISK):
+                self.remote_hashes.setdefault("/cache" + path[len(NET_DISK):], md5)
 
     def deploy(self) -> bool:
         """Run the deployment. Whatever ends it early after the services were stopped (a failed
@@ -1732,6 +1738,8 @@ class HubDeployer:
         # The Hub's 6.18 system against the local images (same build or not; neither is called newer)
         flash_img, rootfs_img = (None, None) if self.skip_kernel_check or self.webui_only else self.find_kernel_images()
         if flash_img and rootfs_img:
+            import install_kernel6  # tools/ is on sys.path (ssh_hostkeys)
+            rootfs_img = install_kernel6.rootfs_for_hub(rootfs_img, lambda cmd: self.run_ssh(cmd).stdout)
             mismatches = self.hub_system_differs(flash_img, rootfs_img)
             if mismatches is None:
                 print("[!] The Hub's kernel and root file system could not be checked against "
@@ -1926,7 +1934,7 @@ class HubDeployer:
             self.query_remote_hashes(
                 "/data/harmony/bin/* /data/harmony/lib/* /data/harmony/* /data/harmony/config/* "
                 f"{www_dir_paths('/*')} /cache/modules/* /cache/kernel6/busybox "
-                "/cache/icons.tar.gz /etc/init.d/rcS.local"
+                f"/cache/icons.tar.gz {NET_DISK_FILES} /etc/init.d/rcS.local"
             )
 
             # Dropbear SSH server. The Linux 6.18 root file system has its own
@@ -2080,7 +2088,7 @@ class HubDeployer:
                 self.run_ssh("ln -sf /data/harmony/config/cacert.pem /data/harmony/cacert.pem 2>/dev/null || true")
         else:
             print("[*] WebUI-only deployment mode active (--webui-only).")
-            self.query_remote_hashes(f"{www_dir_paths('/*')} /cache/icons.tar.gz")
+            self.query_remote_hashes(f"{www_dir_paths('/*')} /cache/icons.tar.gz {NET_DISK_FILES}")
 
         # 4. Deploy WebUI to /cache/www/ (built before the Hub was touched: build_web)
         print("[4/5] Syncing WebUI to /cache/www/ (MD5 check)...")

@@ -10,6 +10,7 @@ import type { HubHttpClient } from '../../lib/services/http';
 import { getHubSettings } from '../../lib/services/hubSettings';
 import { getCustomIcons, getIconNames } from '../../lib/services/icons';
 import { getKernelPackages } from '../../lib/services/kernelPackages';
+import { getNetDisk } from '../../lib/services/net-disk';
 import { getMqttStatus } from '../../lib/services/mqtt';
 import { getNetworkStatus, getOtherHubs, scanWifi } from '../../lib/services/network';
 import { getMarketplace, getPlugins, getRepositories } from '../../lib/services/plugins';
@@ -196,6 +197,7 @@ export const CONTRACT_ROUTES: readonly ContractRoute[] = [
     call: getHaIcons,
     type: resultOf('ha-bridge', 'getHaIcons'),
   },
+  { route: 'GET /api/net-disk', call: getNetDisk, type: resultOf('net-disk', 'getNetDisk') },
   {
     route: 'GET /api/kernel-packages',
     call: getKernelPackages,

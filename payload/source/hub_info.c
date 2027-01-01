@@ -27,6 +27,7 @@ static char g_hub_id[MFG_UNITID_MAX] = "unknown";
 static int g_ir_outputs = 3;
 
 int hub_info_ir_outputs(void) { return g_ir_outputs; }
+int hub_info_is_pro_2400(void) { return g_ir_outputs == 7; }
 static int g_hub_id_fallback = 1;
 
 /* Flags added by each item of the spec as it lands (2.2) */

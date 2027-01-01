@@ -483,6 +483,14 @@ static int serve_static_file(int client_fd, const char *req, const char *path, i
         }
     }
 
+    /* themes and the screen preview can be on a network disk (payload/scripts/net_disk.sh) */
+    if (strncmp(rel_path, "/assets/themes/", 15) == 0 || strcmp(rel_path, "/assets/remote_render.wasm") == 0) {
+        char gz[520];
+        snprintf(gz, sizeof(gz), "%s.gz", file_path);
+        if (access(file_path, F_OK) != 0 && access(gz, F_OK) != 0)
+            snprintf(file_path, sizeof(file_path), NET_DISK_DIR "/www%s", rel_path);
+    }
+
     int is_gzip = 0;
     FILE *f = NULL;
     char src_path[520] = "";

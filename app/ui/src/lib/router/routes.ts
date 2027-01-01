@@ -367,6 +367,16 @@ const subPageRoutes: readonly AppRoute[] = [
     load: () => import('../../features/settings/plugins/PluginSetupScreen.svelte'),
   },
   {
+    name: 'settings-network-disk',
+    pattern: '/settings/network-disk',
+    tab: 'settings',
+    titleKey: 'net_disk.title',
+    subPage: true,
+    parent: '/settings',
+    adminOnly: true,
+    load: () => import('../../features/settings/network-disk/NetworkDiskScreen.svelte'),
+  },
+  {
     name: 'settings-backup',
     pattern: '/settings/backup',
     tab: 'settings',

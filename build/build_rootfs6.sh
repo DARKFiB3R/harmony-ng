@@ -21,6 +21,8 @@
 #
 # Output: $OUT/harmony-hub-rootfs.sqfs (fails over 0x3a0000 bytes). Installed by tools/install_kernel6.py
 # --rootfs (the fallback boot writes it: build/kernel6/rc.sh).
+#         $OUT/harmony-hub-pro-rootfs.sqfs, the same for a Hub Pro 2400: with NBD, without the drivers
+#         for USB adapters. update.sh and the install tools take it by the factory skin (115).
 #         $OUT/kpkg/<name>.tar.gz, the kernel module packages of this kernel build (published with
 #         the images: scripts/publish_ota.py kernel6/pkg/<name>.tar.gz).
 set -euo pipefail
@@ -71,7 +73,7 @@ if [ -n "${HOST_TOOLS:-}" ]; then
 fi
 command -v mksquashfs >/dev/null || { echo "Error: mksquashfs not found (squashfs-tools)" >&2; exit 1; }
 for f in "$DYN/busybox" "$DYN/dropbearmulti" "$DYN/wpa_supplicant" "$DYN/wpa_cli" "$DYN/bluez" \
-        "$DYN/mke2fs" "$HNG/hub_util"; do
+        "$DYN/mke2fs" "$DYN/e2fsck" "$HNG/hub_util"; do
     [ -f "$f" ] || { echo "Error: $f not built (see the header)" >&2; exit 1; }
 done
 for f in kernel6-modules.tgz kbuild-id kpkg/index; do
@@ -128,9 +130,15 @@ for t in wpa_supplicant wpa_cli bluez; do cp "$DYN/$t" usr/lib/kernel6/bin/; don
 # bccmd, hciattach and hciconfig are one multi-call binary (build/build_bluez_tools.sh): links
 # under the tool names, which rc.sh links from /usr/sbin (pidof and killall see the link's name)
 for t in bccmd hciattach hciconfig; do ln -s bluez usr/lib/kernel6/bin/$t; done
-# mke2fs (only setting up a USB stick formats one): in the usb-storage package
-d=$(pkgdir usb-storage bin usr/lib/kernel6/bin)
-mkdir -p "$d" && cp "$DYN/mke2fs" "$d/mke2fs"
+# mke2fs (only setting up a USB stick or a network disk formats one): in both packages
+for p in usb-storage nbd; do
+    d=$(pkgdir $p bin usr/lib/kernel6/bin)
+    mkdir -p "$d" && cp "$DYN/mke2fs" "$d/mke2fs"
+done
+# the client of a network disk and the check of its file system, in the nbd package
+"${CROSS}gcc" -Os -Wall -Wextra -ffunction-sections -Wl,--gc-sections -s -o "$(pkgdir nbd bin usr/lib/kernel6/bin)/nbd_client" \
+    "$SRC/nbd_client.c"
+cp "$DYN/e2fsck" "$(pkgdir nbd bin usr/lib/kernel6/bin)/"
 [ -f usr/lib/kernel6/bin/mke2fs ] && ln -s ../lib/kernel6/bin/mke2fs usr/sbin/mkfs.ext4   # ext4 with a journal (BusyBox: ext2)
 cp "$HNG/hub_util" usr/lib/kernel6/bin/
 printf '#!/bin/sh\nexec /usr/lib/kernel6/bin/wpa_supplicant -D nl80211 "$@"\n' > usr/sbin/wpa_supplicant
@@ -281,10 +289,53 @@ for f in bin/busybox usr/sbin/dropbearmulti usr/lib/kernel6/bin/* "$KPKG"/*/bin/
     done
 done
 
+# The Hub Pro 2400's own root file system, for the same kernel. Its USB port carries power only: no
+# drivers for USB adapters and no USB device side. USB host mode stays: the IR outputs are switched
+# by a controller on an internal USB hub (payload/source/ir_i2s.c). NBD is in the image, so
+# kpkg.index lists no package for this Hub. A new folder each time, in STAGE's parent.
+echo "=== The Hub Pro 2400's root file system ==="
+PRO="$(mktemp -d "$STAGE.pro.XXXXXX")"
+chmod 755 "$PRO"
+cp -a "$STAGE/." "$PRO/"
+cp -a "$KPKG/nbd/modules/." "$PRO/lib/modules/$KREL/"
+cp "$KPKG/nbd/bin/"* "$PRO/usr/lib/kernel6/bin/"
+ln -sf ../lib/kernel6/bin/mke2fs "$PRO/usr/sbin/mkfs.ext4"
+: > "$PRO/usr/lib/kernel6/kpkg.index"
+python3 - "$PRO/lib/modules/$KREL" <<'EOF'
+# the modules for plugged-in devices go, with their lines in modules.dep and modules.alias
+# (modprobe.sh reads both); a module that stays and needs one of them is an error
+import pathlib
+import sys
+root = pathlib.Path(sys.argv[1])
+GONE = ("kernel/drivers/net/usb/", "kernel/drivers/net/mii.ko", "kernel/drivers/net/wireless/mediatek/",
+        "kernel/drivers/usb/gadget/function/", "kernel/drivers/usb/gadget/libcomposite.ko", "kernel/fs/configfs/")
+for p in list(root.rglob("*.ko")):
+    if str(p.relative_to(root)).startswith(GONE):
+        p.unlink()
+for p in root.glob("modules.*.bin"):
+    p.unlink()
+here = {str(p.relative_to(root)) for p in root.rglob("*.ko")}
+lines = [line.split(":", 1) for line in (root / "modules.dep").read_text().splitlines() if ":" in line]
+dep = {m: needs.split() for m, needs in lines if m in here}
+bad = [f"{m} needs {n}" for m, needs in dep.items() for n in needs if n not in here]
+bad += [f"{m} is not in modules.dep" for m in sorted(here - set(dep))]
+if bad:
+    sys.exit("Error: the modules of the Pro 2400's image: " + "; ".join(bad))
+(root / "modules.dep").write_text("".join(f"{m}: {' '.join(n)}".rstrip() + "\n" for m, n in dep.items()))
+names = {pathlib.Path(m).stem.replace("-", "_") for m in here}
+alias = (root / "modules.alias").read_text().splitlines(keepends=True)
+(root / "modules.alias").write_text("".join(
+    line for line in alias if line.startswith("#") or line.split()[-1].replace("-", "_") in names))
+EOF
+find "$PRO/lib/modules" -type d -empty -delete
+
 echo "=== mksquashfs ==="
 mkdir -p "$OUT"
-rm -f "$OUT/harmony-hub-rootfs.sqfs"
-mksquashfs "$STAGE" "$OUT/harmony-hub-rootfs.sqfs" -comp xz -b 256K -all-root -no-xattrs -noappend -quiet
-size=$(stat -c %s "$OUT/harmony-hub-rootfs.sqfs")
-echo "harmony-hub-rootfs.sqfs: $size bytes, $((ROOT_SIZE - size)) of the $ROOT_SIZE byte root partition free"
-[ "$size" -le "$ROOT_SIZE" ] || { echo "Error: the image does not fit the root partition" >&2; exit 1; }
+make_image() {  # $1 folder, $2 image (an old one is overwritten: -noappend)
+    mksquashfs "$1" "$OUT/$2" -comp xz -b 256K -all-root -no-xattrs -noappend -quiet
+    size=$(stat -c %s "$OUT/$2")
+    echo "$2: $size bytes, $((ROOT_SIZE - size)) of the $ROOT_SIZE byte root partition free"
+    [ "$size" -le "$ROOT_SIZE" ] || { echo "Error: the image does not fit the root partition" >&2; exit 1; }
+}
+make_image "$STAGE" harmony-hub-rootfs.sqfs
+make_image "$PRO" harmony-hub-pro-rootfs.sqfs

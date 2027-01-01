@@ -1,6 +1,8 @@
 #include "http_api_network.h"
 #include "platform.h"
 #include "bt_route.h"
+#include "hub_info.h"
+#include "icon_trim.h"
 #include "hub_network_util.h"
 #include "hub_mdns.h"
 #include "http_util.h"
@@ -141,6 +143,15 @@ static const char *usb_storage_script(void) {
     if (t && t[0]) return t;
 #endif
     return "/usr/lib/kernel6/usb_storage.sh";
+}
+
+/* The script of the disk on the network (docs/NET_DISK.md) */
+static const char *net_disk_script(void) {
+#ifdef TEST_HARNESS
+    const char *t = getenv("HARMONY_NET_DISK_SH");
+    if (t && t[0]) return t;
+#endif
+    return "/data/harmony/net_disk.sh";
 }
 
 /* A shell command run in the background: <tag>_running exists while it runs, and <tag>.rc
@@ -316,6 +327,31 @@ static cJSON *usb_storage_json(void) {
     return o;
 }
 
+/* GET /api/net-disk: net_disk.sh status, and whether a set-up or switch-off runs */
+static cJSON *net_disk_json(void) {
+    char line[256], cmd[320];
+    int rc;
+    cJSON *o = cJSON_CreateObject();
+    cJSON_AddBoolToObject(o, "ok", 1);
+    cJSON_AddBoolToObject(o, "busy", bg_job_state("net_disk", &rc));
+    snprintf(cmd, sizeof(cmd), "sh %s status 2>/dev/null", net_disk_script());
+    FILE *f = popen(cmd, "r");
+    while (f && fgets(line, sizeof(line), f)) {
+        line[strcspn(line, "\r\n")] = '\0';
+        char *v = strchr(line, '=');
+        if (!v || !v[1]) continue;
+        *v++ = '\0';
+        if (strcmp(line, "total_kb") == 0 || strcmp(line, "free_kb") == 0 || strcmp(line, "port") == 0)
+            cJSON_AddNumberToObject(o, line, (double)atol(v));
+        else if (strcmp(line, "state") == 0 || strcmp(line, "host") == 0 || strcmp(line, "export") == 0 ||
+                 strcmp(line, "message") == 0)
+            cJSON_AddStringToObject(o, line, v);
+    }
+    if (f) pclose(f);
+    if (!cJSON_GetObjectItemCaseSensitive(o, "state")) cJSON_AddStringToObject(o, "state", "off");
+    return o;
+}
+
 /* Kernel module packages (docs/KERNEL_PACKAGES.md): drivers the Linux 6.18 root file system leaves
  * out, downloaded on demand by update.sh kpkg-install. The root file system names its kernel build
  * (kpkg.build) and which package holds which module (kpkg.index, "<package> <module>"); an
@@ -372,7 +408,8 @@ static void kpkg_build(char *out, size_t sz) {
 }
 
 /* the package names of kpkg.index, each once, in their order there; returns how many. usb-wifi6
- * only on a system on a USB stick: the flash has no room for it (update.sh kpkg_here) */
+ * only on a system on a USB stick: the flash has no room for it; no USB one on a Hub Pro 2400, whose
+ * USB port carries power only (update.sh kpkg_here) */
 static int kpkg_names(char names[KPKG_MAX][KPKG_NAME_MAX + 1]) {
     char path[256], line[256], stick[40];
     int n = 0;
@@ -383,6 +420,7 @@ static int kpkg_names(char names[KPKG_MAX][KPKG_NAME_MAX + 1]) {
     while (n < KPKG_MAX && fgets(line, sizeof(line), f)) {
         line[strcspn(line, " \t\r\n")] = '\0';
         if (!kpkg_name_ok(line) || (!stick[0] && strcmp(line, "usb-wifi6") == 0)) continue;
+        if (hub_info_is_pro_2400() && strncmp(line, "usb-", 4) == 0) continue;
         int seen = 0;
         for (int i = 0; i < n; i++)
             if (strcmp(names[i], line) == 0) seen = 1;
@@ -648,7 +686,8 @@ int http_api_network_handle(int client_fd, const char *method, const char *clean
         }
         cJSON_AddBoolToObject(cfg, "usb_wifi_setup", usb_wifi);
         /* USB Wi-Fi adapter (build/kernel6/rc.sh): the switch, and whether one is in use */
-        cJSON_AddBoolToObject(cfg, "usb_wifi_adapter", wifi_usb_adapter_setting(config_store_path("ethernet.conf")));
+        if (!hub_info_is_pro_2400()) /* its USB port carries power only: no switch */
+            cJSON_AddBoolToObject(cfg, "usb_wifi_adapter", wifi_usb_adapter_setting(config_store_path("ethernet.conf")));
         cJSON_AddBoolToObject(st, "wifi_usb_adapter", access("/tmp/harmony_wifi_adapter", F_OK) == 0);
         /* the networks kept after the Hub's own one (wifi_config.c), joined when that one is gone */
         char fallbacks[7][WIFI_SSID_TXT_MAX];
@@ -1033,6 +1072,64 @@ int http_api_network_handle(int client_fd, const char *method, const char *clean
     }
 
 
+    /* Route: GET /api/net-disk: the disk on the network for the icon archive, themes and updates */
+    if (strcmp(clean_path, "/api/net-disk") == 0 && strcmp(method, "GET") == 0) {
+        cJSON *st = net_disk_json();
+        send_cjson_resp(client_fd, 200, st);
+        cJSON_Delete(st);
+        close(client_fd);
+        return 1;
+    }
+
+    /* Route: POST /api/net-disk {action: setup, host, port, export, erase} | {action: off}, in the
+     * background: GET shows busy until it ends, then state and message */
+    if (strcmp(clean_path, "/api/net-disk") == 0 && strcmp(method, "POST") == 0) {
+        cJSON *params = parse_request_params(body);
+        const char *action = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(params, "action"));
+        const char *host = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(params, "host"));
+        const char *name = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(params, "export"));
+        cJSON *jp = cJSON_GetObjectItemCaseSensitive(params, "port");
+        int port = jp ? (cJSON_IsNumber(jp) ? jp->valueint : -1) : 10809;
+        int erase = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(params, "erase"));
+        int setup = action && strcmp(action, "setup") == 0, rc;
+        char args[600] = "";
+        /* host and export go into a shell command: only these characters, as net_disk.sh args_ok */
+        if (setup && host && name && host[0] && host[0] != '-' && name[0] && strlen(host) < 128 &&
+            strlen(name) < 64 && is_safe_param(host, ".:-_") && is_safe_param(name, ".-_") &&
+            port >= 1 && port <= 65535)
+            snprintf(args, sizeof(args), "%s setup %s %d %s%s", net_disk_script(), host, port, name,
+                     erase ? " erase" : "");
+        else if (action && strcmp(action, "off") == 0)
+            snprintf(args, sizeof(args), "%s off", net_disk_script());
+        int other = 0;   /* another disk than the one in use: net_disk.sh refuses it too */
+        if (setup && args[0]) {
+            cJSON *st = net_disk_json();
+            const char *h = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(st, "host"));
+            const char *e = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(st, "export"));
+            cJSON *p = cJSON_GetObjectItemCaseSensitive(st, "port");
+            other = h && e && p && (strcmp(h, host) != 0 || strcmp(e, name) != 0 || p->valueint != port);
+            cJSON_Delete(st);
+        }
+        cJSON_Delete(params);
+        if (!args[0]) {
+            send_json_error(client_fd, 400, "action must be off, or setup with host, export and a port from 1 to 65535");
+        } else if (ota_update_busy()) {
+            send_json_error(client_fd, 409, "Software update in progress. Try again after it.");
+        } else if (other) {
+            send_json_error(client_fd, 409, "Another network disk is in use: turn it off first");
+        } else if (bg_job_state("net_disk", &rc)) {
+            send_json_error(client_fd, 409, "The network disk is being set up or turned off already");
+        } else {
+            start_bg_job("net_disk", args);
+            if (setup) icon_trim_start(120);   /* the icons in use, once the archive is on the disk */
+            cJSON *st = net_disk_json();
+            send_cjson_resp(client_fd, 202, st);
+            cJSON_Delete(st);
+        }
+        close(client_fd);
+        return 1;
+    }
+
     /* Route: GET /api/kernel-packages: the drivers the Hub downloads on demand (USB storage, USB
      * Wi-Fi), installed or not */
     if (strcmp(clean_path, "/api/kernel-packages") == 0 && strcmp(method, "GET") == 0) {
@@ -1156,6 +1253,7 @@ int http_api_network_handle(int client_fd, const char *method, const char *clean
                 else if (cJSON_IsString(p_adp)) want = (strcmp(p_adp->valuestring, "0") != 0 && strcasecmp(p_adp->valuestring, "false") != 0);
                 usb_adapter = want;
             }
+            if (hub_info_is_pro_2400()) usb_adapter = 0;
 
             const char *mode_val = (p_mode && cJSON_IsString(p_mode) && strcasecmp(p_mode->valuestring, "static") == 0) ? "static" : "dhcp";
             const char *raw_ip = (p_ip && cJSON_IsString(p_ip)) ? p_ip->valuestring : "";

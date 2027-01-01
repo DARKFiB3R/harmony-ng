@@ -53,6 +53,10 @@ killall -9 hub_rf hub_btstack hub_daemon 2>/dev/null || true
 # A requested reboot is not a failed boot: keep it out of the emergency recovery counter
 rm -f /data/harmony/reboot_counter 2>/dev/null || true
 
+# The network disk while the network is still there (at most 20 s: its server may be gone)
+[ -s /data/harmony/net_disk.conf ] && [ -f /data/harmony/net_disk.sh ] &&
+  timeout 20 sh /data/harmony/net_disk.sh stop >/dev/null 2>&1
+
 # 2. Wait for in-flight SPI hardware transactions to complete
 sleep 2
 

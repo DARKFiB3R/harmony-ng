@@ -40,8 +40,8 @@ SCRIPT = REPO_DIR / "payload" / "scripts" / "update.sh"
 # /proc/mtd up to its first partition, of a Hub with U-Boot-NG: without it an update writes no system
 # image (kernel6_needs_uboot_ng)
 NG_MTD = 'dev:    size   erasesize  name\nmtd0: 00050000 00010000 "u-boot-ng"\n'
-GATE = ("kernel6_in_flash", "kernel6_in_release", "has_uboot_ng", "kernel6_needs_uboot_ng", "tests_dev_builds",
-        "version_fields", "unpack_scripts")
+GATE = ("net_dl_drop", "unpack_scripts", "download_big", "store_root", "is_pro_2400", "kernel6_root_name", "kernel6_in_flash", "kernel6_in_release", "has_uboot_ng", "kernel6_needs_uboot_ng", "tests_dev_builds",
+        "version_fields")
 
 
 def function_text(name: str) -> str:
@@ -96,7 +96,7 @@ class ApplyKernel6(unittest.TestCase):
         # Each call records whether the services' stop flag was there, and in <root>/mark_seen
         # whether the incomplete mark was.
         hub_util.write_text(
-            f"#!/bin/sh\nstop=no; [ -e '{r}/tmp/harmony_stop' ] && stop=yes\n"
+            f"#!/bin/sh\n[ \"$1\" = mfg ] && exit 1\nstop=no; [ -e '{r}/tmp/harmony_stop' ] && stop=yes\n"
             f"echo \"hub_util $* stop=$stop\" >> '{self.log}'\n"
             f"if [ -e '{r}/tmp/harmony_kernel_incomplete' ]; then echo yes; else echo no; fi >> '{r}/mark_seen'\n"
             f"if [ \"${{FLASH_FAIL_ONCE:-}}\" = 1 ] && [ ! -e '{r}/failed_once' ]; then : > '{r}/failed_once'; exit 1; fi\n"
@@ -135,6 +135,7 @@ REPO=http://pkg.invalid
 TIMESTAMP=1
 HUB_UTIL='{r}/stub/hub_util'
 K6_USB_MNT='{r}/usb'
+NET_DL='{r}/tmp/netdisk/ota'
 K6_DEFER_KB=0
 K6_PF=v4
 install_room_kb() {{ _irk_kb=100; }}
@@ -431,6 +432,18 @@ echo "rc=$?"
             self.assertIn("fetch=1", out, name)
             self.assertIn(f"kernel6/{name} does not match", out)
             self.assertEqual(sorted(p.name for p in s.iterdir()), self.OLD, name)
+
+    def test_stick_system_checks_the_kernel_it_copied_from_the_network_disk(self):
+        """what that copy read came over the network once more, after the check of the download"""
+        s = self.stick_release()
+        (self.root / "tmp/netdisk/ota").mkdir(parents=True)
+        (self.root / "proc/meminfo").write_text("MemTotal: 27000 kB\n")
+        self.harness.write_text(self.harness.read_text().replace(
+            "verify_files() {\n", "verify_files() {\n  case \"$1\" in *uImage.tmp) return 1 ;; esac\n", 1))
+        out = self.run_it()
+        self.assertIn("fetch=1", out)
+        self.assertIn("does not match the signed manifest on the USB stick", out)
+        self.assertEqual(sorted(p.name for p in s.iterdir()), self.OLD)
 
     def test_stick_system_without_room_stops(self):
         """more than the image itself: 1 MB stays free on the stick"""
@@ -802,6 +815,25 @@ class ApplyKernel6Packages(ApplyKernel6):
         self.assertEqual(self.calls(), [])
         self.assertFalse(self.staged().exists())
 
+    def test_a_pro_2400_takes_its_own_root_file_system(self):
+        """by its factory skin, and only when the release has one; the kernel is every Hub's"""
+        name = "harmony-hub-pro-rootfs.sqfs"
+        for skin, in_release, want in (("115", True, b"P"), ("115", False, b"R"), ("106", True, b"R")):
+            with self.subTest(skin=skin, in_release=in_release):
+                self.tearDown()
+                self.setUp()
+                r = self.root
+                (r / "data/harmony").mkdir(parents=True, exist_ok=True)
+                (r / "data/harmony/skin").write_text(skin + "\n")
+                (r / "serve" / name).write_bytes(b"P" * 2048)
+                if in_release:
+                    m = json.loads((r / "tmpdir/manifest.json").read_text())
+                    m["files"][f"kernel6/{name}"] = {}
+                    (r / "tmpdir/manifest.json").write_text(json.dumps(m, indent=2))
+                out = self.run_it()
+                self.assertIn("rc=0", out)
+                self.assertEqual(self.staged().read_bytes()[:1], want, out)
+
     def test_same_image_with_programs_staged_before_a_cut(self):
         for name in ("stage", "stage.old"):
             with self.subTest(name):
@@ -990,6 +1022,7 @@ class ApplyKernel6Packages(ApplyKernel6):
 # the package's hub_util: ota-verify as in test_update_apply.py; flash-image fails while
 # <root>/flash_fail exists (exit 1), or refuses before writing while <root>/flash_rc3 exists (exit 3)
 K6_HUB_UTIL = """#!/bin/sh
+[ "$1" = mfg ] && exit 1
 case "$1" in
   ota-verify) [ $# -eq 3 ] && sed -n 's/.*"version": *"\\([^"]*\\)".*/\\1/p' "$2"; exit 0 ;;
   flash-image) echo "$2" >> "@ROOT@/flash_image.log"
@@ -1795,6 +1828,24 @@ class DoApplyKernel6(unittest.TestCase):
                     self.assertNotIn("harmony-hub-flash.uImage", d[i][1:])
                 if low:
                     self.assertFalse(set(d[kernels[-1]][1:]) & {"hub_daemon", "hub_util", "www.tar.gz"})
+
+    def test_low_ram_downloads_to_the_network_disk(self):
+        """net_disk.sh: programs and root file system wait on that disk and not in RAM; nothing stays there"""
+        self.low_ram()
+        disk = self.root / "tmp/netdisk"
+        for d in ("ota", "www"):
+            (disk / d).mkdir(parents=True)
+        bb = self.root / "cache/bin/busybox"
+        self.u.write(bb, bb.read_text().replace(f"$(ls {self.root}/tmp/ota_update)",
+                                                f"$(ls {self.root}/tmp/ota_update; find {self.root}/tmp/ota_update "
+                                                f"-maxdepth 1 -type l | sed 's/.*[/]/link:/')"), 0o755)
+        a = self.apply()
+        self.assertEqual(a.returncode, 0, a.stdout + a.stderr)
+        self.assertEqual(self.u.version(), tua.NEW_VER)
+        last = [x for x in self.downloads() if x[0].startswith("bin/mips/")][-1]
+        self.assertIn("link:hub_daemon", last)
+        self.assertEqual(list((disk / "ota").iterdir()), [])
+        self.assertEqual((self.u.data / "bin/hub_daemon").read_text(), self.u.new_files["bin/hub_daemon"])
 
     def test_low_ram_installs_the_scripts_too(self):
         self.low_ram()

@@ -103,7 +103,9 @@ class KernelPackages(unittest.TestCase):
     def test_the_usb_stick_kernel_is_published_when_built(self):
         """a system on a USB stick takes its kernel from the OTA (update.sh kernel6_stick)"""
         (self.k6 / "harmony-hub-usb.uImage").write_bytes(b"U")
+        (self.k6 / "harmony-hub-pro-rootfs.sqfs").write_bytes(b"P")
         files = self.publish()
+        self.assertIn("kernel6/harmony-hub-pro-rootfs.sqfs", files)
         self.assertIn("kernel6/harmony-hub-usb.uImage", files)
         self.assertEqual(files["kernel6/harmony-hub-usb.uImage"]["size"], 1)
 
@@ -122,7 +124,8 @@ class KernelPackages(unittest.TestCase):
         copy = next(ln for ln in text.splitlines()
                     if ln.strip().startswith("cp ") and ln.rstrip().endswith("build/output/kernel6/")
                     and "artifacts/kernel6-images/harmony-hub-flash.uImage" in ln)
-        for name in ("harmony-hub-flash.uImage", "harmony-hub-usb.uImage", "harmony-hub-rootfs.sqfs"):
+        for name in ("harmony-hub-flash.uImage", "harmony-hub-usb.uImage", "harmony-hub-rootfs.sqfs",
+                     "harmony-hub-pro-rootfs.sqfs"):
             self.assertIn(f"artifacts/kernel6-images/{name}", copy)
 
     def test_a_missing_or_foreign_package_stops_the_publish(self):

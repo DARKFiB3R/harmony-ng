@@ -713,6 +713,7 @@ class UpdateTrial(unittest.TestCase):
         self.u.write(self.data / "remote_plugins.json", "one app\n")
         self.u.write(self.data / "ethernet.conf", "address 2\n")
         self.u.write(self.data / "ethernet.conf.prev", "address 1\n")
+        self.u.write(self.data / "net_disk.conf", "server 10809 disk1\n")   # set up during the trial
         images = [self.root / "tmp" / name for name in (
             "remote_ui.ota.gz", "remote_manifest.json", "remote_manifest.json.sig", "remote_ui.ota.channel",
             "remote_ui-shared.ota.gz", "remote_ui-shared.ota.channel")]
@@ -725,6 +726,7 @@ class UpdateTrial(unittest.TestCase):
         self.assertEqual((self.data / "remote_plugins.json").read_text(), "one app\n")
         self.assertEqual((self.data / "ethernet.conf").read_text(), "address 2\n")
         self.assertTrue((self.data / "ethernet.conf.prev").exists())
+        self.assertTrue((self.data / "net_disk.conf").exists())
         self.assertEqual([i.name for i in images if i.exists()], [], "the old hub_rf would send them")
 
     def test_the_radio_firmware_write_does_not_go_back(self):

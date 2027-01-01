@@ -6346,8 +6346,10 @@ paths:
         Linux 6.18 system (docs/KERNEL_PACKAGES.md): drivers the root file system leaves out,
         downloaded from the update source and checked against the signed release manifest:
         usb-storage (USB sticks, with mke2fs), usb-wifi (USB Wi-Fi 5 adapters, with firmware),
-        usb-wifi6 (USB Wi-Fi 6/7 adapters, with firmware; only on a system on a USB stick) and
-        usb-bluetooth (a USB Bluetooth adapter next to the Hub's own radio, docs/API.md 6.10).
+        usb-wifi6 (USB Wi-Fi 6/7 adapters, with firmware; only on a system on a USB stick),
+        usb-bluetooth (a USB Bluetooth adapter next to the Hub's own radio, docs/API.md 6.10) and
+        nbd (a disk over the network, docs/NET_DISK.md). A Hub Pro 2400 lists
+        no usb- package: its USB port carries power only.
         build is the system's kernel build (empty, and no packages, when the root file system
         has every driver). needed: the Hub uses the package and it is missing, reason usb-data
         (the data are on a USB stick), adapter (a USB Wi-Fi adapter at boot, driver its driver) or
@@ -6417,6 +6419,51 @@ paths:
           content:
             application/json:
               example: {ok: true, mode: usb, device: /dev/sda1, total_kb: 7800000, free_kb: 7700000, package: installed, disks: []}
+
+  /api/net-disk:
+    get:
+      tags:
+        - System & Status
+      summary: The disk on the network
+      description: |
+        Holds icons, plugins, themes, the screen preview and, on a Hub with 32 MB RAM, the
+        downloads of an update (docs/NET_DISK.md). state is up, connecting, not-ours (other data on
+        the disk, nothing was changed), no-package, error or off. total_kb and free_kb only with up.
+      responses:
+        '200':
+          description: State of the disk
+          content:
+            application/json:
+              example: {ok: true, busy: false, state: up, host: 192.168.1.20, port: 10809, export: hub1, total_kb: 1992552, free_kb: 1973996}
+    post:
+      tags:
+        - System & Status
+      summary: Set the disk on the network up, or turn it off
+      description: |
+        Runs in the background, GET reports busy until it ends. setup formats an empty disk, and one
+        that holds other data only with erase (everything on it is lost). off brings the files back
+        to flash; the disk stays in use when icons and plugins do not fit there (message).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: {type: string, enum: [setup, "off"]}
+                host: {type: string}
+                port: {type: integer, minimum: 1, maximum: 65535, default: 10809}
+                export: {type: string}
+                erase: {type: boolean, default: false}
+            example: {action: setup, host: 192.168.1.20, port: 10809, export: hub1}
+      responses:
+        '202':
+          description: Started
+        '400':
+          description: A value is missing or not allowed
+        '409':
+          description: A change or a software update runs, or another disk is in use (turn it off first)
 
   /api/usb-boot:
     get:

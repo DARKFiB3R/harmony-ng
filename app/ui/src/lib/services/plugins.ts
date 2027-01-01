@@ -215,10 +215,12 @@ export function marketplaceOffer(
 }
 
 export type PluginState =
-  'running' | 'stopped' | 'unused' | 'on_demand' | 'disabled' | 'incompatible';
+  'running' | 'stopped' | 'unused' | 'on_demand' | 'disabled' | 'incompatible' | 'disk_away';
 
 export function pluginState(plugin: InstalledPlugin): PluginState {
   if (plugin.running) return 'running';
+  // Its files are on the network disk, which does not answer (docs/NET_DISK.md).
+  if (plugin.net_disk_away) return 'disk_away';
   // Built for another system: the Hub does not start it until it is updated.
   if (plugin.compatible === false) return 'incompatible';
   if (!plugin.enabled) return 'disabled';

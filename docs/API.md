@@ -330,7 +330,8 @@ Returns active network interface, Wi-Fi (`ath0`), USB Ethernet (`eth0`/`usb0`), 
     when `ethernet.conf` holds `USB_WIFI_SETUP=0`, else `true` (the default).
   - `config.usb_wifi_adapter` (Linux 6.18 system only): the USB Wi-Fi adapter switch
     (`USB_WIFI_ADAPTER` in `ethernet.conf`, 8.3); `wifi_usb_adapter`: a USB Wi-Fi adapter is the
-    Hub's Wi-Fi now (found at boot and still plugged in). An older Hub reports neither.
+    Hub's Wi-Fi now (found at boot and still plugged in). An older Hub reports neither, a Hub Pro
+    2400 no `config.usb_wifi_adapter` (its USB port carries power only).
   - `wifi_country`: the stored Wi-Fi regulatory country code (`country=XX` in `/etc/wpa_supplicant.conf`), or `""` when unset / default world domain (`00`). Set with `POST /api/wifi-country` or `country` in `POST /api/wifi-save`.
   - `wifi_ssid`: the name of the Wi-Fi network the Hub is on, written as in `wifi_fallbacks`.
   - `wifi_fallbacks`: the SSIDs of the Wi-Fi networks stored after the Hub's own one, best first
@@ -370,6 +371,27 @@ when it has U-Boot-NG (`update.sh stick-convert`), and keeps running the old way
   - `disks`: always empty; apps from before the old set-up was removed read it.
 - `POST /api/usb-storage` (scan, set-up, back to the flash) is gone: such a request gets no route.
 
+#### `GET /api/net-disk`
+The disk on the network for icons, plugins, themes, the screen preview and the downloads of an update (Linux 6.18 system, [NET_DISK.md](NET_DISK.md)).
+- **Response `200 OK`**:
+  ```json
+  {"ok": true, "busy": false, "state": "up", "host": "192.168.1.20", "port": 10809, "export": "hub1",
+   "total_kb": 1992552, "free_kb": 1973996}
+  ```
+  - `busy`: a set-up or switch-off runs.
+  - `state`: `up`, `connecting` (the server does not answer; the Hub tries again every 30 s),
+    `not-ours` (the disk holds other data: nothing was changed), `no-package` (the `nbd` kernel
+    module package could not be installed), `error` or `off` (none is set up).
+  - `message`: the reason, when there is one. `total_kb` and `free_kb` only with `up`.
+- `POST /api/net-disk` starts a change in the background and answers `202` with the same fields:
+  - `{"action": "setup", "host": "192.168.1.20", "port": 10809, "export": "hub1"}`: `port` is 10809
+    when left out. An empty disk is formatted. `"erase": true` also formats one that holds other data:
+    **everything on it is lost**.
+  - `{"action": "off"}`: the files come back to flash. When icons and plugins do not fit, the disk stays
+    in use and `message` says so.
+  - `400`: a value is missing or not allowed; `409`: a change or a software update runs, or the set-up names
+    another disk than the one in use (turn that one off first).
+
 #### `GET /api/usb-boot`
 The systems on a USB stick that U-Boot-NG boots ([USB_BOOT.md](USB_BOOT.md)): kernel, root file
 system, data and cache on the stick, the flash read-only.
@@ -396,8 +418,9 @@ checked against the signed release manifest. `usb-storage` (USB sticks, with `mk
 old data-on-stick mode needs until the Hub converts it to a stick system), `usb-wifi` (USB Wi-Fi 5
 adapters, with their firmware), `usb-wifi6` (USB Wi-Fi 6/7 adapters: MT7921AU, MT7925, RTL8851BU,
 RTL8852BU, with their firmware; only listed and installed on a system on a USB stick, as the flash
-has no room for it) and `usb-bluetooth` (a USB Bluetooth adapter next to the Hub's own radio,
-6.10). A package fits only the system build it came from: the update source or an official branch must hold the release
+has no room for it), `usb-bluetooth` (a USB Bluetooth adapter next to the Hub's own radio,
+6.10) and `nbd` (a disk over the network, see `GET /api/net-disk`). A Hub Pro 2400 lists
+and installs no `usb-` package: its USB port carries power only. A package fits only the system build it came from: the update source or an official branch must hold the release
 the Hub runs (else update first), and an update replaces the installed packages with its own.
 - **Response `200 OK`**:
   ```json
