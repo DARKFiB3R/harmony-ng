@@ -27,6 +27,7 @@
 /* the parts of hub_rf these three files call that this test does not need */
 uint8_t g_tx_seq = 0;
 bool is_ota_busy(void) { return false; }
+bool rf_radio_large(void) { return false; }
 void *config_push_worker(void *arg) { (void)arg; return NULL; }
 int rf_ha_bridge_set(int connected) { (void)connected; return 0; }
 int rf_ha_states_set(const cJSON *devices, const cJSON *all) { (void)devices; (void)all; return 0; }
