@@ -89,6 +89,7 @@ static int diag_rx(struct capture *d,uint8_t type,const uint8_t *p,bool ir) {
             if (unlink(path) != 0) { close(fd); discard(d,FAILED); return RF_BLOB_NO_SPACE; }
             fcntl(fd,F_SETFD,FD_CLOEXEC);
             d->file=fdopen(fd,"w+b");
+            // cppcheck-suppress doubleFree ; fdopen() failed, so fd is still ours to close, once
             if (!d->file) close(fd);
         }
         if (!d->file) { discard(d,FAILED); return RF_BLOB_NO_SPACE; }
