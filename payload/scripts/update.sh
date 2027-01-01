@@ -292,6 +292,14 @@ download_retry() {
   return 1
 }
 
+# unpack_scripts ARCHIVE DIR: its scripts/ and config/. By their names: BusyBox tar ends with an error
+# for a folder that has no entry of its own in the archive, and release archives had none
+unpack_scripts() {
+  _us=$($TAR -tzf "$1" 2>/dev/null | grep -E '^(scripts|config)/.')
+  # shellcheck disable=SC2086
+  [ -n "$_us" ] && $TAR -xzf "$1" -C "$2" $_us 2>/dev/null
+}
+
 # Download manifest.json and manifest.json.sig into $1 and verify the signature for the Hub's
 # channel; prints the version, with $2 = class "<version> <release|dev>" (the key that signed it).
 # Fails when either is missing or the signature does not match a key the channel accepts.
@@ -2839,11 +2847,11 @@ do_apply() {
       if grep -q '"scripts\.tar\.gz"' "$TMPDIR/manifest.json" 2>/dev/null && \
          download_retry "${REPO}/scripts.tar.gz?_=${TIMESTAMP}" "$TMPDIR/scripts.tar.gz" 20 3 signed && \
          verify_files "scripts.tar.gz=$TMPDIR/scripts.tar.gz" && \
-         $TAR -xzf "$TMPDIR/scripts.tar.gz" -C "$FB_PKG" scripts config 2>/dev/null; then
+         unpack_scripts "$TMPDIR/scripts.tar.gz" "$FB_PKG"; then
         rm -f "$TMPDIR/scripts.tar.gz"
       elif ! download_retry "${REPO}/hub_ota.tar.gz?_=${TIMESTAMP}" "$TMPDIR/hub_ota.tar.gz" 35 3 signed ||
            ! verify_files "hub_ota.tar.gz=$TMPDIR/hub_ota.tar.gz" ||
-           ! $TAR -xzf "$TMPDIR/hub_ota.tar.gz" -C "$FB_PKG" scripts config 2>/dev/null; then
+           ! unpack_scripts "$TMPDIR/hub_ota.tar.gz" "$FB_PKG"; then
         rm -rf "$TMPDIR" 2>/dev/null
         echo "[-] The scripts of the release (hub_ota.tar.gz) are missing or do not match the signed manifest. Nothing was changed: run the update again."
         return 1

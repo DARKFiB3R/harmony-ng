@@ -51,7 +51,13 @@ case "$1" in
     rel="${url%%\\?*}"; rel="${rel#*/ota/}"
     [ -f "$UPD_SERVE/$rel" ] || exit 1
     exec /bin/cp "$UPD_SERVE/$rel" "$out" ;;
-  tar) shift; exec tar "$@" ;;
+  tar)
+    # as BusyBox tar: a name that no entry of the archive has is an error, also a folder's
+    shift; tar "$@" || exit 1
+    [ "$1" = -xzf ] && [ "$3" = -C ] || exit 0
+    a="$2"; shift 4
+    for n in "$@"; do tar -tzf "$a" | grep -qx "$n/*" || exit 1; done
+    exit 0 ;;
   --install) exit 0 ;;
 esac
 exit 1
