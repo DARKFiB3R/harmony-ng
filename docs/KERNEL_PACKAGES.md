@@ -40,6 +40,11 @@ A system on a USB stick ([USB_BOOT.md](USB_BOOT.md)) gets every package of its b
 the installed ones. A flash system fetches one only when it needs it (5.1): `rc.sh` installs the
 package that holds the driver of a plugged-in Wi-Fi 5 adapter (`usb-wifi`). `usb-wifi6` is only for a
 system on a USB stick: a flash system does not list, install or require it (`update.sh kpkg_here`).
+Nor does a Hub Pro 2400 any `usb-` package: its USB port carries power only. It gets its own root
+file system, `harmony-hub-pro-rootfs.sqfs`, with the same kernel: `nbd` is inside, drivers for USB
+adapters are not, and its package index is empty. `update.sh`, `install_kernel6.py` and
+`deploy_hub.py` choose it by the factory skin (115), and take `harmony-hub-rootfs.sqfs` when a
+release has no such image.
 
 ## 2. Format
 

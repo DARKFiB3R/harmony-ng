@@ -343,7 +343,7 @@ usb_interfaces() { ls -d /sys/bus/usb/devices/*-[1-9]*:* 2>/dev/null | wc -l; }
 uptime_ds() { sed 's/^\([0-9]*\)\.\([0-9]\).*/\1\2/' /proc/uptime; }
 WIFI_DRV=""
 KPKG_BG=""   # packages to install in the background, in one job
-if [ $ROOTFS = 1 ] && [ $RESCUE = 0 ] &&
+if [ $ROOTFS = 1 ] && [ $RESCUE = 0 ] && [ "$skin" != 115 ] &&   # a Pro's USB port: power only
    tr -d '\r"' < /data/harmony/ethernet.conf 2>/dev/null | grep -qx 'USB_WIFI_ADAPTER=1'; then
     if [ $USBDATA = 1 ]; then
         # host mode since init mounted the stick: the devices are there
@@ -411,7 +411,7 @@ bt_other_adapter() {
     grep -o '"id"[[:space:]]*:[[:space:]]*"[a-z0-9]*"' /data/harmony/config/bt_adapters.json 2>/dev/null |
         grep -qv '"default"'
 }
-if [ $ROOTFS = 1 ] && [ $RESCUE = 0 ] && [ ! -f /data/harmony/bt_disabled.conf ] && bt_other_adapter; then
+if [ $ROOTFS = 1 ] && [ $RESCUE = 0 ] && [ ! -f /data/harmony/bt_disabled.conf ] && [ "$skin" != 115 ] && bt_other_adapter; then
     if ! kpkg_ok usb-bluetooth; then
         up "USB Bluetooth adapter: the usb-bluetooth package is not installed: installing it (the adapter at the next restart)"
         KPKG_BG="$KPKG_BG usb-bluetooth"

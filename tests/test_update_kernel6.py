@@ -40,7 +40,7 @@ SCRIPT = REPO_DIR / "payload" / "scripts" / "update.sh"
 # /proc/mtd up to its first partition, of a Hub with U-Boot-NG: without it an update writes no system
 # image (kernel6_needs_uboot_ng)
 NG_MTD = 'dev:    size   erasesize  name\nmtd0: 00050000 00010000 "u-boot-ng"\n'
-GATE = ("kernel6_in_flash", "kernel6_in_release", "has_uboot_ng", "kernel6_needs_uboot_ng", "tests_dev_builds",
+GATE = ("is_pro_2400", "kernel6_root_name", "kernel6_in_flash", "kernel6_in_release", "has_uboot_ng", "kernel6_needs_uboot_ng", "tests_dev_builds",
         "version_fields")
 
 
@@ -96,7 +96,7 @@ class ApplyKernel6(unittest.TestCase):
         # Each call records whether the services' stop flag was there, and in <root>/mark_seen
         # whether the incomplete mark was.
         hub_util.write_text(
-            f"#!/bin/sh\nstop=no; [ -e '{r}/tmp/harmony_stop' ] && stop=yes\n"
+            f"#!/bin/sh\n[ \"$1\" = mfg ] && exit 1\nstop=no; [ -e '{r}/tmp/harmony_stop' ] && stop=yes\n"
             f"echo \"hub_util $* stop=$stop\" >> '{self.log}'\n"
             f"if [ -e '{r}/tmp/harmony_kernel_incomplete' ]; then echo yes; else echo no; fi >> '{r}/mark_seen'\n"
             f"if [ \"${{FLASH_FAIL_ONCE:-}}\" = 1 ] && [ ! -e '{r}/failed_once' ]; then : > '{r}/failed_once'; exit 1; fi\n"
@@ -802,6 +802,25 @@ class ApplyKernel6Packages(ApplyKernel6):
         self.assertEqual(self.calls(), [])
         self.assertFalse(self.staged().exists())
 
+    def test_a_pro_2400_takes_its_own_root_file_system(self):
+        """by its factory skin, and only when the release has one; the kernel is every Hub's"""
+        name = "harmony-hub-pro-rootfs.sqfs"
+        for skin, in_release, want in (("115", True, b"P"), ("115", False, b"R"), ("106", True, b"R")):
+            with self.subTest(skin=skin, in_release=in_release):
+                self.tearDown()
+                self.setUp()
+                r = self.root
+                (r / "data/harmony").mkdir(parents=True, exist_ok=True)
+                (r / "data/harmony/skin").write_text(skin + "\n")
+                (r / "serve" / name).write_bytes(b"P" * 2048)
+                if in_release:
+                    m = json.loads((r / "tmpdir/manifest.json").read_text())
+                    m["files"][f"kernel6/{name}"] = {}
+                    (r / "tmpdir/manifest.json").write_text(json.dumps(m, indent=2))
+                out = self.run_it()
+                self.assertIn("rc=0", out)
+                self.assertEqual(self.staged().read_bytes()[:1], want, out)
+
     def test_same_image_with_programs_staged_before_a_cut(self):
         for name in ("stage", "stage.old"):
             with self.subTest(name):
@@ -990,6 +1009,7 @@ class ApplyKernel6Packages(ApplyKernel6):
 # the package's hub_util: ota-verify as in test_update_apply.py; flash-image fails while
 # <root>/flash_fail exists (exit 1), or refuses before writing while <root>/flash_rc3 exists (exit 3)
 K6_HUB_UTIL = """#!/bin/sh
+[ "$1" = mfg ] && exit 1
 case "$1" in
   ota-verify) [ $# -eq 3 ] && sed -n 's/.*"version": *"\\([^"]*\\)".*/\\1/p' "$2"; exit 0 ;;
   flash-image) echo "$2" >> "@ROOT@/flash_image.log"

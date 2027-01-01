@@ -1,6 +1,7 @@
 #include "http_api_network.h"
 #include "platform.h"
 #include "bt_route.h"
+#include "hub_info.h"
 #include "hub_network_util.h"
 #include "hub_mdns.h"
 #include "http_util.h"
@@ -372,7 +373,8 @@ static void kpkg_build(char *out, size_t sz) {
 }
 
 /* the package names of kpkg.index, each once, in their order there; returns how many. usb-wifi6
- * only on a system on a USB stick: the flash has no room for it (update.sh kpkg_here) */
+ * only on a system on a USB stick: the flash has no room for it; no USB one on a Hub Pro 2400, whose
+ * USB port carries power only (update.sh kpkg_here) */
 static int kpkg_names(char names[KPKG_MAX][KPKG_NAME_MAX + 1]) {
     char path[256], line[256], stick[40];
     int n = 0;
@@ -383,6 +385,7 @@ static int kpkg_names(char names[KPKG_MAX][KPKG_NAME_MAX + 1]) {
     while (n < KPKG_MAX && fgets(line, sizeof(line), f)) {
         line[strcspn(line, " \t\r\n")] = '\0';
         if (!kpkg_name_ok(line) || (!stick[0] && strcmp(line, "usb-wifi6") == 0)) continue;
+        if (hub_info_is_pro_2400() && strncmp(line, "usb-", 4) == 0) continue;
         int seen = 0;
         for (int i = 0; i < n; i++)
             if (strcmp(names[i], line) == 0) seen = 1;
@@ -648,7 +651,8 @@ int http_api_network_handle(int client_fd, const char *method, const char *clean
         }
         cJSON_AddBoolToObject(cfg, "usb_wifi_setup", usb_wifi);
         /* USB Wi-Fi adapter (build/kernel6/rc.sh): the switch, and whether one is in use */
-        cJSON_AddBoolToObject(cfg, "usb_wifi_adapter", wifi_usb_adapter_setting(config_store_path("ethernet.conf")));
+        if (!hub_info_is_pro_2400()) /* its USB port carries power only: no switch */
+            cJSON_AddBoolToObject(cfg, "usb_wifi_adapter", wifi_usb_adapter_setting(config_store_path("ethernet.conf")));
         cJSON_AddBoolToObject(st, "wifi_usb_adapter", access("/tmp/harmony_wifi_adapter", F_OK) == 0);
         /* the networks kept after the Hub's own one (wifi_config.c), joined when that one is gone */
         char fallbacks[7][WIFI_SSID_TXT_MAX];
@@ -1156,6 +1160,7 @@ int http_api_network_handle(int client_fd, const char *method, const char *clean
                 else if (cJSON_IsString(p_adp)) want = (strcmp(p_adp->valuestring, "0") != 0 && strcasecmp(p_adp->valuestring, "false") != 0);
                 usb_adapter = want;
             }
+            if (hub_info_is_pro_2400()) usb_adapter = 0;
 
             const char *mode_val = (p_mode && cJSON_IsString(p_mode) && strcasecmp(p_mode->valuestring, "static") == 0) ? "static" : "dhcp";
             const char *raw_ip = (p_ip && cJSON_IsString(p_ip)) ? p_ip->valuestring : "";

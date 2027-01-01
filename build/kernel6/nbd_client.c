@@ -281,11 +281,20 @@ static void add_socket(struct msg *m, int sock) {
     nest_end(m, list);
 }
 
-/* whether /dev/nbd<INDEX> is still connected (it has no pid once "disconnect" took it away) */
+/* the process that connected the device, as the kernel names it */
+static long owner;
+
+/* whether /dev/nbd<INDEX> still has the connection this process made: it has no pid once
+ * "disconnect" took it away, and another one after the next "connect", maybe to another export */
 static int alive(uint32_t index) {
     char path[48];
+    long pid = 0;
+    FILE *f;
     snprintf(path, sizeof(path), "/sys/block/nbd%u/pid", index);
-    return access(path, F_OK) == 0;
+    if (!(f = fopen(path, "re"))) return 0;
+    if (fscanf(f, "%ld", &pid) != 1) pid = 0;
+    fclose(f);
+    return pid == owner;
 }
 
 /* after a "link dead": a new connection for the kernel. -1 when the device is gone */
@@ -301,6 +310,7 @@ static int reconnect(int nl, uint16_t fam, char **to, uint32_t index, const stru
             close(sock);
             continue;
         }
+        if (!alive(index)) { close(sock); break; }   /* the server can take long to answer */
         start(&m, fam, NBD_CMD_RECONFIGURE);
         attr32(&m, NBD_ATTR_INDEX, index);
         add_socket(&m, sock);
@@ -366,6 +376,7 @@ static int do_connect(char **to, uint32_t index, uint64_t hold) {
     printf("/dev/nbd%u %llu bytes%s\n", index, (unsigned long long)ex.size,
            ex.flags & FLAG_READ_ONLY ? " read-only" : "");
     fflush(stdout);
+    owner = getpid();   /* daemon() goes on in another process */
     if (daemon(0, 0)) { say("daemon: %s", strerror(errno)); return 1; }
     quiet = 1;
     openlog("nbd_client", 0, LOG_DAEMON);

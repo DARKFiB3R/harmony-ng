@@ -1852,7 +1852,17 @@ kernel6_in_flash() {
   grep -q '"kernel2"' /proc/mtd 2>/dev/null && _ks_k2=kernel2
   # shellcheck disable=SC2086
   flash_holds kernel6/harmony-hub-flash.uImage kernel $_ks_k2 &&
-    flash_holds kernel6/harmony-hub-rootfs.sqfs root
+    flash_holds "kernel6/$(kernel6_root_name)" root
+}
+
+# kernel6_root_name: the root file system image of the release in $TMPDIR for this Hub: the Hub Pro
+# 2400's own one (build/build_rootfs6.sh), when the release has it
+kernel6_root_name() {
+  if grep -q '"kernel6/harmony-hub-pro-rootfs.sqfs"' "$TMPDIR/manifest.json" 2>/dev/null && is_pro_2400; then
+    echo harmony-hub-pro-rootfs.sqfs
+  else
+    echo harmony-hub-rootfs.sqfs
+  fi
 }
 
 # kernel6_in_release: 0 when the signed manifest in $TMPDIR has the Linux 6.18 system image
@@ -2024,14 +2034,17 @@ kernel6_fetch() {
   fi
   echo "[*] Linux 6.18 system image in the release: kernel and root file system${K6_STICK:+ (for the USB stick)}..."
   for _f in "$K6_KERNEL" harmony-hub-rootfs.sqfs; do
-    if ! download_retry "${REPO}/kernel6/${_f}?_=${TIMESTAMP}" "$TMPDIR/$_f" 35 3 signed; then
+    # its name in the release: in $TMPDIR the root file system is always harmony-hub-rootfs.sqfs
+    _rf=$_f
+    [ "$_f" = harmony-hub-rootfs.sqfs ] && _rf=$(kernel6_root_name)
+    if ! download_retry "${REPO}/kernel6/${_rf}?_=${TIMESTAMP}" "$TMPDIR/$_f" 35 3 signed; then
       k6_tmp_drop
-      echo "[-] kernel6/$_f could not be downloaded. Nothing was changed: run the update again."
+      echo "[-] kernel6/$_rf could not be downloaded. Nothing was changed: run the update again."
       return 1
     fi
-    if ! verify_files "kernel6/$_f=$TMPDIR/$_f"; then
+    if ! verify_files "kernel6/$_rf=$TMPDIR/$_f"; then
       k6_tmp_drop
-      echo "[-] kernel6/$_f does not match the signed manifest. Nothing was changed."
+      echo "[-] kernel6/$_rf does not match the signed manifest. Nothing was changed."
       return 1
     fi
     # the USB kernel to the stick at once: its RAM is free before the root file system comes
@@ -2135,10 +2148,11 @@ kernel6_store() {
 kernel6_late() {
   [ "$K6_LATER" = 1 ] || return 0
   _kl_img="$TMPDIR/harmony-hub-rootfs.sqfs"
+  _kl_rf=$(kernel6_root_name)
   _kl_old="the new programs are installed, the kernel and the root file system are still the old ones (the Hub can be restarted). Run the update again."
-  if { [ ! -f "$_kl_img" ] || ! verify_files "kernel6/harmony-hub-rootfs.sqfs=$_kl_img"; } &&
-     { ! download_retry "${REPO}/kernel6/harmony-hub-rootfs.sqfs?_=${TIMESTAMP}" "$_kl_img" 35 3 signed ||
-       ! verify_files "kernel6/harmony-hub-rootfs.sqfs=$_kl_img"; }; then
+  if { [ ! -f "$_kl_img" ] || ! verify_files "kernel6/$_kl_rf=$_kl_img"; } &&
+     { ! download_retry "${REPO}/kernel6/$_kl_rf?_=${TIMESTAMP}" "$_kl_img" 35 3 signed ||
+       ! verify_files "kernel6/$_kl_rf=$_kl_img"; }; then
     rm -f "$_kl_img"
     kernel6_not_written "[-] The root file system could not be fetched again: $_kl_old"
     return $?
@@ -3432,9 +3446,18 @@ kpkg_flash_kb() {
   echo $(( ${_kfk:-1024} * 5 / 4 + 32 ))
 }
 
+# is_pro_2400: 0 on a Hub Pro 2400, by the factory skin in the mfg partition (the stored copy only
+# when that cannot be read: a restored backup may bring another Hub's)
+is_pro_2400() {
+  _ps=$("$HUB_UTIL" mfg skin 2>/dev/null)
+  [ "${_ps:-$(cat /data/harmony/skin 2>/dev/null)}" = 115 ]
+}
+
 # kpkg_here NAME: 0 when this system can have the package. usb-wifi6 (about 4.4 MB) only on a USB
-# stick: on the flash it does not fit beside the root file system of an update.
+# stick: on the flash it does not fit beside the root file system of an update. No USB one on a Hub
+# Pro 2400 (skin 115): its USB port carries power only.
 kpkg_here() {
+  case "$1" in usb-*) is_pro_2400 && return 1 ;; esac
   [ "$1" != usb-wifi6 ] || grep -q 'harmony\.usb=' /proc/cmdline 2>/dev/null
 }
 
@@ -3721,6 +3744,8 @@ kpkg_plan() {
   KPKG_KB=0
   for _n in $(kpkg_wanted); do
     grep -q "\"kernel6/pkg/$_n.tar.gz\"" "$TMPDIR/manifest.json" 2>/dev/null || continue
+    # in the Hub Pro 2400's own root file system
+    [ "$_n" = nbd ] && [ "$(kernel6_root_name)" != harmony-hub-rootfs.sqfs ] && continue
     kpkg_stored "$_n" && continue
     if kpkg_pre_reboot_required "$_n"; then _kpr=required; else _kpr=optional; fi
     [ "$_kpr" = "$1" ] || continue
@@ -3912,7 +3937,10 @@ kpkg_find() {
     _kfv=$(fetch_signed_manifest "$TMPDIR" "" "$_kfn" 2>/dev/null) || continue
     KPKG_SEEN=1
     if [ "$1" = root ]; then
-      verify_files "kernel6/harmony-hub-rootfs.sqfs=/cache/kernel6/rootfs.sqfs" 2>/dev/null && return 0
+      # (a Hub Pro 2400 may have the other Hubs' image staged)
+      for _kfi in harmony-hub-rootfs.sqfs harmony-hub-pro-rootfs.sqfs; do
+        verify_files "kernel6/$_kfi=/cache/kernel6/rootfs.sqfs" 2>/dev/null && return 0
+      done
     else
       [ "$(kpkg_platform)" = "$ROM_PLATFORM" ] && kpkg_release_has_build "$KPKG_BUILD" && return 0
       kpkg_followed "$_kfs" && is_version_newer "$_kfv" "$_kfo" && KPKG_NEWER=1
@@ -3992,6 +4020,8 @@ do_kpkg_install() {
     return 1
   fi
   if ! kpkg_here "$_n"; then
+    is_pro_2400 &&
+      echo "[-] The USB port of a Hub Pro 2400 carries power only: there is no $_n package for it." && return 1
     echo "[-] The $_n package is only for a system on a USB stick: the Hub's flash has no room for it."
     return 1
   fi

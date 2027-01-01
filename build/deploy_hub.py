@@ -1732,6 +1732,8 @@ class HubDeployer:
         # The Hub's 6.18 system against the local images (same build or not; neither is called newer)
         flash_img, rootfs_img = (None, None) if self.skip_kernel_check or self.webui_only else self.find_kernel_images()
         if flash_img and rootfs_img:
+            import install_kernel6  # tools/ is on sys.path (ssh_hostkeys)
+            rootfs_img = install_kernel6.rootfs_for_hub(rootfs_img, lambda cmd: self.run_ssh(cmd).stdout)
             mismatches = self.hub_system_differs(flash_img, rootfs_img)
             if mismatches is None:
                 print("[!] The Hub's kernel and root file system could not be checked against "

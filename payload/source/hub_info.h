@@ -32,6 +32,8 @@ int hub_info_id_is_fallback(void);
 cJSON *hub_info_capabilities(void);
 /* The Hub's IR outputs: 7 on a Hub Pro 2400 (port mask bits 0 to 6), else 3 (bits 0 to 2) */
 int hub_info_ir_outputs(void);
+/* 1 on a Hub Pro 2400 (factory skin 115): its USB port carries power only */
+int hub_info_is_pro_2400(void);
 /* Adds hub_id, version, commit, api_version, capabilities, legacy_enabled and mdns_enabled
  * (from the settings; NULL = defaults) */
 void hub_info_add_status_fields(cJSON *obj, const struct hub_settings *settings);

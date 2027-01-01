@@ -71,7 +71,7 @@ cp -f build/output/platform "$DEV_OUT/platform"
 cp -f build/ota_staging/bin/arm/remote_ui.ota.gz "$DEV_OUT/bin/arm/"
 # the shared-library remote image (v4-time64 builds: build/compile_all.sh remote/bin/shared)
 [ ! -f build/ota_staging/bin/arm/remote_ui-shared.ota.gz ] || cp -f build/ota_staging/bin/arm/remote_ui-shared.ota.gz "$DEV_OUT/bin/arm/"
-cp -f build/ota_staging/kernel6/harmony-hub-flash.uImage build/ota_staging/kernel6/harmony-hub-rootfs.sqfs "$DEV_OUT/kernel6/"
+cp -f build/ota_staging/kernel6/harmony-hub-flash.uImage build/ota_staging/kernel6/harmony-hub-rootfs.sqfs build/ota_staging/kernel6/harmony-hub-pro-rootfs.sqfs "$DEV_OUT/kernel6/"
 # the kernel of a system on a USB stick (update.sh kernel6_stick)
 cp -f build/ota_staging/kernel6/harmony-hub-usb.uImage "$DEV_OUT/kernel6/"
 # the kernel module packages (docs/KERNEL_PACKAGES.md): the names scripts/publish_dev_ota.py allows

@@ -330,7 +330,8 @@ Returns active network interface, Wi-Fi (`ath0`), USB Ethernet (`eth0`/`usb0`), 
     when `ethernet.conf` holds `USB_WIFI_SETUP=0`, else `true` (the default).
   - `config.usb_wifi_adapter` (Linux 6.18 system only): the USB Wi-Fi adapter switch
     (`USB_WIFI_ADAPTER` in `ethernet.conf`, 8.3); `wifi_usb_adapter`: a USB Wi-Fi adapter is the
-    Hub's Wi-Fi now (found at boot and still plugged in). An older Hub reports neither.
+    Hub's Wi-Fi now (found at boot and still plugged in). An older Hub reports neither, a Hub Pro
+    2400 no `config.usb_wifi_adapter` (its USB port carries power only).
   - `wifi_country`: the stored Wi-Fi regulatory country code (`country=XX` in `/etc/wpa_supplicant.conf`), or `""` when unset / default world domain (`00`). Set with `POST /api/wifi-country` or `country` in `POST /api/wifi-save`.
   - `wifi_ssid`: the name of the Wi-Fi network the Hub is on, written as in `wifi_fallbacks`.
   - `wifi_fallbacks`: the SSIDs of the Wi-Fi networks stored after the Hub's own one, best first
@@ -397,7 +398,8 @@ old data-on-stick mode needs until the Hub converts it to a stick system), `usb-
 adapters, with their firmware), `usb-wifi6` (USB Wi-Fi 6/7 adapters: MT7921AU, MT7925, RTL8851BU,
 RTL8852BU, with their firmware; only listed and installed on a system on a USB stick, as the flash
 has no room for it), `usb-bluetooth` (a USB Bluetooth adapter next to the Hub's own radio,
-6.10) and `nbd` (a disk over the network; a prototype, nothing uses it by itself yet). A package fits only the system build it came from: the update source or an official branch must hold the release
+6.10) and `nbd` (a disk over the network; a prototype, nothing uses it by itself yet). A Hub Pro 2400 lists
+and installs no `usb-` package: its USB port carries power only. A package fits only the system build it came from: the update source or an official branch must hold the release
 the Hub runs (else update first), and an update replaces the installed packages with its own.
 - **Response `200 OK`**:
   ```json

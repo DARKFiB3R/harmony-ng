@@ -500,7 +500,7 @@ jobs:
           # what tools/install_kernel6.py needs, in the layout of the release bundle (kernel6/)
           mkdir -p build/output/kernel6_asset/static
           # harmony-hub-usb.uImage: the kernel of a system on a USB stick (tools/install_usb_boot.py)
-          cp -f build/output/kernel6/harmony-hub-flash.uImage build/output/kernel6/harmony-hub-recovery.uImage build/output/kernel6/harmony-hub-usb.uImage build/output/kernel6/harmony-hub-rootfs.sqfs build/output/kernel6_asset/
+          cp -f build/output/kernel6/harmony-hub-flash.uImage build/output/kernel6/harmony-hub-recovery.uImage build/output/kernel6/harmony-hub-usb.uImage build/output/kernel6/harmony-hub-rootfs.sqfs build/output/kernel6/harmony-hub-pro-rootfs.sqfs build/output/kernel6_asset/
           # the kernel module packages of this build (docs/KERNEL_PACKAGES.md): for the OTA manifest
           # (kernel6/pkg/) and for tools/install_kernel6.py (kpkg/ beside the images); kpkg/index and
           # kbuild-id tell both which packages the build has, so that a missing one is noticed
@@ -756,7 +756,7 @@ jobs:
           VERSION="${{ needs.prepare-version.outputs.version }}"
           # scripts/publish_ota.py ships the system image from build/output/kernel6 (kernel6/ in the manifest)
           mkdir -p build/output/kernel6
-          cp -f artifacts/kernel6-images/harmony-hub-flash.uImage artifacts/kernel6-images/harmony-hub-usb.uImage artifacts/kernel6-images/harmony-hub-rootfs.sqfs build/output/kernel6/
+          cp -f artifacts/kernel6-images/harmony-hub-flash.uImage artifacts/kernel6-images/harmony-hub-usb.uImage artifacts/kernel6-images/harmony-hub-rootfs.sqfs artifacts/kernel6-images/harmony-hub-pro-rootfs.sqfs build/output/kernel6/
           mkdir -p build/output/kernel6/kpkg
           cp -f artifacts/kernel6-images/kpkg/* build/output/kernel6/kpkg/
           cp -f artifacts/kernel6-images/kbuild-id build/output/kernel6/

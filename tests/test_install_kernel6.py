@@ -1910,6 +1910,38 @@ class ConfirmPrompt(unittest.TestCase):
         self.assertEqual(res.returncode, 0, msg=res.stderr)
 
 
+class ProRootfs(unittest.TestCase):
+    """a Hub Pro 2400 gets its own root file system image, when the files have one"""
+
+    def test_choice(self):
+        with tempfile.TemporaryDirectory() as d:
+            plain, pro = pathlib.Path(d) / "harmony-hub-rootfs.sqfs", pathlib.Path(d) / ik.PRO_ROOTFS
+            self.assertEqual(ik.rootfs_for_hub(plain, lambda _cmd: "115\n"), plain, "no such image: every Hub's")
+            pro.write_bytes(b"P")
+            self.assertEqual(ik.rootfs_for_hub(plain, lambda _cmd: "115\n"), pro)
+            for skin in ("106\n", ""):
+                self.assertEqual(ik.rootfs_for_hub(plain, lambda _cmd, s=skin: s), plain)
+
+    def test_the_skin_command(self):
+        """the factory skin wins over the stored one"""
+        with tempfile.TemporaryDirectory() as d:
+            tool = pathlib.Path(d) / "data/harmony/bin/hub_util"
+            tool.parent.mkdir(parents=True)
+            (pathlib.Path(d) / "data/harmony/skin").write_text("115\n")
+            cmd = ik.SKIN_CMD.replace("/data/", f"{d}/data/").replace("/usr/", f"{d}/usr/")
+
+            def skin():
+                import subprocess
+                return subprocess.run(["sh", "-c", cmd], capture_output=True, text=True).stdout.strip()
+            self.assertEqual(skin(), "115")
+            tool.write_text("#!/bin/sh\n[ \"$*\" = 'mfg skin' ] && echo 106\n")
+            tool.chmod(0o755)
+            self.assertEqual(skin(), "106")
+            (pathlib.Path(d) / "usr/bin").mkdir(parents=True)
+            (pathlib.Path(d) / "usr/bin/network_switch.sh").write_text("")
+            self.assertEqual(skin(), "115", "the stock Pro")
+
+
 class KernelSha256Check(unittest.TestCase):
     """update() reads the Hub's kernel and root partitions every run (no cached checksum files)"""
 

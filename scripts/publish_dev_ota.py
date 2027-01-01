@@ -77,6 +77,8 @@ ALLOWED = {
     # the kernel of a system on a USB stick (docs/USB_BOOT.md): optional, a build from before it has none
     "kernel6/harmony-hub-usb.uImage": False,
     "kernel6/harmony-hub-rootfs.sqfs": True,
+    # the Hub Pro 2400's own: optional, a build from before it has none
+    "kernel6/harmony-hub-pro-rootfs.sqfs": False,
     # the kernel module packages of that system (docs/KERNEL_PACKAGES.md, build/kernel6/packages.list):
     # optional, a build from before them has none
     "kernel6/pkg/usb-storage.tar.gz": False,
