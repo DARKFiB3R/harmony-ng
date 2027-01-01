@@ -14,10 +14,11 @@
 #define RADIO_FAST_OPTION  "--radio-fast"
 #define RADIO_STOCK_OPTION "--radio-stock"
 /* The firmware being written, kept until it is on the chip: a start that finds it writes it again.
- * Not named remote_*: a factory reset keeps it, as nothing else can repair the chip. */
+ * Both files are not named remote_*, so a factory reset keeps them: it does not change the chip, and
+ * nothing else can repair one. */
 #define RADIO_PENDING_FILE "/data/radio_pending.bin"
 /* There while the chip has the loop */
-#define RADIO_FAST_FILE    "/data/remote_radio_fast"
+#define RADIO_FAST_FILE    "/data/radio_fast"
 
 /* The remote's system has the programmer (harmony_cc2544_prog.ko) */
 static inline bool remote_radio_supported(void) {

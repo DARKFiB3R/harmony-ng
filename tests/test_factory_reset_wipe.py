@@ -334,6 +334,11 @@ class RemoteScript(unittest.TestCase):
             self.s.file(rel)
         self.s.file("etc/init.d/rcS.local", "#!/bin/sh\n/usr/bin/usbeth start &\n")
         self.s.file("data/resources/stock.json", "{}\n")
+        header = (REPO_DIR / "payload" / "source" / "remote" / "remote_radio.h").read_text()
+        self.radio = re.findall(r'^#define RADIO_\w+_FILE +"/(data/[^"]+)"', header, re.M)
+        self.assertEqual(len(self.radio), 2)
+        for name in self.radio:
+            self.s.file(name, "x")
 
     def tearDown(self):
         self.s.close()
@@ -345,6 +350,8 @@ class RemoteScript(unittest.TestCase):
             self.assertFalse((self.s.root / rel).exists(), f"{rel} is still there")
         self.assertFalse((self.s.root / "data" / "remote_conf_p").exists(), "nothing is set aside for later")
         self.assertTrue((self.s.root / "data" / "resources" / "stock.json").exists(), "stock data kept")
+        for name in self.radio:
+            self.assertTrue((self.s.root / name).exists(), "%s kept: the reset does not change the radio" % name)
         self.assertIn("flashuboot", (self.s.root / "etc" / "init.d" / "rcS.local").read_text())
         self.assertNotIn("reboot -f", self.s.call_log())
 
