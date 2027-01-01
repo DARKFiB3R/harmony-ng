@@ -1020,7 +1020,14 @@ void host_open_failed(const bd_addr_t conn_addr_in, uint16_t cid, uint8_t status
     read_current_activity(cur_act, sizeof(cur_act));
     if (!g_host_pairing && cur_act[0] && strcmp(cur_act, "-1") != 0 && strcasecmp(cur_act, "poweroff") != 0) {
         if (known && !g_host_reconnect_active && !host_manual_disconnect(conn_addr) && !host_try_over(conn_addr)) {
-            start_host_reconnect(conn_addr, MAX_HOST_RECONNECT_ATTEMPTS);
+            if (host_auto_reconnect_disabled(conn_addr)) {
+                char dmsg[128];
+                snprintf(dmsg, sizeof(dmsg), "Host %s has btAutoReconnect disabled, suppressing reconnect",
+                         bd_addr_to_str(conn_addr));
+                log_msg(dmsg);
+            } else {
+                start_host_reconnect(conn_addr, MAX_HOST_RECONNECT_ATTEMPTS);
+            }
         }
     } else {
         log_msg("Host disconnected while Activity is PowerOff, suppressing reconnect");
@@ -1277,16 +1284,22 @@ static bool auto_reconnect_allowed(char *act, size_t len) {
  * instance with that bdaddr (covering standalone plugin devices and no running activity). */
 bool host_auto_reconnect_disabled(const bd_addr_t host) {
     if (!host || is_null_bd_addr(host)) return false;
+    bool is_ps3 = host_profile_load(host) == BT_PROFILE_PS3;
     char cur_act[64] = "-1";
     read_current_activity(cur_act, sizeof(cur_act));
     if (cur_act[0] && strcmp(cur_act, "-1") != 0 && strcasecmp(cur_act, "poweroff") != 0) {
         bd_addr_t found;
-        if (activity_find_host(cur_act, NULL, host, false, found))
-            return !activity_reconnects_host(cur_act, host);
+        if (activity_find_host(cur_act, NULL, host, false, found)) {
+            if (!activity_reconnects_host(cur_act, host)) return true;
+            /* A PS3 wakes up on any incoming Bluetooth HID connect: default auto-reconnect off
+             * unless the device explicitly opts in via btAutoReconnect. */
+            if (!is_ps3) return false;
+        }
     }
     cJSON *devs = load_json_file(DEVICES_FILE, harmony_effective_config_max());
     cJSON *dlist = devs ? cJSON_GetObjectItemCaseSensitive(devs, "devices") : NULL;
     bool disabled = false;
+    bool saw_explicit_ps3_enable = false;
     if (dlist && cJSON_IsArray(dlist)) {
         cJSON *dev = NULL;
         cJSON_ArrayForEach(dev, dlist) {
@@ -1295,6 +1308,10 @@ bool host_auto_reconnect_disabled(const bd_addr_t host) {
             bd_addr_t da;
             if (!jaddr || !cJSON_IsString(jaddr) || !parse_bd_addr(jaddr->valuestring, da)) continue;
             if (memcmp(da, host, 6) != 0 || !bt_instance_owns_device(dev)) continue;
+            const cJSON *jauto = cJSON_GetObjectItemCaseSensitive(dev, "btAutoReconnect");
+            if (is_ps3 && jauto && device_auto_reconnect(dev)) {
+                saw_explicit_ps3_enable = true;
+            }
             if (!device_auto_reconnect(dev)) {
                 disabled = true;
                 break;
@@ -1302,7 +1319,8 @@ bool host_auto_reconnect_disabled(const bd_addr_t host) {
         }
     }
     if (devs) cJSON_Delete(devs);
-    return disabled;
+    if (disabled) return true;
+    return is_ps3 && !saw_explicit_ps3_enable;
 }
 
 void host_closed_reconnect(void) {
@@ -1338,6 +1356,7 @@ void host_link_lost(hci_con_handle_t handle, uint8_t reason) {
     if (!auto_reconnect_allowed(cur_act, sizeof(cur_act)) || is_host_connected(h->addr) || h->manual_disconnect) return;
     if (g_host_reconnect_active && memcmp(g_host_reconnect_target, h->addr, 6) == 0) return;
     if (!activity_reconnects_host(cur_act, h->addr)) return;
+    if (host_auto_reconnect_disabled(h->addr)) return;
     char msg[128];
     snprintf(msg, sizeof(msg), "Host %s went away during active activity (%s), auto-reconnecting", bd_addr_to_str(h->addr), cur_act);
     log_msg(msg);
