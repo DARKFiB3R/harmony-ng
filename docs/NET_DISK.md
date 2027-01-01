@@ -22,16 +22,80 @@ server**, except for its plugins. Nothing secret is written to the disk.
 
 ## 2. Setting it up
 
-The server exports a plain disk or file, one for each Hub, with the standard NBD protocol. With
-`nbd-server`:
+The server exports a plain disk or file, one for each Hub, with the standard NBD protocol. Any NBD
+server that accepts a second connection while the first one is open will do. This sets up
+`nbd-server` in Docker on a Linux host, for two Hubs. The folder and the export names are examples:
 
-```
-# /etc/nbd-server/config
-[hub1]
-exportname = /srv/nbd/hub1.img
-```
+1. Make a folder with one empty image for each Hub. `truncate` makes a sparse file, which takes room
+   on the host only as data is written:
 
-- Start it with `-n` in a container, so that it accepts several connections.
+   ```bash
+   sudo mkdir -p /opt/harmony-nbd && cd /opt/harmony-nbd
+   for hub in hub1 hub2; do [ -f "$hub.img" ] || sudo truncate -s 2G "$hub.img"; done
+   ```
+
+2. Save these three files in it. `nbd-server.conf`, one section for each export:
+
+   ```ini
+   [generic]
+       user = root
+       group = root
+       port = 10809
+       allowlist = true
+
+   [hub1]
+       exportname = /data/hub1.img
+       flush = true
+       fua = true
+
+   [hub2]
+       exportname = /data/hub2.img
+       flush = true
+       fua = true
+   ```
+
+   `Dockerfile`:
+
+   ```dockerfile
+   FROM alpine:latest
+   RUN apk add --no-cache nbd
+   CMD ["nbd-server", "-n", "-C", "/etc/nbd-server/config"]
+   ```
+
+   `docker-compose.yml`:
+
+   ```yaml
+   services:
+     harmony-nbd:
+       build: .
+       container_name: harmony-nbd
+       restart: unless-stopped
+       ports:
+         - "10809:10809"
+       volumes:
+         - /opt/harmony-nbd:/data
+         - /opt/harmony-nbd/nbd-server.conf:/etc/nbd-server/config:ro
+   ```
+
+3. Start it and look at its state, which must be `running` with 0 restarts:
+
+   ```bash
+   sudo docker compose up -d --build
+   sudo docker inspect --format '{{.State.Status}} {{.RestartCount}}' harmony-nbd
+   ```
+
+4. In the web app, open **Settings**, **Network disk**, and enter the host's address, port 10809 and the
+   export's name (`hub1`).
+
+Without Docker, install the `nbd-server` package (`nbd` on Alpine and Fedora) and use the same
+configuration with the real paths of the images.
+
+- **`-n`, not `-d`**, in a container. With `-d` the server takes one connection at a time and ends with
+  it: a Hub could not connect again after an outage.
+- To add a Hub, make its image and its section, then `sudo docker restart harmony-nbd`. Connected Hubs
+  come back by themselves.
+- Docker opens a published port past the rules of UFW. To let only the Hubs in, filter in Docker's
+  `DOCKER-USER` chain or on the router.
 - 1 GB is plenty. Of a disk over 16 GB the first 16 GB are used.
 - **Plain NBD has no login and no encryption.** Use it only in a trusted home network, and never open
   its port to the internet. Who can reach the server can read and change these files. Programs and
