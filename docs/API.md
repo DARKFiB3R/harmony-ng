@@ -852,7 +852,7 @@ integration is needed.
   path is `404`.
 - WebSocket on `ws://<hub>:8088/?domain=svcs.myharmony.com&hubId=<activeRemoteId>`. Requests are
   `{"hubId":"<activeRemoteId>","timeout":5,"hbus":{"cmd":"<mime>?<command>","id":"<uuid>",
-  "params":{...}}}`, replies `{"cmd":"<cmd>","id":"<id>","code":200,"msg":"OK","data":{...}}`
+  "params":{...}}}` in a text or a binary frame, replies `{"cmd":"<cmd>","id":"<id>","code":200,"msg":"OK","data":{...}}`
   (`code` is a number; unknown commands get `404`). A digest notify is sent right after the
   upgrade. Commands:
 
@@ -860,7 +860,7 @@ integration is needed.
   | --- | --- |
   | `vnd.logitech.harmony/vnd.logitech.harmony.engine?config` | the stock configuration object built from `devices.json` and `activities.json` on every request: `activity[]` (with the `-1` `PowerOff` entry last), `device[]` with `controlGroup[].function[].action` as a JSON-encoded string, `global.timeStampHash` `<inventory_version>;<activeRemoteId>`. Ids are the daemon's ids when numeric, else a stable CRC32-derived number (mapped back on `runactivity` and `holdAction`) |
   | `...?getCurrentActivity` | `{"result":"<activity id>"}`, `"-1"` when idle |
-  | `harmony.activityengine?runactivity` (`activityId`, `"-1"` = power off) | `{}` with `code` 200 at once (`500` "Unknown activity"), then the start sequence below. A request while a transition runs is acknowledged the same way and takes over from it (REST 4.3): its frames follow, and the request it took over gets no `startActivityFinished` |
+  | `harmony.activityengine?runactivity`, also as `vnd.logitech.harmony/vnd.logitech.harmony.engine?startactivity` (`activityId`, `"-1"` = power off) | `{}` with `code` 200 at once (`500` "Unknown activity"), then the start sequence below. A request while a transition runs is acknowledged the same way and takes over from it (REST 4.3): its frames follow, and the request it took over gets no `startActivityFinished` |
   | `...?holdAction` (`status` `press`, `hold` or `release`; `hold` is the held key's heartbeat, as `"action": "hold"` of 5.1; any other value counts as a new press; `action` with `::` for `:`) | no reply on success; `code` 500 reply on error; `code` 403 for a command of a `HomeAssistant` device or an `ha` command of a Combined device (12.1), nothing sent. Same press, hold and release path as `send_command` on 8089 |
   | `harmony.engine?changeChannel` (`channel` digits) | `{}`; the digits go to the first device of the running activity with digit commands, 200 ms apart; `500` without one; `403` when a digit is an `ha` command of that device (a Combined device, 12.1), nothing sent |
   | `setup.sync?None` | `{}` |
