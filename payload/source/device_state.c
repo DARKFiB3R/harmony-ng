@@ -2251,9 +2251,19 @@ static int lookup(const char *host, int port, uint32_t *addr) {
     return rc;
 }
 
+/* A device has a probe: without one a round needs no buffers */
+static int any_probe(void) {
+    int found = 0;
+    pthread_mutex_lock(&g_lock);
+    for (int i = 0; i < g_n && !found; i++) found = g_ent[i].source == STATE_SRC_PROBE && g_ent[i].probe;
+    pthread_mutex_unlock(&g_lock);
+    return found;
+}
+
 /* The lookups that are due, outside the lock: a name that does not answer delays this round by
  * the resolver's timeout, not every round (the next lookup is 5 minutes later) */
 static void resolve_due(long long resolve_ms) {
+    if (!any_probe()) return;
     int n = 0;
     long long now = mono_ms();
     ds_lookup_t *lookups = calloc(DEVICE_STATE_MAX_PROBES, sizeof(*lookups));
@@ -2307,6 +2317,7 @@ static void probe_done(struct pollfd *pfd, int *phase) {
 /* One round: every probe at once, non-blocking, one poll() for all, DS_PROBE_TIMEOUT_MS for the
  * connection, the request and the status line together */
 static void probe_round(void) {
+    if (!any_probe()) return;
     int n = 0;
     ds_job_t *jobs = calloc(DEVICE_STATE_MAX_PROBES, sizeof(*jobs));
     if (!jobs) return;
@@ -2330,7 +2341,7 @@ static void probe_round(void) {
     size_t sent[DEVICE_STATE_MAX_PROBES], rlen[DEVICE_STATE_MAX_PROBES];
     char rbuf[DEVICE_STATE_MAX_PROBES][16];
     char (*req)[STATE_PROBE_HOST_MAX + STATE_PROBE_PATH_MAX + 96] = calloc((size_t)n, sizeof(*req));
-    if (!req) return;
+    if (!req) { free(jobs); return; }
     long long start = mono_ms();
     for (int i = 0; i < n; i++) {
         res[i] = DS_RES_FAIL;
@@ -2481,7 +2492,7 @@ int device_state_init(void) {
     pthread_attr_t attr;
     pthread_attr_init(&attr);
     pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
-    /* poll and getaddrinfo, as the net_action worker; the round's buffers are static */
+    /* poll and getaddrinfo, as the net_action worker; the round's large buffers are on the heap */
     pthread_attr_setstacksize(&attr, 128 * 1024);
     int rc = pthread_create(&th, &attr, probe_thread, NULL);
     pthread_attr_destroy(&attr);

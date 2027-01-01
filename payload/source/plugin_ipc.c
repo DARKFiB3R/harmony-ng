@@ -242,14 +242,14 @@ int plugin_ipc_alloc_req(const char *plugin_id, const char *device_id, const cha
     }
     if (slot < 0) slot = oldest_slot;
 
-    plugin_ipc_reply_fn old_fn = (s_reqs[slot] && s_reqs[slot]->used) ? s_reqs[slot]->fn : NULL;
-    void *old_arg = s_reqs[slot] ? s_reqs[slot]->arg : NULL;
-    clear_req_slot_locked(&s_reqs[slot]);
-    plugin_ipc_req_t *r = calloc(1, sizeof(*r));
+    plugin_ipc_req_t *r = calloc(1, sizeof(*r)); /* first: the old request keeps its slot without it */
     if (!r) {
         pthread_mutex_unlock(&s_lock);
         return -1;
     }
+    plugin_ipc_reply_fn old_fn = (s_reqs[slot] && s_reqs[slot]->used) ? s_reqs[slot]->fn : NULL;
+    void *old_arg = s_reqs[slot] ? s_reqs[slot]->arg : NULL;
+    clear_req_slot_locked(&s_reqs[slot]);
     s_reqs[slot] = r;
     r->used = 1;
     r->done = 0;

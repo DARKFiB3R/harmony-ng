@@ -55,8 +55,9 @@ int ir_tables_mmap_open(const char *path, ir_tables_t *out) {
         sizeof(ir_seg_ref_t), 1, 1, sizeof(ir_proto_def_t)
     };
     for (int i = 0; i < 8; i++) {
-        size_t need = (size_t)h->counts[i] * elem_sz[i];
-        if (h->offsets[i] < sizeof(*h) || (size_t)h->offsets[i] + need > len - 4) {
+        /* divided, not multiplied: count * size can pass 32 bits */
+        if (h->offsets[i] % 4 != 0 || h->offsets[i] < sizeof(*h) || h->offsets[i] > len - 4 ||
+            h->counts[i] > (len - 4 - h->offsets[i]) / elem_sz[i]) {
             munmap(base, len);
             return -1;
         }
@@ -82,28 +83,17 @@ int ir_tables_mmap_open(const char *path, ir_tables_t *out) {
 }
 
 static pthread_once_t s_once = PTHREAD_ONCE_INIT;
-static ir_tables_t s_mmap_tables;
-static int s_mmap_ok = 0;
+static ir_tables_t s_mmap_tables; /* empty while no file could be mapped */
 
 static void load_default_once(void) {
     const char *env_path = getenv("HARMONY_IR_TABLES_PATH");
-    if (env_path && env_path[0] && ir_tables_mmap_open(env_path, &s_mmap_tables) == 0) {
-        s_mmap_ok = 1;
-        return;
-    }
-    if (ir_tables_mmap_open(IR_TABLES_MMAP_PATH_DEFAULT, &s_mmap_tables) == 0) {
-        s_mmap_ok = 1;
-        return;
-    }
-    if (ir_tables_mmap_open("/tmp/ir_protocols.bin", &s_mmap_tables) == 0) {
-        s_mmap_ok = 1;
-        return;
-    }
+    if (env_path && env_path[0] && ir_tables_mmap_open(env_path, &s_mmap_tables) == 0) return;
+    if (ir_tables_mmap_open(IR_TABLES_MMAP_PATH_DEFAULT, &s_mmap_tables) == 0) return;
     fprintf(stderr, "[-] IR protocol table not found at %s (run gen_ir_tables_bin / update bundle)\n",
             IR_TABLES_MMAP_PATH_DEFAULT);
 }
 
 const ir_tables_t *ir_tables_mmap_default(void) {
     pthread_once(&s_once, load_default_once);
-    return s_mmap_ok ? &s_mmap_tables : &s_mmap_tables; /* empty zeroed struct if missing */
+    return &s_mmap_tables;
 }

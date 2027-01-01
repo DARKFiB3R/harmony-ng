@@ -761,7 +761,15 @@ static void orch_event_sink(const hub_event_t *ev, void *user) {
     queue_unlock();
 }
 
+/* Both step queues. orch_init() allocates them, so a switch cannot fail on them later. */
+static int queues_alloc(void) {
+    if (!g_queue) g_queue = calloc(ORCH_MAX_STEPS, sizeof(*g_queue));
+    if (!g_bg_queue) g_bg_queue = calloc(ORCH_MAX_STEPS, sizeof(*g_bg_queue));
+    return g_queue && g_bg_queue ? 0 : -1;
+}
+
 int orch_init(void) {
+    const int rc = queues_alloc();
     main_track_clear();
     problem_clear(ORCH_PROBLEM_FAILED);
     left_set("", 0);
@@ -789,7 +797,7 @@ int orch_init(void) {
     if (hub_events_subscribe(orch_event_sink, NULL) != 0) {
         fprintf(stderr, "[-] Orch: could not subscribe to the event bus\n");
     }
-    return 0;
+    return rc;
 }
 
 void orch_set_progress_callback(orch_progress_cb cb, void *user_data) {
@@ -1042,12 +1050,10 @@ void orch_cancel(void) {
 int orch_enqueue_steps(const orch_step_t *steps, size_t count) {
     if (count > ORCH_MAX_STEPS) return -1;
     queue_lock();
-    if (count > 0 && !g_queue) {
-        g_queue = calloc(ORCH_MAX_STEPS, sizeof(*g_queue));
-        if (!g_queue) {
-            queue_unlock();
-            return -1;
-        }
+    if (count > 0 && queues_alloc() != 0) {
+        queue_unlock();
+        HUB_LOG_ERROR("Orch: no memory for %u steps, not sent", (unsigned)count);
+        return -1;
     }
     g_release_held = 1; /* a key a step of the transition before still holds: before the first step */
     if (count > 0 && steps) memcpy(g_queue, steps, count * sizeof(orch_step_t));
@@ -1064,13 +1070,11 @@ static void orch_enqueue_bg_steps(const orch_bg_step_t *bg_steps, size_t count, 
     if (count > ORCH_MAX_STEPS) count = ORCH_MAX_STEPS;
     pthread_mutex_lock(&g_bg_lock);
     if (bg_steps && count > 0) {
-        if (!g_bg_queue) {
-            g_bg_queue = calloc(ORCH_MAX_STEPS, sizeof(*g_bg_queue));
-        }
-        if (g_bg_queue) {
+        if (queues_alloc() == 0) {
             memcpy(g_bg_queue, bg_steps, count * sizeof(orch_bg_step_t));
             AT_SET(g_bg_len, count);
         } else {
+            HUB_LOG_ERROR("Orch: no memory for %u background steps, not sent", (unsigned)count);
             AT_SET(g_bg_len, 0);
         }
     } else {

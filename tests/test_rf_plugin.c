@@ -39,9 +39,15 @@ bool is_ota_busy(void) { return false; }
 static bool s_blob_busy;
 bool rf_blob_busy(void) { return s_blob_busy; } /* rf_blob.c's: an IR blob being sent */
 bool is_companion_slot(uint8_t slot) { return slot == 6; }
+static int s_messages; /* plugin messages a remote sent, and the last one */
+static char s_message[256];
 int http_request_local(int port, const char *method, const char *endpoint, const char *json_body, char *resp,
                        size_t resp_len, int timeout_ms) {
-    (void)port; (void)method; (void)endpoint; (void)json_body; (void)timeout_ms;
+    (void)port; (void)method; (void)timeout_ms;
+    if (strcmp(endpoint, "/api/rf/plugin-message") == 0) {
+        s_messages++;
+        snprintf(s_message, sizeof(s_message), "%s", json_body);
+    }
     if (resp && resp_len) resp[0] = '\0';
     return 200;
 }
@@ -374,6 +380,26 @@ int main(void) {
     g_remote_versions[0].theme_api = 0;
     unlink(good);
     s_app_remote = false;
+
+    /* messages of an app to its Hub plugin: each has its own buffer, freed once it went on */
+    for (int m = 1; m <= 3; m++) {
+        rf_frame_t d;
+        memset(&d, 0, sizeof(d));
+        d.payload[0] = (uint8_t)m;
+        d.payload[2] = 2;
+        d.payload[3] = RF_PLUGIN_DATA_BYTES;
+        memcpy(&d.payload[4], "weather\0hello, this i", RF_PLUGIN_DATA_BYTES);
+        rf_plugin_note_data(1, &d);
+        d.payload[1] = 1;
+        d.payload[3] = 3;
+        memcpy(&d.payload[4], "s ", 2);
+        d.payload[6] = (uint8_t)('0' + m);
+        rf_plugin_note_data(1, &d);
+        rf_plugin_note_data(1, &d); /* resent: its message is done */
+        char want[32];
+        snprintf(want, sizeof(want), "\"hello, this is %d\"", m);
+        CHECK(s_messages == m && strstr(s_message, want), "a message in two parts goes to the plugin once");
+    }
 
     if (failed) {
         printf("[-] %d check(s) failed\n", failed);

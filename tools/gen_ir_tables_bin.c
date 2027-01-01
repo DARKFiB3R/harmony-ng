@@ -64,7 +64,11 @@ int main(int argc, char **argv) {
     }
 
     const ir_tables_t t = IR_TABLES_FROM_GEN;
-    /* Verify standard 32-bit GCC/MIPS ABI struct sizes & offsets */
+    /* The Hub maps the records as they are: this computer must lay them out as its compiler does */
+    _Static_assert(sizeof(ir_atom_slice_t) == 4, "ir_atom_slice_t");
+    _Static_assert(sizeof(ir_ir_seg_t) == 20, "ir_ir_seg_t");
+    _Static_assert(sizeof(ir_seg_ref_t) == 6, "ir_seg_ref_t");
+    _Static_assert(sizeof(ir_proto_def_t) == 12, "ir_proto_def_t");
     const size_t sz_slice = sizeof(ir_atom_slice_t);
     const size_t sz_irseg = sizeof(ir_ir_seg_t);
     const size_t sz_ref   = sizeof(ir_seg_ref_t);
