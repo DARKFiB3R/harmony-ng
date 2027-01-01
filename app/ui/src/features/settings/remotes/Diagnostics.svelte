@@ -79,7 +79,7 @@
         <option value="crash">{t('remote_diag.crash')}</option>
       </select>
       <select aria-label={t('remote_diag.size')} bind:value={kb} disabled={pending}>
-        {#each [1, 2, 4, 8, 16, 32, 64] as n}<option value={n}>{n} KiB</option>{/each}
+        {#each [1, 2, 4, 8, 16, 32, 64] as n (n)}<option value={n}>{n} KiB</option>{/each}
       </select>
       {#if pending}
         <button disabled={loading} onclick={() => update('cancel')}>{t('actions.cancel')}</button>
