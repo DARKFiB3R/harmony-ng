@@ -124,7 +124,7 @@ The number is the section of API.md.
 | 6.9 Bluetooth replies | `test_bt_ack.py`, `test_bt_ack_e2e.c`, `test_bt_reply.c` | asserted | |
 | 6.10 Bluetooth adapters | `test_bt_adapters.c`, `test_bt_route.c`, `test_bt_ack_multi.c`, `test_bt_adapters_api.py`, `test_init_bt_instances.py` | partly | two radios at once on hardware |
 | 6.11 Classic Bluetooth settings | `test_bt_settings.c`, `test_bt_link_policy.c`, `test_bt_settings_api.py` | partly | live sniff exit on hardware (NVIDIA SHIELD) |
-| 7.1 RF status | `test_rf_status_json.c`, `test_rf_status_push.py`, `test_rf_battery.c`, `test_rf_radio_silent.py` | asserted | |
+| 7.1 RF status | `test_rf_status_json.c`, `test_rf_status_push.py`, `test_rf_battery.c`, `test_rf_radio_silent.py`, `test_cc2544_fw.c` | asserted | |
 | 7.2 RF pairing window, button, refusals | `test_rf_pairing_window.c`, `test_rf_api_params.c`, `test_rf_slot_map.c` | asserted | |
 | 7.2 RF unpairing | `test_remote_unpair.c`, `test_rf_unpair_backup.c`, `test_rf_released_slot.c`, `test_rf_pairing_window.c` | asserted | |
 | 7.3 Raw RF frame | `test_rf_api_params.c`, `test_route_roles.py` | asserted | |

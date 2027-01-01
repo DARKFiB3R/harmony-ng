@@ -103,6 +103,64 @@ describe('RemotesScreen', () => {
     }
   });
 
+  it('changes the radio firmware after a question, and puts the original back', async () => {
+    const radio = (fast: boolean) => rf({ radio_firmware: { changeable: true, fast, result: '' } });
+    const first = setup({ status: radio(false) });
+    await userEvent.click(await screen.findByRole('button', { name: 'Install' }));
+    expect(first.posts).toEqual([]);
+    const ask = within(screen.getByRole('dialog', { name: 'Change the radio firmware?' }));
+    await userEvent.click(ask.getByRole('button', { name: 'Install' }));
+    await waitFor(() => expect(first.posts).toEqual(['/api/rf/radio-firmware']));
+    expect(first.bodies).toEqual([{ fast: true }]);
+    first.unmount();
+
+    const second = setup({ status: radio(true) });
+    await userEvent.click(await screen.findByRole('button', { name: 'Restore original' }));
+    await userEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Restore original' }),
+    );
+    await waitFor(() => expect(second.bodies).toEqual([{ fast: false }]));
+  });
+
+  it('after a failed change repeats the waiting firmware, and tells when the chip is not known', async () => {
+    const first = setup({
+      status: rf({
+        radio_firmware: { changeable: true, fast: false, result: 'failed', pending: 'stock' },
+      }),
+    });
+    expect(await screen.findByText('The last change failed. Try again.')).toBeTruthy();
+    await userEvent.click(await screen.findByRole('button', { name: 'Restore original' }));
+    await userEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Restore original' }),
+    );
+    await waitFor(() => expect(first.bodies).toEqual([{ fast: false }]));
+    first.unmount();
+
+    const second = setup({
+      status: rf({ radio_firmware: { changeable: true, fast: false, result: 'unknown' } }),
+    });
+    expect(
+      await screen.findByText('This radio has a firmware that cannot be changed.'),
+    ).toBeTruthy();
+    second.unmount();
+
+    setup({
+      status: rf({
+        pairing_active: true,
+        radio_firmware: { changeable: true, fast: false, result: '' },
+      }),
+    });
+    expect(
+      ((await screen.findByRole('button', { name: 'Install' })) as HTMLButtonElement).disabled,
+    ).toBe(true);
+  });
+
+  it('shows no radio firmware button on a Hub that cannot change it', async () => {
+    setup({ status: rf({ radio_firmware: { changeable: false, fast: false, result: '' } }) });
+    expect(await screen.findByText('Harmony Ultimate')).toBeTruthy();
+    expect(screen.queryByText('Faster transfers')).toBeNull();
+  });
+
   it('shows the receiver and one card per slot, paired or empty', async () => {
     setup();
 

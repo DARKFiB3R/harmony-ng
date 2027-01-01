@@ -260,15 +260,15 @@ refuses() {
 
 # The files of settings. Not the package's files (its scripts are executable), what an update or a
 # start writes itself, nor what is state: the running activity, the number by which the remotes know
-# their configuration, and what is installed on them. The network stays too, as Wi-Fi does: the Hub
-# keeps the address at which it is found.
+# their configuration, what is installed on them, and a radio firmware that is still to be written.
+# The network stays too, as Wi-Fi does: the Hub keeps the address at which it is found.
 settings_files() {
   for _file in /data/harmony/* /data/harmony/config/*; do
     [ -f "$_file" ] && [ ! -L "$_file" ] && [ ! -x "$_file" ] || continue
     case "${_file##*/}" in
       cacert.pem|ir_protocols.bin|platform|VERSION|latest_version|remote_ui.version|installed_build|kernel_retry) continue ;;
       reboot_counter|install_switch|ota_plugins_moved|update_*|*.gz) continue ;;
-      current_activity|config_version|remote_plugins.json|ethernet.conf*) continue ;;
+      current_activity|config_version|remote_plugins.json|ethernet.conf*|radio_pending.bin) continue ;;
       *.new|*.tmp|*.tmp.*|*.corrupt-*) continue ;;
     esac
     echo "$_file"

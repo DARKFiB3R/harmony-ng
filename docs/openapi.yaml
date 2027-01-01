@@ -4603,6 +4603,10 @@ paths:
         does not know what the remotes have. docs/API.md 7.1.
         radio_ok is false when the CC2544 radio has sent nothing since hub_rf started: no remote can
         reach the Hub until it was unplugged for a minute. docs/API.md 7.1.
+        radio_firmware: changeable (this system can change the firmware of the radio chip), fast (the
+        chip has the added code for faster transfers) and result of a change at the last start of
+        hub_rf: "" (none), done, failed or unknown (not the stock firmware the change is for), and
+        pending: after failed, the firmware the next start of hub_rf writes again (fast, stock or "").
         When hub_rf does not run, hub_daemon answers this route, and every other /api/rf/*
         request whatever its method, with 200 and
         {"ok": true, "running": false, "state": "stopped", "connected": false,
@@ -4619,6 +4623,11 @@ paths:
                 ok: true
                 radio_ok: true
                 fw_version: "v1.00"
+                radio_firmware:
+                  changeable: true
+                  fast: false
+                  result: ""
+                  pending: ""
                 paired: true
                 rf_address: "12345678"
                 hub_rf_address: "12345678"
@@ -5212,6 +5221,41 @@ paths:
               example:
                 ok: true
                 status: restart_scheduled
+
+  /api/rf/radio-firmware:
+    post:
+      tags:
+        - RF & Remote
+      summary: Change the firmware of the Hub's radio chip, or put the original back
+      description: |
+        Administrators only. hub_rf restarts once no config push, update or pairing runs, and
+        changes the chip before it opens the radio: about a minute without remotes and without
+        Bluetooth. radio_firmware of GET /api/rf/status tells the result. docs/API.md 7.1.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fast]
+              properties:
+                fast: {type: boolean, description: "true adds the code for faster transfers, false puts the original firmware back"}
+            example:
+              fast: true
+      responses:
+        '202':
+          description: Restart scheduled
+          content:
+            application/json:
+              example:
+                ok: true
+                status: restart_scheduled
+        '400':
+          description: fast is missing or not a boolean
+        '409':
+          description: An RF update or a Hub update runs, or the Hub's system cannot change the chip
+        '500':
+          description: The request could not be stored; nothing is changed
 
   /api/rf/unpair:
     post:

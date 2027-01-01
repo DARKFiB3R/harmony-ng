@@ -178,6 +178,7 @@ for f in "$REPO_ROOT"/payload/source/remote/*.c; do
 done
 build_test -Wall -O2 -I"$REPO_ROOT/payload/source" -I"$REPO_ROOT/payload/source/remote" \
     "$SCRIPT_DIR/test_remote_key_wake.c" "${KEY_WAKE_SRCS[@]}" \
+    "$REPO_ROOT/payload/source/cc2544_fw.c" \
     "$REPO_ROOT/payload/source/remote_stock_icons.c" \
     "$REPO_ROOT/payload/source/mfg_id.c" \
     "$REPO_ROOT/payload/source/cJSON.c" \
