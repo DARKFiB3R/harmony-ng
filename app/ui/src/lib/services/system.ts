@@ -88,6 +88,18 @@ export function revertToStock(http: SystemHttp): Promise<unknown> {
 }
 
 /**
+ * Restarts the Hub without its configuration, still on Harmony-NG (docs/API.md 1.10). `409` while
+ * an update runs or after a failed kernel write.
+ */
+export function resetConfiguration(http: SystemHttp, keepNetwork: boolean): Promise<unknown> {
+  return http.post('/api/system-action', {
+    action: 'reset_config',
+    confirm: FACTORY_RESET_WORD,
+    keepNetwork,
+  });
+}
+
+/**
  * Whether the Hub runs the stock Logitech kernel, the only one the revert to stock works on: a
  * Linux 6.18 Hub answers `409` (docs/API.md 1.10) and goes back with `tools/rollback_kernel6.py`.
  */

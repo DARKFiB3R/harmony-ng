@@ -5,59 +5,56 @@
   import SwitchRow from '../../../lib/components/SwitchRow.svelte';
   import TextField from '../../../lib/components/TextField.svelte';
   import { appSnackbar } from '../../../lib/components/snackbar.svelte.js';
+  import { t } from '../../../lib/i18n/index.svelte';
   import type { HubHttpClient } from '../../../lib/services/http';
+  import { FACTORY_RESET_WORD, resetConfiguration } from '../../../lib/services/system';
   import { errorMessage } from '../../../lib/util/errors';
 
-  interface Props {
-    http: HubHttpClient;
-  }
-
-  let { http }: Props = $props();
+  /** Back to a Hub as just installed, still on Harmony-NG (#1386): a word to type, then a restart. */
+  let { http }: { http: Pick<HubHttpClient, 'get' | 'post'> } = $props();
 
   let keepNetwork = $state(true);
   let confirming = $state(false);
-  let confirmText = $state('');
-  let resetting = $state(false);
+  let word = $state('');
+  let sending = $state(false);
 
-  function openConfirm(): void {
-    confirmText = '';
-    confirming = true;
-  }
+  const wordTyped = $derived(word.trim().toUpperCase() === FACTORY_RESET_WORD);
 
-  async function runReset(): Promise<void> {
-    if (confirmText.trim() !== 'RESET') return;
-    resetting = true;
+  async function run(): Promise<void> {
+    if (!wordTyped || sending) return;
+    sending = true;
     try {
-      await http.post('/api/system', {
-        action: 'reset_config',
-        confirm: 'RESET',
-        keepNetwork,
-      });
-      confirming = false;
-      appSnackbar().show('Configuration reset started. The Hub is restarting.');
+      await resetConfiguration(http, keepNetwork);
+      appSnackbar().show(t('reset_config.started'));
     } catch (error) {
-      appSnackbar().show(`Reset failed: ${errorMessage(error)}`);
+      appSnackbar().show(t('reset_config.failed', { error: errorMessage(error) }));
     } finally {
-      resetting = false;
+      confirming = false;
+      sending = false;
     }
   }
 </script>
 
-<section class="reset-config" aria-labelledby="reset-config-label">
-  <SectionLabel label="Reset configuration" id="reset-config-label" />
-  <p class="note">
-    Removes all devices, activities, sequences, favorites, button maps, and plugin settings to
-    return the Hub to a clean Harmony-NG baseline.
-  </p>
+<section aria-labelledby="reset-config-label">
+  <SectionLabel label={t('reset_config.title')} id="reset-config-label" />
+  <p>{t('reset_config.removed')}</p>
+  <p>{t('reset_config.kept')}</p>
   <SwitchRow
-    label="Keep Wi-Fi and network settings"
-    description="When off, saved Wi-Fi and network configuration files are also removed."
+    label={t('reset_config.keep_network')}
+    description={t('reset_config.keep_network_hint')}
     bind:checked={keepNetwork}
-    disabled={resetting}
+    disabled={sending}
   />
   <div>
-    <Button variant="outlined" disabled={resetting} onclick={openConfirm}>
-      Reset to clean config
+    <Button
+      variant="outlined"
+      disabled={sending}
+      onclick={() => {
+        word = '';
+        confirming = true;
+      }}
+    >
+      {t('reset_config.start')}
     </Button>
   </div>
 </section>
@@ -65,26 +62,34 @@
 <Dialog
   open={confirming}
   destructive
-  title="Reset to clean configuration?"
-  message="Type RESET to confirm. This cannot be undone unless you have a backup."
-  confirmLabel="Reset Hub"
-  cancelLabel="Cancel"
-  onconfirm={() => void runReset()}
-  oncancel={() => (confirming = false)}
+  title={t('reset_config.confirm_title')}
+  message={t(keepNetwork ? 'reset_config.confirm_message' : 'reset_config.confirm_message_network')}
+  confirmLabel={t('reset_config.confirm')}
+  confirmDisabled={!wordTyped || sending}
+  cancelLabel={t('actions.cancel')}
+  onconfirm={() => void run()}
+  oncancel={() => {
+    if (!sending) confirming = false;
+  }}
 >
-  <TextField label="Confirmation" placeholder="RESET" bind:value={confirmText} />
+  <TextField
+    label={t('revert.word', { word: FACTORY_RESET_WORD })}
+    autocomplete="off"
+    bind:value={word}
+  />
 </Dialog>
 
 <style>
-  .reset-config {
+  section {
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
-    margin-top: var(--space-5);
   }
-  .note {
+
+  p {
     margin: 0;
     color: var(--text-variant);
-    font-size: var(--size-caption);
+    font-size: var(--size-label);
+    line-height: 1.5;
   }
 </style>

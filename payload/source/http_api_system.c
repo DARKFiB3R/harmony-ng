@@ -169,6 +169,9 @@ void apply_hub_settings(const struct hub_settings *s) {
     }
 }
 
+/* read by init.sh at the next start */
+#define RESET_CONFIG_MARK "/data/harmony/reset_config"
+
 int http_api_system_handle(int client_fd, const char *method, const char *clean_path,
                            const char *query, const char *body, const char *req,
                            enum http_role auth_role, const char *auth_user) {
@@ -772,6 +775,12 @@ int http_api_system_handle(int client_fd, const char *method, const char *clean_
                     close(client_fd);
                     return 1;
                 }
+            } else if (p_act && cJSON_IsString(p_act) && strcmp(p_act->valuestring, "reset_config") == 0 &&
+                       PLATFORM_OS_MANAGED) {
+                cJSON_Delete(params); /* init.sh, which resets, runs on a Hub only */
+                send_json_error(client_fd, 501, "Not available on this platform: the operating system manages it");
+                close(client_fd);
+                return 1;
             } else if (p_act && cJSON_IsString(p_act) && strcmp(p_act->valuestring, "reset_config") == 0) {
                 cJSON *p_conf = cJSON_GetObjectItemCaseSensitive(params, "confirm");
                 cJSON *p_keep = cJSON_GetObjectItemCaseSensitive(params, "keepNetwork");
@@ -783,42 +792,28 @@ int http_api_system_handle(int client_fd, const char *method, const char *clean_
                     return 1;
                 }
                 cJSON_Delete(params);
-                /* Reset Harmony-NG config files to a clean baseline state (#1386). */
-                static const char *const reset_empty_arr[] = {
-                    "/data/harmony/config/devices.json",
-                    "/data/harmony/config/activities.json",
-                    "/data/harmony/config/sequences.json",
-                    "/data/harmony/config/favorites.json",
-                };
-                static const char *const reset_keys[] = {
-                    "devices", "activities", "sequences", "favorites",
-                };
-                for (size_t ri = 0; ri < sizeof(reset_empty_arr) / sizeof(reset_empty_arr[0]); ri++) {
-                    char empty_buf[64];
-                    snprintf(empty_buf, sizeof(empty_buf), "{\"%s\":[]}\n", reset_keys[ri]);
-                    FILE *rf = fopen(reset_empty_arr[ri], "w");
-                    if (rf) {
-                        fputs(empty_buf, rf);
-                        fclose(rf);
-                    }
+                if (ota_update_busy()) {
+                    send_json_error(client_fd, 409, "Software update in progress. Reset blocked.");
+                    close(client_fd);
+                    return 1;
                 }
-                static const char *const reset_remove[] = {
-                    "/data/harmony/config/bt_remote_map.json",
-                    "/data/harmony/config/remote_map.json",
-                    "/data/harmony/config/plugins.json",
-                };
-                for (size_t ri = 0; ri < sizeof(reset_remove) / sizeof(reset_remove[0]); ri++) {
-                    unlink(reset_remove[ri]);
+                if (ota_kernel_incomplete()) {
+                    send_json_error(client_fd, 409, "The last update could not write the kernel: the Hub would not start. "
+                                    "Run the update again first. Reset blocked.");
+                    close(client_fd);
+                    return 1;
                 }
-                if (!keep_net) {
-                    unlink("/data/harmony/config/wifi.conf");
-                    unlink("/data/harmony/config/network.json");
+                /* init.sh resets at the next start, before the services that hold the files run */
+                if (write_file_atomic(RESET_CONFIG_MARK, keep_net ? "keep_network=1\n" : "keep_network=0\n") != 0) {
+                    send_json_error(client_fd, 500, "The reset could not be prepared (flash full?). Nothing was changed.");
+                    close(client_fd);
+                    return 1;
                 }
                 cJSON *resp = cJSON_CreateObject();
                 cJSON_AddBoolToObject(resp, "ok", 1);
                 cJSON_AddBoolToObject(resp, "keepNetwork", keep_net ? 1 : 0);
                 cJSON_AddStringToObject(resp, "message",
-                                        "Configuration reset to clean defaults. Restarting Hub.");
+                                        "The Hub restarts and resets its configuration.");
                 send_cjson_resp(client_fd, 200, resp);
                 cJSON_Delete(resp);
                 close(client_fd);

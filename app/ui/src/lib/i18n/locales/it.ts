@@ -3265,6 +3265,24 @@ const it: Catalog = {
       'L’Hub si riavvia con il firmware Logitech e questa app non risponde più. Configuralo di nuovo con l’app Logitech.',
     failed: 'L’Hub non è tornato al firmware originale: {error}',
   },
+  reset_config: {
+    title: 'Reimposta la configurazione',
+    removed:
+      'Riporta l’Hub come appena installato, sempre con Harmony-NG. Elimina dispositivi, attività, sequenze, mappe dei tasti, impostazioni, MQTT, account e token, icone personali, dati dei plugin e associazioni Bluetooth.',
+    kept: 'I plugin installati e i telecomandi associati restano. Senza account, chiunque sulla tua rete può aprire questa app.',
+    keep_network: 'Mantieni le impostazioni di rete',
+    keep_network_hint:
+      'Se disattivato, vengono eliminate anche la rete Wi-Fi e le impostazioni Ethernet.',
+    start: 'Reimposta la configurazione',
+    confirm_title: 'Reimpostare la configurazione?',
+    confirm_message:
+      'L’Hub si riavvia senza la sua configurazione. Non si può annullare: salva prima un backup.',
+    confirm_message_network:
+      'L’Hub si riavvia senza la sua configurazione e lascia la rete: dovrai configurare di nuovo la sua rete. Non si può annullare: salva prima un backup.',
+    confirm: 'Reimposta e riavvia',
+    started: 'L’Hub si riavvia e reimposta la sua configurazione.',
+    failed: 'La configurazione non è stata reimpostata: {error}',
+  },
   discovery: {
     title: 'Rilevamento',
     label: 'Trova l’Hub sulla rete (mDNS)',

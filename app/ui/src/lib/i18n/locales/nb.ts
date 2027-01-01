@@ -3246,6 +3246,23 @@ const nb: Catalog = {
       'Huben starter på nytt med Logitechs fastvare, og denne appen slutter å svare. Sett den opp igjen med Logitech-appen.',
     failed: 'Huben gikk ikke tilbake til den originale fastvaren: {error}',
   },
+  reset_config: {
+    title: 'Tilbakestill konfigurasjonen',
+    removed:
+      'Gjør huben som nyinstallert, fortsatt på Harmony-NG. Sletter enheter, aktiviteter, sekvenser, knappeoppsett, innstillinger, MQTT, kontoer og tokener, egne ikoner, data for programtillegg og Bluetooth-sammenkoblinger.',
+    kept: 'Installerte programtillegg og sammenkoblede fjernkontroller blir værende. Uten kontoer kan alle på nettverket ditt åpne denne appen.',
+    keep_network: 'Behold nettverksinnstillingene',
+    keep_network_hint: 'Når dette er av, slettes også Wi-Fi-nettverket og Ethernet-innstillingene.',
+    start: 'Tilbakestill konfigurasjonen',
+    confirm_title: 'Tilbakestille konfigurasjonen?',
+    confirm_message:
+      'Huben starter på nytt uten konfigurasjonen. Dette kan ikke angres: lagre en sikkerhetskopi først.',
+    confirm_message_network:
+      'Huben starter på nytt uten konfigurasjonen og forlater nettverket: du må sette opp nettverket på nytt. Dette kan ikke angres: lagre en sikkerhetskopi først.',
+    confirm: 'Tilbakestill og start på nytt',
+    started: 'Huben starter på nytt og tilbakestiller konfigurasjonen.',
+    failed: 'Konfigurasjonen ble ikke tilbakestilt: {error}',
+  },
   discovery: {
     title: 'Oppdaging',
     label: 'Finn huben på nettverket (mDNS)',

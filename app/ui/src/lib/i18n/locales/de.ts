@@ -3318,6 +3318,23 @@ const de: Catalog = {
       'Der Hub startet mit der Logitech-Firmware neu und diese App antwortet nicht mehr. Richten Sie ihn mit der Logitech-App neu ein.',
     failed: 'Der Hub ist nicht zur Originalfirmware zurückgekehrt: {error}',
   },
+  reset_config: {
+    title: 'Konfiguration zurücksetzen',
+    removed:
+      'Macht den Hub wie neu installiert, weiterhin mit Harmony-NG. Löscht Geräte, Aktivitäten, Sequenzen, Tastenbelegungen, Einstellungen, MQTT, Konten und Token, eigene Symbole, Plugin-Daten und Bluetooth-Kopplungen.',
+    kept: 'Installierte Plugins und gekoppelte Fernbedienungen bleiben. Ohne Konten kann jeder in deinem Netzwerk diese App öffnen.',
+    keep_network: 'Netzwerkeinstellungen behalten',
+    keep_network_hint: 'Wenn aus, werden auch das WLAN und die Ethernet-Einstellungen gelöscht.',
+    start: 'Konfiguration zurücksetzen',
+    confirm_title: 'Konfiguration zurücksetzen?',
+    confirm_message:
+      'Der Hub startet ohne seine Konfiguration neu. Das lässt sich nicht rückgängig machen: Sichere sie zuerst.',
+    confirm_message_network:
+      'Der Hub startet ohne seine Konfiguration neu und verlässt das Netzwerk: Du musst sein Netzwerk neu einrichten. Das lässt sich nicht rückgängig machen: Sichere zuerst.',
+    confirm: 'Zurücksetzen und neu starten',
+    started: 'Der Hub startet neu und setzt seine Konfiguration zurück.',
+    failed: 'Die Konfiguration wurde nicht zurückgesetzt: {error}',
+  },
   discovery: {
     title: 'Erkennung',
     label: 'Hub im Netzwerk finden (mDNS)',
