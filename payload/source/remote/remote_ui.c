@@ -722,7 +722,7 @@ static void draw_header(ui_view_t page, bool live) {
         if (!footer && header_sub_page(page, live)) fb_chevron(17, 17, true, RGB_WHITE);
         else if (!footer && !blit_png_file(6, 6, 22, 22, "/opt/luadraws/appscommon/asset/footer/settings.png"))
             fb_draw_cog(17, 17, RGB_WHITE);
-    } else if (footer && page != VIEW_ACTIVITIES) {
+    } else if (footer) {
         fb_fill_rect(0, 0, FB_WIDTH, 34, g_theme.pal.status_bg);
     } else {
         /* A single illuminated strip, with a stable baseline for all indicators. */
@@ -786,7 +786,7 @@ static void draw_header(ui_view_t page, bool live) {
     if (g_theme.title_left) {
         s_heading = (ui_heading_t){0};
         if (!header_sub_page(page, live)) ui_header_title(page_title(page)); /* a Settings page names itself */
-    } else if (ui_footer_visible() && page != VIEW_ACTIVITIES && !g_theme.glass_rows) render_footer_title(&l);
+    } else if (ui_footer_visible() && !g_theme.glass_rows) render_footer_title(&l);
     else draw_page_title(&l, page);
 }
 
