@@ -1,4 +1,5 @@
 import { endLogin } from './app-token';
+import { LocaleNotInstalledError, setRemoteLocaleFetcher, type Locale } from '../i18n/index.svelte';
 import { HubHttpClient } from './http';
 import { getHub, type HubStore } from './hub.svelte';
 import { HubsStore } from './hubs.svelte';
@@ -45,6 +46,15 @@ export function appInventory(): InventoryStore {
  */
 export function configureAppHub(): HubStore {
   appHubHttp.setBaseUrl(appHubs().baseUrl);
+  setRemoteLocaleFetcher(async (code: Locale) => {
+    const baseUrl = appHubHttp.baseUrl.replace(/\/+$/, '');
+    const headers: Record<string, string> = {};
+    if (appHubHttp.token) headers.Authorization = appHubHttp.token;
+    const response = await fetch(`${baseUrl}/api/locales/${encodeURIComponent(code)}`, { headers });
+    if (response.status === 404) throw new LocaleNotInstalledError(code);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return response.json();
+  });
   return getHub({ http: appHubHttp });
 }
 

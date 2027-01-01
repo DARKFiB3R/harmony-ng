@@ -222,6 +222,8 @@ jobs:
         id: app-size
         continue-on-error: true
         working-directory: app/ui
+        env:
+          HARMONY_ON_DEMAND_LOCALES: '1'
         run: npm run size -- --json size.json
       - name: Archive the new app's size
         if: steps.app-size.outcome == 'success'
@@ -234,6 +236,12 @@ jobs:
         with:
           name: webui-assets
           path: payload/www/
+      - name: Archive on-demand WebUI language packs
+        uses: actions/upload-artifact@v7
+        with:
+          name: webui-locales
+          path: payload/locales/
+          if-no-files-found: error
 
   build-remote:
     name: Build Remote ARM Binaries

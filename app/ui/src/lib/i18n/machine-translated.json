@@ -3467,7 +3467,16 @@
     "remote_diag.bytes",
     "remote_diag.ready",
     "remote_diag.failed",
-    "remote_diag.error"
+    "remote_diag.error",
+    "app_settings.language_not_installed_short",
+    "app_settings.language_not_installed",
+    "app_settings.language_install",
+    "app_settings.language_installing",
+    "app_settings.language_installed",
+    "app_settings.language_upload",
+    "app_settings.language_remove",
+    "app_settings.language_removed",
+    "app_settings.language_admin_required"
   ],
   "es": [
     "remote_map.swipe_order",
@@ -6931,7 +6940,16 @@
     "remote_diag.bytes",
     "remote_diag.ready",
     "remote_diag.failed",
-    "remote_diag.error"
+    "remote_diag.error",
+    "app_settings.language_not_installed_short",
+    "app_settings.language_not_installed",
+    "app_settings.language_install",
+    "app_settings.language_installing",
+    "app_settings.language_installed",
+    "app_settings.language_upload",
+    "app_settings.language_remove",
+    "app_settings.language_removed",
+    "app_settings.language_admin_required"
   ],
   "fr": [
     "remote_map.swipe_order",
@@ -10413,7 +10431,16 @@
     "remote_diag.bytes",
     "remote_diag.ready",
     "remote_diag.failed",
-    "remote_diag.error"
+    "remote_diag.error",
+    "app_settings.language_not_installed_short",
+    "app_settings.language_not_installed",
+    "app_settings.language_install",
+    "app_settings.language_installing",
+    "app_settings.language_installed",
+    "app_settings.language_upload",
+    "app_settings.language_remove",
+    "app_settings.language_removed",
+    "app_settings.language_admin_required"
   ],
   "it": [
     "remote_map.swipe_order",
@@ -13877,7 +13904,16 @@
     "remote_diag.bytes",
     "remote_diag.ready",
     "remote_diag.failed",
-    "remote_diag.error"
+    "remote_diag.error",
+    "app_settings.language_not_installed_short",
+    "app_settings.language_not_installed",
+    "app_settings.language_install",
+    "app_settings.language_installing",
+    "app_settings.language_installed",
+    "app_settings.language_upload",
+    "app_settings.language_remove",
+    "app_settings.language_removed",
+    "app_settings.language_admin_required"
   ],
   "nl": [
     "remote_map.swipe_order",
@@ -17354,7 +17390,16 @@
     "remote_diag.bytes",
     "remote_diag.ready",
     "remote_diag.failed",
-    "remote_diag.error"
+    "remote_diag.error",
+    "app_settings.language_not_installed_short",
+    "app_settings.language_not_installed",
+    "app_settings.language_install",
+    "app_settings.language_installing",
+    "app_settings.language_installed",
+    "app_settings.language_upload",
+    "app_settings.language_remove",
+    "app_settings.language_removed",
+    "app_settings.language_admin_required"
   ],
   "nb": [
     "remote_map.swipe_order",
@@ -20906,7 +20951,16 @@
     "remote_diag.bytes",
     "remote_diag.ready",
     "remote_diag.failed",
-    "remote_diag.error"
+    "remote_diag.error",
+    "app_settings.language_not_installed_short",
+    "app_settings.language_not_installed",
+    "app_settings.language_install",
+    "app_settings.language_installing",
+    "app_settings.language_installed",
+    "app_settings.language_upload",
+    "app_settings.language_remove",
+    "app_settings.language_removed",
+    "app_settings.language_admin_required"
   ],
   "nn": [
     "remote_map.swipe_order",
@@ -24458,6 +24512,15 @@
     "remote_diag.bytes",
     "remote_diag.ready",
     "remote_diag.failed",
-    "remote_diag.error"
+    "remote_diag.error",
+    "app_settings.language_not_installed_short",
+    "app_settings.language_not_installed",
+    "app_settings.language_install",
+    "app_settings.language_installing",
+    "app_settings.language_installed",
+    "app_settings.language_upload",
+    "app_settings.language_remove",
+    "app_settings.language_removed",
+    "app_settings.language_admin_required"
   ]
 }

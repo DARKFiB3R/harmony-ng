@@ -755,16 +755,17 @@ need USB or SSH and exist only in the desktop app.
 
 ## 16. Budget
 
-- Everything the web app needs is on the Hub: one page, its scripts and stylesheets,
-  icons inline. Targets, compressed and checked on every change: under 250 KiB for the first
-  load (the page, what it loads and one language), under 1,024 KiB (1 MiB) for the whole app with
-  every translation, which the Hub stores gzipped on its flash (raised from 850 KiB after retiring
-  the legacy UI and keeping only used stock icons; capped for 32 MB Hub `/tmp` update headroom).
+- Everything needed to render in English is on the Hub: one page, its scripts and stylesheets,
+  icons inline. Non-English translation packs are installed on demand from the Hub's signed
+  release source when requested (or uploaded offline), keeping the Hub flash footprint and 32 MB
+  `/tmp` OTA budget small. Targets, compressed and checked on every change: under 250 KiB for the
+  first load (the page, what it loads and one language), under 1,024 KiB (1 MiB) for the whole app.
 - A visit loads one language, asked for once the app's script runs: one more round trip before
   the first screen, in English too, for a smaller first load in every language.
 - Views load on demand; the Remote tab is usable before the Settings code is loaded.
 - No request to any host other than the Hub while drawing a screen. Features that need the
-  internet (code database search, plugin marketplace) say so and fetch only when used.
+  internet (code database search, plugin marketplace, installing a language pack) say so and fetch
+  only when used.
 - The app works with the Hub at 100 ms round trip and on a phone from 2018.
 
 ## 17. Moving from today's apps

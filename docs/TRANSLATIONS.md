@@ -72,6 +72,12 @@ extra key, through the catalogue types.
 
 ## Adding a language
 
-Add `locales/<code>.ts` typed as `Catalog`, add the code to `Locale`, `LOCALES` and the loaders in
-`app/ui/src/lib/i18n/index.svelte.ts` and to `LOCALES` in `app/ui/scripts/i18n-check.mjs`, and add
-a list in `app/ui/src/lib/i18n/machine-translated.json` (see its README).
+Add `locales/<code>.ts` typed as `Catalog`, add the code to `Locale`, `LOCALES` in
+`app/ui/src/lib/i18n/index.svelte.ts`, add its dynamic import to
+`app/ui/src/lib/i18n/locale-loaders.ts`, add it to `LOCALES` in `app/ui/scripts/i18n-check.mjs`,
+and add a list in `app/ui/src/lib/i18n/machine-translated.json` (see its README).
+`pack-catalogs.ts` supports BCP 47 filenames with subtags (for example `zh-Hant.ts` or `pt-BR.ts`).
+Hub builds (`build/build_webui.py`) set `HARMONY_ON_DEMAND_LOCALES=1` so only English is bundled on
+flash and all other languages are emitted as standalone `locales/<code>.json.gz` packs signed in the
+OTA manifest and installed on request via `/api/locales/<code>/install` (or uploaded offline via
+`PUT /api/locales/<code>`).

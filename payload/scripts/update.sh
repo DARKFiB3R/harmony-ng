@@ -894,6 +894,37 @@ drop_icons() {
   return 0
 }
 
+# refresh_installed_locales: best-effort refresh of already-installed on-demand web UI language
+# packs (/data/harmony/locales/<code>.json.gz) from the current signed manifest. Never fails an OTA.
+refresh_installed_locales() {
+  _rl_dir=/data/harmony/locales
+  [ -d "$_rl_dir" ] || return 0
+  [ -f "$TMPDIR/manifest.json" ] && [ -f "$TMPDIR/manifest.json.sig" ] || return 0
+  for _rl_f in "$_rl_dir"/*.json.gz; do
+    [ -f "$_rl_f" ] || continue
+    _rl_name="${_rl_f##*/}"
+    _rl_code="${_rl_name%.json.gz}"
+    _rl_key="locales/${_rl_name}"
+    grep -q "\"${_rl_key}\"" "$TMPDIR/manifest.json" 2>/dev/null || continue
+    _rl_tmp="$TMPDIR/locale_${_rl_name}"
+    if download_retry "${REPO}/${_rl_key}?_=${TIMESTAMP}" "$_rl_tmp" 15 2 signed &&
+       verify_manifest_files "${_rl_key}=${_rl_tmp}"; then
+      if install_file "$_rl_tmp" "$_rl_f" 644; then
+        _rl_sz=$(wc -c < "$_rl_f" 2>/dev/null | tr -d ' \t\r\n')
+        _rl_kh=$(sed -n "\\#\"${_rl_key}\"#,/}/s/.*\"keysHash\"[[:space:]]*:[[:space:]]*\"\([0-9a-fA-F]*\)\".*/\1/p" "$TMPDIR/manifest.json" 2>/dev/null | sed -n '1p')
+        _rl_sha=$(sed -n "\\#\"${_rl_key}\"#,/}/s/.*\"sha256\"[[:space:]]*:[[:space:]]*\"\([0-9a-fA-F]*\)\".*/\1/p" "$TMPDIR/manifest.json" 2>/dev/null | sed -n '1p')
+        printf '%s\n%s\n%s\n' "$_rl_kh" "$_rl_sha" "$_rl_sz" > "${_rl_dir}/${_rl_code}.meta.tmp" &&
+          mv -f "${_rl_dir}/${_rl_code}.meta.tmp" "${_rl_dir}/${_rl_code}.meta" 2>/dev/null || true
+        echo "[+] Updated language pack: ${_rl_code}"
+      fi
+    else
+      echo "[!] Could not update language pack ${_rl_code}; keeping existing copy."
+    fi
+    rm -f "$_rl_tmp" 2>/dev/null || true
+  done
+  return 0
+}
+
 # www_room_bytes PKGWWW [over]: the bytes the web UI install (do_apply step E) adds to /cache/www,
 # from file sizes: each package file adds its size less that of the installed file it replaces, and
 # the old hashed bundles, assets/icons and the new app's folder (app/) that step E removes first
@@ -2751,6 +2782,7 @@ do_apply() {
           done
           rm -f /cache/www/assets/*.png.gz /cache/www/*.png.gz 2>/dev/null || true
           echo "[+] WebUI bundle updated in /cache/www (raw files pruned, .gz preserved)."
+          refresh_installed_locales
         else
           echo "[-] WebUI bundle could not be copied to /cache/www (flash full?)."
           rm -rf "$TMPDIR" 2>/dev/null
@@ -2974,6 +3006,7 @@ do_apply() {
         done
         grep -q '^app/' "$TMPDIR/www.names" || rm -rf /cache/www/app 2>/dev/null || true
         echo "[+] WebUI bundle updated in /cache/www."
+        refresh_installed_locales
       else
         rm -rf "$TMPDIR" 2>/dev/null
         echo "[-] WebUI bundle could not be unpacked to /cache/www (flash full?)."
