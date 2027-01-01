@@ -2549,7 +2549,7 @@ const en = {
     section: 'Device file',
     help: 'Saves the device with its commands as a file to use on another Hub. Look through an HTTP path or an MQTT topic of a command for private values before you share the file.',
     left_out: 'Not in the file: {parts}. Set these again on the other Hub.',
-    export: 'Save device file',
+    export: 'Download device file',
     import: 'Open a device file',
     import_help: 'From a device file another Hub saved',
     not_device: 'This is not a device file of Harmony-NG.',
