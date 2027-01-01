@@ -549,6 +549,9 @@ fi
 echo 1 > /proc/sys/vm/overcommit_memory
 echo 0 > /proc/sys/vm/page-cluster 2>/dev/null || true
 echo 150 > /proc/sys/vm/vfs_cache_pressure 2>/dev/null || true
+# The kernel keeps up to 1/8 of the RAM as free pages in a list of the CPU, outside MemFree and
+# MemAvailable (1.7 MB on a 32 MB Hub): 1/64
+echo 64 > /proc/sys/vm/percpu_pagelist_high_fraction 2>/dev/null || true
 echo 32768 > /proc/sys/net/core/rmem_default 2>/dev/null || true
 echo 32768 > /proc/sys/net/core/wmem_default 2>/dev/null || true
 echo "4096 32768 131072" > /proc/sys/net/ipv4/tcp_rmem 2>/dev/null || true
