@@ -268,7 +268,7 @@
 
     {#if kind === 'screen'}
       <ListRow title={t('rf.settings')} href={`#/settings/remotes/${slot.slot}`} chevron />
-      <Diagnostics {http} slot={slot.slot} {locked} />
+      <li><Diagnostics {http} slot={slot.slot} {locked} /></li>
     {/if}
     {#if isRemote(slot)}
       <ListRow
