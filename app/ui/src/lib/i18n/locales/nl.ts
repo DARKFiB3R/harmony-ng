@@ -2382,6 +2382,7 @@ const nl: Catalog = {
     duplicate: 'Dupliceren',
     move_up_name: '{name} omhoog verplaatsen',
     move_down_name: '{name} omlaag verplaatsen',
+    delete: 'Activiteit verwijderen',
     delete_title: '{name} verwijderen?',
     delete_message: 'De stappen worden mee verwijderd; de apparaten blijven.',
     deleted: '{name} verwijderd',

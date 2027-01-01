@@ -2361,6 +2361,7 @@ const es: Catalog = {
     duplicate: 'Duplicar',
     move_up_name: 'Subir {name}',
     move_down_name: 'Bajar {name}',
+    delete: 'Eliminar actividad',
     delete_title: '¿Eliminar {name}?',
     delete_message: 'Sus pasos se eliminan con ella; sus dispositivos se quedan.',
     deleted: '{name} eliminada',

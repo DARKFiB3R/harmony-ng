@@ -2400,6 +2400,7 @@ const de: Catalog = {
     duplicate: 'Duplizieren',
     move_up_name: '{name} nach oben verschieben',
     move_down_name: '{name} nach unten verschieben',
+    delete: 'Aktivität löschen',
     delete_title: '{name} löschen?',
     delete_message: 'Ihre Schritte werden mitgelöscht; ihre Geräte bleiben.',
     deleted: '{name} gelöscht',
