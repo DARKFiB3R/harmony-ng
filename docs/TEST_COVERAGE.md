@@ -59,7 +59,7 @@ The number is the section of API.md.
 | 1.3 System information | `test_status.py`, `test_log_levels_api.py` | partly | memory, load and flash figures are not compared with a source |
 | 1.4 Disk space | `test_hub_route_checks.py` | partly | the figures |
 | 1.4a Limits | `test_harmony_limits.c`, `test_migration_limits.py` | partly | the figures of a storage over 1 GiB |
-| 1.5 Network status, USB storage, kernel packages | `test_network_status_limit.py`, `test_usb_storage.py`, `test_kernel_packages.py` | asserted | |
+| 1.5 Network status, USB storage, network disk, kernel packages | `test_network_status_limit.py`, `test_usb_storage.py`, `test_kernel_packages.py`, `test_net_disk.py` | asserted | |
 | 1.6 Background services | `test_bt_api_checks.py` | partly | turning the RF service off and on (`/api/services/rf-toggle`) |
 | 1.7 Logs | `test_log_levels_api.py`, `test_hub_log.c`, `test_init_log_cap.py` | asserted | |
 | 1.8 Icons and assets | `test_hub_route_checks.py`, `test_icon_pack.c`, `test_icon_pack_verify.c`, `test_icon_proxy_limits.py`, `test_icon_trim.py`, `test_icon_trim_stem.c` | asserted | |

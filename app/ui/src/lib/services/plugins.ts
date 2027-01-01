@@ -215,13 +215,7 @@ export function marketplaceOffer(
 }
 
 export type PluginState =
-  | 'running'
-  | 'stopped'
-  | 'unused'
-  | 'on_demand'
-  | 'disabled'
-  | 'incompatible'
-  | 'disk_away';
+  'running' | 'stopped' | 'unused' | 'on_demand' | 'disabled' | 'incompatible' | 'disk_away';
 
 export function pluginState(plugin: InstalledPlugin): PluginState {
   if (plugin.running) return 'running';
