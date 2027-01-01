@@ -102,6 +102,9 @@ int main(void) {
     call_api("GET", "/api/locales", "", "", 0, &st, resp, sizeof(resp));
     assert(st == 200);
     assert(strstr(resp, "\"locales\":[]") != NULL);
+    call_api("HEAD", "/api/locales", "", "", 0, &st, resp, sizeof(resp));
+    assert(st == 200);
+    assert(strcmp(strstr(resp, "\r\n\r\n"), "\r\n\r\n") == 0);   /* no body */
 
     /* 3. Built-in en refused on upload/install/delete */
     call_api("PUT", "/api/locales/en", "", (const char *)sample_gz, sizeof(sample_gz), &st, resp, sizeof(resp));

@@ -4086,6 +4086,9 @@ const nb: Catalog = {
     language_remove: 'Fjern {language}',
     language_removed: '{language} fjernet.',
     language_admin_required: 'Be en administrator om å installere {language} på denne huben.',
+    language_update_first:
+      'Oppdateringskilden har {language} bare for en annen versjon. Oppdater huben først.',
+    language_wrong_pack: 'Denne filen er ikke språkpakken {language} for denne versjonen.',
     theme: 'Tema',
     theme_system: 'System',
     theme_system_hint: 'Følger lys eller mørk innstilling på enheten.',

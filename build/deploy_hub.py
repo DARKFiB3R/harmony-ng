@@ -48,6 +48,8 @@ APP_WWW = "app"
 EMPTY_MD5 = "d41d8cd98f00b204e9800998ecf8427e"
 WWW_ROOT = "/cache/www"
 WWW_STAGE = "/cache/.www-stage"
+# The web UI's language packs on the Hub (payload/source/http_api_locales.c)
+LOCALES_ROOT = "/data/harmony/locales"
 # The web UI's folders on the Hub, under /cache/www: their files' hashes are read before the upload
 # and the folders are made readable after it
 WWW_DIRS = ("", "assets", "assets/themes", APP_WWW, f"{APP_WWW}/assets")
@@ -60,6 +62,8 @@ def www_dir_paths(suffix: str = "") -> str:
 
 # Room kept free on the Hub's flash beyond the files an upload writes
 FLASH_HEADROOM_KB = 32
+# Flash that stays free when every language pack is installed (deploy_locales)
+LOCALES_SPARE_KB = 1024
 # The BusyBox this tool deploys (bin/busybox)
 HUB_BUSYBOX = "/cache/bin/busybox"
 # The switch of payload/scripts/update.sh: the list of the new files, and the script that puts them
@@ -366,6 +370,7 @@ class HubDeployer:
             # Release bundle layout
             self.bin_dir = self.script_dir / "bin"
             self.www_dir = self.script_dir / "www"
+            self.locales_dir = self.script_dir / "locales"
             self.scripts_dir = self.script_dir / "scripts"
             self.config_dir = self.script_dir / "config"
             self.fw_tool = self.script_dir / "tools" / "harmony_firmware.py"
@@ -376,6 +381,7 @@ class HubDeployer:
             # Repository layout
             self.bin_dir = self.repo_root / "payload" / "bin"
             self.www_dir = self.repo_root / "payload" / "www"
+            self.locales_dir = self.repo_root / "payload" / "locales"
             self.scripts_dir = self.repo_root / "payload" / "scripts"
             self.config_dir = self.repo_root / "payload" / "config"
             self.fw_tool = self.repo_root / "tools" / "harmony_firmware.py"
@@ -1029,6 +1035,37 @@ class HubDeployer:
             key=lambda w: w.relative_to(self.www_dir).as_posix())
         sent = self.send_webui_archive(files)
         return self.deploy_webui_per_file(files) if sent is None else sent
+
+    def deploy_locales(self) -> None:
+        """The language packs of this web UI (build_webui.sync_locales), which itself holds only
+        English: the ones the Hub has, or all of them on a Hub that never had any, whose web UI held
+        every language before. A Hub without room for all of them gets none: the web app installs
+        the language in use from the update source."""
+        try:
+            index = json.loads((self.locales_dir / "index.json").read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return
+        packs = {code: self.locales_dir / e["file"] for code, e in sorted(index["locales"].items())}
+        reply = self.run_ssh(f"a=$( {df_cmd(str(pathlib.PurePosixPath(LOCALES_ROOT).parent))} ); echo \"${{a:-unknown unknown}} 0\"; "
+                             f"[ -d {LOCALES_ROOT} ] && echo known; md5sum {LOCALES_ROOT}/*.json.gz 2>/dev/null; true")
+        lines = reply.stdout.splitlines()
+        on_hub = {path: md5 for md5, _, path in (ln.partition("  ") for ln in lines[1:]) if path}
+        if "known" in lines:
+            packs = {code: p for code, p in packs.items() if f"{LOCALES_ROOT}/{code}.json.gz" in on_hub}
+        else:
+            avail_kb, _ = parse_space_reply(lines[0] if lines else "")
+            need_kb = sum(p.stat().st_size // 1024 + 1 for p in packs.values()) + LOCALES_SPARE_KB
+            if avail_kb is None or avail_kb < need_kb:
+                print(f"    [!] Language packs not installed: {need_kb} KB needed. Install a language in the web app.")
+                return
+        self.remote_hashes.update(on_hub)
+        for code, pack in packs.items():
+            if not self.deploy_file_if_changed(pack, f"{LOCALES_ROOT}/{code}.json.gz", "644") or self.dry_run:
+                continue
+            e = index["locales"][code]
+            meta = f"{LOCALES_ROOT}/{code}.meta"
+            self.run_ssh(f"printf '%s\\n' {shlex.quote(index['keysHash'])} {shlex.quote(e['sha256'])} {int(e['size'])} "
+                         f"> {meta}.tmp && mv -f {meta}.tmp {meta}")
 
     def webui_changes(self, files: list[pathlib.Path]) -> list[tuple[pathlib.Path, str, str]]:
         """(file, name relative to the web root, MD5) of the web UI files whose MD5 differs from
@@ -2094,7 +2131,8 @@ class HubDeployer:
         if self.dry_run and not self.www_dir.is_dir():
             print(f"    [dry-run] {self.www_dir} does not exist: web UI files not compared")
         else:
-            self.deploy_webui_files()
+            if self.deploy_webui_files():
+                self.deploy_locales()
 
         self.deploy_icon_archive()
 

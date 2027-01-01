@@ -1,3 +1,14 @@
+import catalogKeys from '../i18n/catalog-keys';
+import { unpackLocalePack } from '../i18n/catalog-pack';
+import {
+  followBrowserLocale,
+  getCatalogKeysHash,
+  getLocale,
+  getWantedLocale,
+  isFollowingBrowser,
+  isOnDemandLocales,
+  setLocale,
+} from '../i18n/index.svelte';
 import type { HubHttpClient } from './http';
 
 export interface InstalledLocale {
@@ -43,6 +54,32 @@ export async function installLocalePack(
     body: expectedKeysHash ? { expected_keys_hash: expectedKeysHash } : {},
     timeoutMs: INSTALL_TIMEOUT_MS,
   });
+}
+
+/**
+ * Installs the language this device asks for when the app shows another one, because the Hub has no
+ * pack for it or an old one: after the update that took the languages out of the app, or after one
+ * whose refresh failed. For an administrator; rejects as `installLocalePack` does.
+ */
+export async function installWantedLocale(http: HubHttpClient): Promise<void> {
+  const wanted = getWantedLocale();
+  if (!isOnDemandLocales() || getLocale() === wanted) return;
+  await installLocalePack(http, wanted, getCatalogKeysHash());
+  // another language was picked meanwhile
+  if (getWantedLocale() !== wanted) return;
+  await (isFollowingBrowser() ? followBrowserLocale() : setLocale(wanted));
+}
+
+/** Rejects unless `file` is the gzipped pack of `code` for this version of the app. */
+export async function checkLocalePack(file: Blob, code: string): Promise<void> {
+  // a browser without it uploads unchecked: the pack is checked again when it loads
+  if (typeof DecompressionStream === 'undefined') return;
+  const zipped = new Response(await file.arrayBuffer()).body!;
+  const text = await new Response(zipped.pipeThrough(new DecompressionStream('gzip'))).text();
+  const pack: unknown = JSON.parse(text);
+  unpackLocalePack(catalogKeys, getCatalogKeysHash(), pack);
+  if ((pack as { code: string }).code !== code)
+    throw new Error('The pack is for another language.');
 }
 
 /** Upload a gzipped JSON language pack manually (for offline Hubs). */

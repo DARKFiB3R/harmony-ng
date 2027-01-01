@@ -554,6 +554,11 @@ jobs:
             if [ -d artifacts/webui-assets ]; then
               cp -rf artifacts/webui-assets/* staging_hub/www/
             fi
+            # the web UI's language packs (deploy_hub.py deploy_locales, or the upload in the web app)
+            if [ -d artifacts/webui-locales ]; then
+              mkdir -p staging_hub/locales
+              cp -rf artifacts/webui-locales/* staging_hub/locales/
+            fi
             cp -f build/deploy_hub.py staging_hub/
             printf '%s\n' "$VERSION" > staging_hub/VERSION
             # static BusyBox and Dropbear for a stock Hub (tools/root_hub_usb.py looks in tools/bin)

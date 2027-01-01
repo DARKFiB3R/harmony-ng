@@ -376,7 +376,7 @@ static void handle_install(int client_fd, const char *code, const char *body) {
     }
     if (expected_kh[0] && manifest_kh[0] && strcasecmp(expected_kh, manifest_kh) != 0) {
         status = 409;
-        snprintf(err, sizeof(err), "Language pack does not match this web UI version");
+        snprintf(err, sizeof(err), "The update source has this language pack for another version: update the Hub first");
         goto fail;
     }
 
@@ -566,7 +566,13 @@ static void handle_delete(int client_fd, const char *code) {
 int http_api_locales_handle(int client_fd, const char *method, const char *clean_path,
                             const char *query, const char *body, const char *req) {
     if (strcmp(clean_path, "/api/locales") == 0) {
-        if (strcmp(method, "GET") == 0 || strcmp(method, "HEAD") == 0) {
+        if (strcmp(method, "HEAD") == 0) {
+            static const char hdr[] = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n";
+            http_send_all(client_fd, hdr, sizeof(hdr) - 1);
+            close(client_fd);
+            return 1;
+        }
+        if (strcmp(method, "GET") == 0) {
             handle_list(client_fd);
             return 1;
         }

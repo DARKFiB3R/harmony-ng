@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as i18n from '../../../lib/i18n/index.svelte';
 import { appSession } from '../../../lib/services/app-hub';
+import { HubError } from '../../../lib/services/http';
 import * as localesApi from '../../../lib/services/locales';
 import LanguageField from './LanguageField.svelte';
 
@@ -177,6 +178,44 @@ describe('LanguageField (on-demand locales)', () => {
     await userEvent.click(removeBtn);
     await waitFor(() => expect(deleteSpy).toHaveBeenCalledWith(expect.anything(), 'fr'));
     await waitFor(() => expect(i18n.getLocale()).toBe('en'));
+  });
+
+  it('says to update the Hub first, and takes no pack of another version', async () => {
+    vi.spyOn(i18n, 'isOnDemandLocales').mockReturnValue(true);
+    vi.spyOn(i18n, 'getCatalogKeysHash').mockReturnValue('112233445566');
+    vi.spyOn(localesApi, 'listInstalledLocales').mockResolvedValue([
+      { code: 'fr', size: 44000, keysHash: '000000000000' },
+      { code: 'de', size: 44000, keysHash: '112233445566' },
+    ]);
+    vi.spyOn(localesApi, 'installLocalePack').mockRejectedValue(
+      new HubError('http', 'other version', { status: 409 }),
+    );
+    const upload = vi.spyOn(localesApi, 'uploadLocalePack');
+    vi.spyOn(i18n, 'setLocale').mockRejectedValueOnce(new i18n.LocaleNotInstalledError('fr'));
+    appSession().status = 'open';
+    const snackbar = { show: vi.fn(() => 1) };
+    const { container } = render(LanguageField, { snackbar });
+    await screen.findByRole('option', { name: 'Deutsch' });
+    expect(screen.getByRole('option', { name: 'Français (not installed)' })).toBeInTheDocument();
+
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Language' }), 'fr');
+    await userEvent.click(await screen.findByRole('button', { name: 'Install' }));
+    expect(snackbar.show).toHaveBeenLastCalledWith(
+      'The update source has Français only for another version. Update the Hub first.',
+      expect.anything(),
+    );
+
+    await userEvent.upload(
+      container.querySelector('input[type=file]')!,
+      new File(['no pack'], 'fr.json.gz', { type: 'application/gzip' }),
+    );
+    await waitFor(() =>
+      expect(snackbar.show).toHaveBeenLastCalledWith(
+        'This file is not the Français pack of this version.',
+        expect.anything(),
+      ),
+    );
+    expect(upload).not.toHaveBeenCalled();
   });
 
   it('shows an admin-required message for non-admin users picking an uninstalled language', async () => {

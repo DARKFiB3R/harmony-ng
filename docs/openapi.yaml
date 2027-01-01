@@ -6632,6 +6632,86 @@ paths:
         '409':
           description: An update runs or the services restart after one
 
+  /api/locales:
+    get:
+      tags:
+        - Updates & Maintenance
+      summary: The installed language packs of the web app
+      description: keysHash is the fingerprint of the texts a pack is for; the app uses only a pack with its own (docs/API.md 2.4a).
+      responses:
+        '200':
+          description: The packs
+          content:
+            application/json:
+              example: {ok: true, locales: [{code: de, size: 44012, keysHash: 0123456789ab, sha256: "..."}]}
+
+  /api/locales/{code}:
+    parameters:
+      - name: code
+        in: path
+        required: true
+        schema: {type: string, maxLength: 16, pattern: "^[a-z]{2}(-[A-Za-z0-9]+)*$"}
+    get:
+      tags:
+        - Updates & Maintenance
+      summary: A language pack (gzipped JSON)
+      responses:
+        '200':
+          description: The pack, with Content-Encoding gzip
+        '404':
+          description: Not installed
+    put:
+      tags:
+        - Updates & Maintenance
+      summary: Upload a language pack (a Hub without internet, admin)
+      parameters:
+        - {name: keysHash, in: query, schema: {type: string}, description: Stored as given for the list}
+        - {name: sha256, in: query, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/gzip:
+            schema: {type: string, format: binary, maxLength: 262144}
+      responses:
+        '200':
+          description: Stored
+        '400':
+          description: A bad code, size or sha256, not gzip, or en
+    delete:
+      tags:
+        - Updates & Maintenance
+      summary: Remove a language pack (admin)
+      responses:
+        '200':
+          description: Removed, or there was none
+
+  /api/locales/{code}/install:
+    parameters:
+      - name: code
+        in: path
+        required: true
+        schema: {type: string, maxLength: 16, pattern: "^[a-z]{2}(-[A-Za-z0-9]+)*$"}
+    post:
+      tags:
+        - Updates & Maintenance
+      summary: Install a language pack from the update source (admin)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                expected_keys_hash: {type: string, description: The fingerprint of the app}
+      responses:
+        '200':
+          description: Installed, checked against the signed release manifest
+        '404':
+          description: The release has no such pack
+        '409':
+          description: Its pack is for another version (update the Hub first)
+        '502':
+          description: The download or a check failed
+
   /api/update-dev-builds:
     get:
       tags:

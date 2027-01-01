@@ -1,8 +1,14 @@
+import { gzipSync } from 'node:zlib';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { packMessages } from '../i18n/catalog-pack';
+import * as i18n from '../i18n/index.svelte';
+import en from '../i18n/locales/en';
 import { HubHttpClient } from './http';
 import {
+  checkLocalePack,
   deleteLocalePack,
   installLocalePack,
+  installWantedLocale,
   listInstalledLocales,
   uploadLocalePack,
 } from './locales';
@@ -17,6 +23,51 @@ function jsonResponse(body: unknown, status = 200): Response {
     headers: { 'Content-Type': 'application/json' },
   });
 }
+
+const englishMessages = packMessages(en, en).messages;
+
+describe('installWantedLocale', () => {
+  it('installs the saved language the app could not show, and only then', async () => {
+    const http = new HubHttpClient({ fetch: vi.fn() });
+    const request = vi.spyOn(http, 'request').mockResolvedValue({ ok: true });
+    vi.spyOn(i18n, 'getCatalogKeysHash').mockReturnValue('112233445566');
+    const wanted = vi.spyOn(i18n, 'getWantedLocale').mockReturnValue('de');
+    await installWantedLocale(http);
+    expect(request, 'every language is in this build').not.toHaveBeenCalled();
+
+    vi.spyOn(i18n, 'isOnDemandLocales').mockReturnValue(true);
+    vi.spyOn(i18n, 'getLocale').mockReturnValue('en');
+    vi.spyOn(i18n, 'isFollowingBrowser').mockReturnValue(false);
+    const setLocale = vi.spyOn(i18n, 'setLocale').mockResolvedValue();
+    await installWantedLocale(http);
+    expect(request).toHaveBeenCalledExactlyOnceWith(
+      '/api/locales/de/install',
+      expect.objectContaining({ body: { expected_keys_hash: '112233445566' } }),
+    );
+    expect(setLocale).toHaveBeenCalledExactlyOnceWith('de');
+
+    wanted.mockReturnValue('en');
+    await installWantedLocale(http);
+    expect(request).toHaveBeenCalledOnce();
+  });
+});
+
+describe('checkLocalePack', () => {
+  it('takes only the pack of the language and of this version', async () => {
+    const pack = (code: string, keysHash: string) =>
+      new Blob([
+        new Uint8Array(gzipSync(JSON.stringify({ code, keysHash, messages: englishMessages }))),
+      ]);
+    vi.spyOn(i18n, 'getCatalogKeysHash').mockReturnValue('112233445566');
+    await expect(checkLocalePack(pack('de', '112233445566'), 'de')).resolves.toBeUndefined();
+    await expect(checkLocalePack(pack('fr', '112233445566'), 'de')).rejects.toThrow(
+      'another language',
+    );
+    await expect(checkLocalePack(pack('de', '000000000000'), 'de')).rejects.toThrow(
+      'does not match this app version',
+    );
+  });
+});
 
 describe('locales service', () => {
   it('lists installed locales and filters malformed entries', async () => {

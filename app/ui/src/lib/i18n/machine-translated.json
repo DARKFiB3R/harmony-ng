@@ -3476,7 +3476,9 @@
     "app_settings.language_upload",
     "app_settings.language_remove",
     "app_settings.language_removed",
-    "app_settings.language_admin_required"
+    "app_settings.language_admin_required",
+    "app_settings.language_update_first",
+    "app_settings.language_wrong_pack"
   ],
   "es": [
     "remote_map.swipe_order",
@@ -6949,7 +6951,9 @@
     "app_settings.language_upload",
     "app_settings.language_remove",
     "app_settings.language_removed",
-    "app_settings.language_admin_required"
+    "app_settings.language_admin_required",
+    "app_settings.language_update_first",
+    "app_settings.language_wrong_pack"
   ],
   "fr": [
     "remote_map.swipe_order",
@@ -10440,7 +10444,9 @@
     "app_settings.language_upload",
     "app_settings.language_remove",
     "app_settings.language_removed",
-    "app_settings.language_admin_required"
+    "app_settings.language_admin_required",
+    "app_settings.language_update_first",
+    "app_settings.language_wrong_pack"
   ],
   "it": [
     "remote_map.swipe_order",
@@ -13913,7 +13919,9 @@
     "app_settings.language_upload",
     "app_settings.language_remove",
     "app_settings.language_removed",
-    "app_settings.language_admin_required"
+    "app_settings.language_admin_required",
+    "app_settings.language_update_first",
+    "app_settings.language_wrong_pack"
   ],
   "nl": [
     "remote_map.swipe_order",
@@ -17399,7 +17407,9 @@
     "app_settings.language_upload",
     "app_settings.language_remove",
     "app_settings.language_removed",
-    "app_settings.language_admin_required"
+    "app_settings.language_admin_required",
+    "app_settings.language_update_first",
+    "app_settings.language_wrong_pack"
   ],
   "nb": [
     "remote_map.swipe_order",
@@ -20960,7 +20970,9 @@
     "app_settings.language_upload",
     "app_settings.language_remove",
     "app_settings.language_removed",
-    "app_settings.language_admin_required"
+    "app_settings.language_admin_required",
+    "app_settings.language_update_first",
+    "app_settings.language_wrong_pack"
   ],
   "nn": [
     "remote_map.swipe_order",
@@ -24521,6 +24533,8 @@
     "app_settings.language_upload",
     "app_settings.language_remove",
     "app_settings.language_removed",
-    "app_settings.language_admin_required"
+    "app_settings.language_admin_required",
+    "app_settings.language_update_first",
+    "app_settings.language_wrong_pack"
   ]
 }

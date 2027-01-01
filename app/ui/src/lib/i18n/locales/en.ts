@@ -4031,6 +4031,9 @@ const en = {
     language_remove: 'Remove {language}',
     language_removed: '{language} removed.',
     language_admin_required: 'Ask an admin to install {language} on this Hub.',
+    language_update_first:
+      'The update source has {language} only for another version. Update the Hub first.',
+    language_wrong_pack: 'This file is not the {language} pack of this version.',
     theme: 'Theme',
     theme_system: 'System',
     theme_system_hint: 'Follows the device’s light or dark setting.',

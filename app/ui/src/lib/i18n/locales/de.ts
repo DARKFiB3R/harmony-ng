@@ -4168,6 +4168,9 @@ const de: Catalog = {
     language_removed: '{language} entfernt.',
     language_admin_required:
       'Bitten Sie einen Administrator, {language} auf diesem Hub zu installieren.',
+    language_update_first:
+      'Die Update-Quelle hat {language} nur für eine andere Version. Aktualisiere zuerst den Hub.',
+    language_wrong_pack: 'Diese Datei ist nicht das Sprachpaket {language} dieser Version.',
     theme: 'Design',
     theme_system: 'System',
     theme_system_hint: 'Folgt der hellen oder dunklen Einstellung des Geräts.',

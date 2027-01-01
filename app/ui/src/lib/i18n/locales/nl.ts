@@ -4138,6 +4138,9 @@ const nl: Catalog = {
     language_remove: '{language} verwijderen',
     language_removed: '{language} verwijderd.',
     language_admin_required: 'Vraag een beheerder om {language} op deze Hub te installeren.',
+    language_update_first:
+      'De updatebron heeft {language} alleen voor een andere versie. Werk eerst de Hub bij.',
+    language_wrong_pack: 'Dit bestand is niet het taalpakket {language} van deze versie.',
     theme: 'Thema',
     theme_system: 'Systeem',
     theme_system_hint: 'Volgt de lichte of donkere instelling van het apparaat.',

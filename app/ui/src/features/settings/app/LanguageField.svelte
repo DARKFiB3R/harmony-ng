@@ -23,7 +23,9 @@
     type Locale,
   } from '../../../lib/i18n/index.svelte';
   import { appHubHttp, appSession } from '../../../lib/services/app-hub';
+  import { HubError } from '../../../lib/services/http';
   import {
+    checkLocalePack,
     deleteLocalePack,
     installLocalePack,
     listInstalledLocales,
@@ -62,7 +64,8 @@
       const list = await listInstalledLocales(appHubHttp);
       const next = new SvelteSet<Locale>(['en']);
       for (const item of list) {
-        if (isLocale(item.code)) next.add(item.code);
+        // one of another version is not shown by the app: installed again, it is
+        if (isLocale(item.code) && item.keysHash === getCatalogKeysHash()) next.add(item.code);
       }
       installed = next;
     } catch {
@@ -123,7 +126,13 @@
       pendingInstall = null;
       snackbar.show(t('app_settings.language_installed', { language: localeName(code) }), {});
     } catch (error) {
-      showFailure(snackbar, t('app_settings.language_failed', { error: errorMessage(error) }));
+      const otherVersion = error instanceof HubError && error.status === 409;
+      showFailure(
+        snackbar,
+        otherVersion
+          ? t('app_settings.language_update_first', { language: localeName(code) })
+          : t('app_settings.language_failed', { error: errorMessage(error) }),
+      );
     } finally {
       busy = false;
     }
@@ -131,6 +140,13 @@
 
   async function upload(code: Locale, file: File): Promise<void> {
     busy = true;
+    try {
+      await checkLocalePack(file, code);
+    } catch {
+      showFailure(snackbar, t('app_settings.language_wrong_pack', { language: localeName(code) }));
+      busy = false;
+      return;
+    }
     try {
       await uploadLocalePack(appHubHttp, code, file, getCatalogKeysHash());
       installed = new Set([...installed, code]);

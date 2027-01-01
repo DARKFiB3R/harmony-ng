@@ -4111,6 +4111,9 @@ const es: Catalog = {
     language_remove: 'Quitar {language}',
     language_removed: '{language} quitado.',
     language_admin_required: 'Pide a un administrador que instale {language} en este Hub.',
+    language_update_first:
+      'La fuente de actualización solo tiene {language} para otra versión. Actualiza primero el Hub.',
+    language_wrong_pack: 'Este archivo no es el paquete de {language} de esta versión.',
     theme: 'Tema',
     theme_system: 'Sistema',
     theme_system_hint: 'Sigue el modo claro u oscuro del dispositivo.',

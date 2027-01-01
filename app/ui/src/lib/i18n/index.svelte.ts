@@ -269,6 +269,11 @@ function readStoredLocale(): Locale | null {
   return isLocale(stored) ? stored : null;
 }
 
+/** The language this device asks for: the saved one, else the browser's. Not always the one shown. */
+export function getWantedLocale(): Locale {
+  return readStoredLocale() ?? detectBrowserLocale();
+}
+
 /** A browser language's code as the app names it: `no`, Norwegian without a written form, is Bokmål. */
 function baseLanguage(tag: string): string {
   const base = tag.toLowerCase().split('-')[0];
