@@ -297,6 +297,8 @@ void bt_page_on_complete(const bd_addr_t addr, uint8_t status, hci_con_handle_t 
     bt_page_end();
 }
 
+void (*bt_page_own_chip)(const bd_addr_t target, const bd_addr_t from, const uint8_t *set_addr, int len);
+
 static void bt_page(const bd_addr_t target, const char *spoof_str) {
     if (s_page_active) {
         log_msg("bt_page: busy, request dropped");
@@ -325,6 +327,11 @@ static void bt_page(const bd_addr_t target, const char *spoof_str) {
                          "its BD_ADDR, page dropped", hci_get_manufacturer());
                 log_msg(nmsg);
                 s_page_active = false;
+                return;
+            }
+            if (bt_page_own_chip) {
+                s_page_active = false;
+                bt_page_own_chip(target, spoof, pkt, len);
                 return;
             }
             if (hci_send_cmd_packet(pkt, len) != 0) {

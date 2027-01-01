@@ -124,6 +124,10 @@ BCSP_EOF
 build_test -Wall -Wextra -O1 -g -fsanitize=address,undefined -Wl,--wrap=write -I"$BUILD_DIR/bcsp_inc" -I"$REPO_ROOT/payload/source/hub_btstack" \
     -o "$BUILD_DIR/test_bt_bcsp" "$SCRIPT_DIR/test_bt_bcsp.c" "$REPO_ROOT/payload/source/hub_btstack/hci_transport_bcsp.c" \
     && "$BUILD_DIR/test_bt_bcsp"
+# bt_page from another address on that chip: bt_page_once.c with a fake transport
+for h in bluetooth btstack_memory btstack_run_loop_posix btstack_util; do : > "$BUILD_DIR/bcsp_inc/$h.h"; done
+build_test -Wall -Wextra -O1 -g -fsanitize=address,undefined -I"$BUILD_DIR/bcsp_inc" -I"$REPO_ROOT/payload/source/hub_btstack" \
+    -o "$BUILD_DIR/test_bt_page_once" "$SCRIPT_DIR/test_bt_page_once.c" && "$BUILD_DIR/test_bt_page_once"
 # hub_daemon side: addresses and pipe fields checked, release_all, button event slot, Bluetooth off
 python3 "$SCRIPT_DIR/test_bt_api_checks.py"
 # issue 294: POST /api/bt-pairing profile, POST /api/bt-pairing-pin, PS3:<hex> key lines

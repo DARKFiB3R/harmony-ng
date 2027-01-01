@@ -16,6 +16,10 @@ void execute_btstack_cmd(const char *cmd_in);
  * for to the instance that has it. Answers 1 when the command went there (not run here). NULL in
  * the unit tests. */
 extern int (*bt_cmd_forward)(const char *cmd, const char *verb);
+/* Set by bt_main.c when this process has the Hub's own chip on the UART (--bcsp), which takes a new
+ * address only with a reset: pages target from that address (bt_page_once.h). set_addr is the
+ * command that sets it. NULL in the unit tests. */
+extern void (*bt_page_own_chip)(const bd_addr_t target, const bd_addr_t from, const uint8_t *set_addr, int len);
 /* Set by bt_main.c: reload BT_SETTINGS_FILE and apply link policy / exit sniff immediately.
  * NULL in unit tests that do not install a handler. */
 extern void (*bt_cmd_reload_settings)(void);

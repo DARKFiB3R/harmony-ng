@@ -31,6 +31,7 @@
 #include "bt_wake_send.h"
 
 #include "bt_cmd.h"
+#include "bt_page_once.h"
 #include "bt_instance.h"
 #include "bt_link_policy.h"
 #include "hci_transport_bcsp.h"
@@ -1101,6 +1102,7 @@ int main(int argc, const char *argv[]) {
     const char *instance = getenv("BT_INSTANCE");
     const char *bcsp_dev = getenv("HUB_BT_BCSP");
     uint32_t bcsp_baud = 115200;
+    const char *page_target = NULL, *page_from = NULL;
     bool list_only = false, reset_only = false;
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--instance") == 0 && i + 1 < argc) {
@@ -1115,6 +1117,9 @@ int main(int argc, const char *argv[]) {
             bcsp_baud = (uint32_t)strtoul(argv[++i], NULL, 10);
         } else if (strcmp(argv[i], "--reset-chip") == 0) {
             reset_only = true;
+        } else if (strcmp(argv[i], "--page") == 0 && i + 2 < argc) {
+            page_target = argv[++i]; /* bt_page_once.c only */
+            page_from = argv[++i];
         } else if (strcmp(argv[i], "--list-instances") == 0) {
             list_only = true;
         } else {
@@ -1133,6 +1138,12 @@ int main(int argc, const char *argv[]) {
         fprintf(stderr, "[hub_btstack] %s\n", inst_err);
         return 2;
     }
+    if (bcsp_dev && bcsp_dev[0]) {
+        bt_page_once_init(bcsp_dev, bcsp_baud);
+        bt_page_own_chip = bt_page_once_start;
+    }
+    /* 0 also for a page without an answer: hub_sup starts the daemon again at once */
+    if (page_target) return bt_page_once_run(page_target, page_from) == 2 ? 2 : 0;
 
     signal(SIGINT, sig_handler);
     signal(SIGTERM, sig_handler);
