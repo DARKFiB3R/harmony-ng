@@ -139,7 +139,9 @@ describe('RemotesScreen', () => {
     const second = setup({
       status: rf({ radio_firmware: { changeable: true, fast: false, result: 'unknown' } }),
     });
-    expect(await screen.findByText('This radio has a firmware that cannot be changed.')).toBeTruthy();
+    expect(
+      await screen.findByText('This radio has a firmware that cannot be changed.'),
+    ).toBeTruthy();
     second.unmount();
 
     setup({
