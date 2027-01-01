@@ -52,9 +52,7 @@
   <SectionLabel label={t('device_settings.delete_section')} id="ds-delete" />
   <p class="help">{t('device_settings.delete_help')}</p>
   <div class="actions">
-    <Button variant="outlined" onclick={() => exportDeviceJson(device)}>
-      Export JSON
-    </Button>
+    <Button variant="outlined" onclick={() => exportDeviceJson(device)}>Export JSON</Button>
     <Button variant="outlined" loading={deleting} onclick={() => (confirming = true)}>
       {t('device_settings.delete')}
     </Button>

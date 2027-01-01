@@ -60,7 +60,10 @@ export function exportDeviceJson(device: Device): void {
 }
 
 /** Parses and validates an imported single-device JSON file into a NewDevice draft. */
-export function parseDeviceImport(text: string): { device: NewDevice; commands: Record<string, unknown>[] } {
+export function parseDeviceImport(text: string): {
+  device: NewDevice;
+  commands: Record<string, unknown>[];
+} {
   let raw: unknown;
   try {
     raw = JSON.parse(text);
