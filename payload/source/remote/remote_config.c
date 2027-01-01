@@ -1272,6 +1272,8 @@ static void apply_theme_visual(const char *name, bool scheduled) {
     pthread_mutex_lock(&g_render_mutex); /* the old theme's fonts are freed */
     theme_layout_t manual_layout = g_theme.layout;
     bool footer = g_theme.footer_navigation;
+    bool spacious = footer && g_theme.spacious_list && g_theme.flat_rows;
+    int old_pitch = g_theme.list_pitch, old_height = g_theme.footer_height;
     bool help = g_theme.footer_help;
     bool telephone = g_theme.telephone_keypad;
     theme_load(name);
@@ -1280,8 +1282,17 @@ static void apply_theme_visual(const char *name, bool scheduled) {
         g_theme.layout = manual_layout;
         g_theme.footer_navigation = footer;
         g_theme.footer_help = help;
+        g_theme.spacious_list = spacious;
+        if (spacious) {
+            g_theme.flat_rows = true;
+            g_theme.glass_rows = false;
+        }
+        g_theme.list_pitch = old_pitch;
+        g_theme.footer_height = old_height;
         g_theme.telephone_keypad = telephone;
-    } else if (footer != g_theme.footer_navigation || telephone != g_theme.telephone_keypad) {
+    } else if (footer != g_theme.footer_navigation || telephone != g_theme.telephone_keypad ||
+               spacious != (g_theme.footer_navigation && g_theme.spacious_list && g_theme.flat_rows) ||
+               old_pitch != g_theme.list_pitch || old_height != g_theme.footer_height) {
         home_scroll_cancel();
         list_scroll_cancel();
         g_numpad_sel = 0;

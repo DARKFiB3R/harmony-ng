@@ -44,6 +44,7 @@ int remote_theme_need_ok(const char *feature) {
         "layout.grid", "layout.carousel", "layout.list", "grid.textured", "grid.labels",
         "grid.wide_icons", "grid.active_overlay", "keypad.telephone", "fonts.large",
         "fonts.display", "fonts.progress", "large_text", "wallpaper", "glass_controls",
+        "list.pitch", "list.spacious", "list.uppercase", "list.wrap_first", "footer.height", "fonts.keypad",
         "icon_light", "line_art", "assets", NULL
     };
     for (int i = 0; feature && known[i]; i++) {

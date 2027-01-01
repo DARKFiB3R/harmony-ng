@@ -381,6 +381,8 @@ void theme_load(const char *name) {
     set_font(&g_theme.font_title_large, NULL, fonts, "title_large");
     set_font(&g_theme.font_title_xlarge, NULL, fonts, "title_xlarge");
     set_font(&g_theme.font_display, NULL, fonts, "display");
+    set_font(&g_theme.key_digits, NULL, fonts, "key_digits");
+    set_font(&g_theme.key_letters, NULL, fonts, "key_letters");
     set_font(&g_theme.font_progress, NULL, fonts, "progress");
     g_theme.font_main = g_theme.font_main_base;
     g_theme.font_title = g_theme.font_title_base;
@@ -396,6 +398,15 @@ void theme_load(const char *name) {
     g_theme.telephone_keypad = cJSON_IsString(pad) && !strcmp(pad->valuestring, "telephone");
     const cJSON *nav = cJSON_GetObjectItemCaseSensitive(root, "navigation");
     g_theme.footer_navigation = cJSON_IsString(nav) && !strcmp(nav->valuestring, "footer");
+    g_theme.spacious_list = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(root, "spacious_list"));
+    g_theme.list_uppercase = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(root, "list_uppercase"));
+    g_theme.wrap_first = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(root, "wrap_first"));
+    const cJSON *pitch = cJSON_GetObjectItemCaseSensitive(root, "list_pitch");
+    const cJSON *height = cJSON_GetObjectItemCaseSensitive(root, "footer_height");
+    g_theme.list_pitch = cJSON_IsNumber(pitch) && pitch->valueint >= 72 && pitch->valueint <= 80
+        && pitch->valuedouble == pitch->valueint ? pitch->valueint : 72;
+    g_theme.footer_height = cJSON_IsNumber(height) && height->valueint >= 28 && height->valueint <= 44
+        && height->valuedouble == height->valueint ? height->valueint : 28;
     const cJSON *center = cJSON_GetObjectItemCaseSensitive(root, "footer_center");
     g_theme.footer_help = g_theme.footer_navigation && cJSON_IsString(center) &&
                           !strcmp(center->valuestring, "help");
