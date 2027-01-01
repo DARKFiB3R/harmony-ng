@@ -15,6 +15,9 @@ extern "C" {
 
 #define THEME_DIR "/data/themes"
 
+/* How the Settings pages are drawn: each in its own way, all as cards, or all as rows */
+enum { MENUS_DEFAULT, MENUS_CARDS, MENUS_ROWS };
+
 /* Colour roles, RGB565 */
 typedef struct {
     uint16_t bg;               /* screen background when there is no wallpaper */
@@ -86,6 +89,7 @@ typedef struct {
     /* Navigation geometry stays stable across automatic colour changes. */
     bool footer_navigation;
     bool title_left;           /* theme.json "header": "title_left" */
+    uint8_t menus;             /* theme.json "menus": MENUS_* */
     bool footer_help;
     bool telephone_keypad;
     bool spacious_list, list_uppercase, wrap_first;
@@ -124,6 +128,10 @@ bool theme_tile_art(int cols, int rows, bool active, char *out, size_t len);
 
 /* Selects theme-supplied scoped fonts before drawing the current view. */
 void theme_select_fonts(unsigned view, bool inside_device);
+/* The menus' main face (menu_font_size()), and both their faces for what is drawn next: nothing
+   changes while the menus have no size of their own */
+const font_aa_t *theme_menu_font(void);
+void theme_select_menu_fonts(void);
 
 /* The name of the theme after the current one: Classic, then the themes in THEME_DIR in
    name order */

@@ -216,6 +216,16 @@ int main(void) {
     CHECK(g_tile_style == 0x7fffffff && !g_physical_nav_enabled && g_nav_keys_per_activity &&
           !g_cap_buttons_enabled && g_key_ack_enabled && !g_numpad_enabled && g_font_size == RF_FONT_XLARGE,
           "fine tile settings and button options survive a reload together");
+    /* The menus' text size is the remote's own: a push of the activities' size leaves it */
+    g_menu_font_size = RF_FONT_NORMAL;
+    handle_hub_frame_remote(&f);
+    save_settings_conf();
+    g_menu_font_size = -1;
+    load_settings_conf();
+    CHECK(g_menu_font_size == RF_FONT_NORMAL && g_font_size == RF_FONT_XLARGE,
+          "the menus' text size survives a settings push and a reload");
+    g_menu_font_size = -1;
+    save_settings_conf();
     f.payload[23] = f.payload[24] = 0;
     f.payload[22] = rf_layout_id("list");
     handle_hub_frame_remote(&f);

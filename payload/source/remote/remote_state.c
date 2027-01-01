@@ -165,6 +165,7 @@ int g_activity_order = ACTIVITY_ORDER_YOURS;
 bool g_activity_pages = false;
 char g_app_page[17] = "";
 int g_font_size = RF_FONT_NORMAL;
+int g_menu_font_size = -1;
 int g_row_size = ROW_SIZE_NORMAL;
 bool g_numpad_enabled = true;
 bool g_key_ack_enabled = false;

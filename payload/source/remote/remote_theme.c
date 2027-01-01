@@ -32,6 +32,9 @@ static const font_aa_t *s_sized_title;
 
 static font_aa_t *s_scaled_main = NULL;
 static font_aa_t *s_scaled_title = NULL;
+/* The same for the menus, while they have a size of their own */
+static const font_aa_t *s_menu_main, *s_menu_title;
+static font_aa_t *s_menu_scaled_main, *s_menu_scaled_title;
 
 static font_aa_t *scale_font_aa(const font_aa_t *src, int num, int den) {
     if (!src || num <= 0 || num == den || den <= 0) return NULL;
@@ -159,33 +162,45 @@ bool theme_tile_art(int cols, int rows, bool active, char *out, size_t len) {
     return n > 0 && (size_t)n < len;
 }
 
+/* The theme's faces for a text size, or its base faces scaled */
+static void sized_fonts(int size, const font_aa_t **main_f, const font_aa_t **title_f, font_aa_t **scaled_main, font_aa_t **scaled_title) {
+    free(*scaled_main); *scaled_main = NULL;
+    free(*scaled_title); *scaled_title = NULL;
+    *main_f = g_theme.font_main_base;
+    *title_f = g_theme.font_title_base;
+    if (size != RF_FONT_LARGE && size != RF_FONT_XLARGE) return;
+    const bool large = size == RF_FONT_LARGE;
+    const int mul = large ? 5 : 7, div = large ? 4 : 5;
+    const font_aa_t *main_own = large ? g_theme.font_main_large : g_theme.font_main_xlarge;
+    const font_aa_t *title_own = large ? g_theme.font_title_large : g_theme.font_title_xlarge;
+    if (!main_own) main_own = *scaled_main = scale_font_aa(g_theme.font_main_base, mul, div);
+    if (!title_own) title_own = *scaled_title = scale_font_aa(g_theme.font_title_base, mul, div);
+    if (main_own) *main_f = main_own;
+    if (title_own) *title_f = title_own;
+}
+
 void theme_apply_font_size(int font_size) {
     free(tile_scaled);
     tile_scaled = NULL;
     tile_base = NULL;
     if (!g_theme.font_main_base) g_theme.font_main_base = &g_font_main_classic;
     if (!g_theme.font_title_base) g_theme.font_title_base = &g_font_title_classic;
-    free(s_scaled_main); s_scaled_main = NULL;
-    free(s_scaled_title); s_scaled_title = NULL;
-
-    const font_aa_t *main_f = g_theme.font_main_base;
-    const font_aa_t *title_f = g_theme.font_title_base;
-
     /* A theme's large_text views keep its own fonts (theme_select_fonts); every other view
        follows the user's Font Size */
-    if (font_size == RF_FONT_LARGE) {
-        if (g_theme.font_main_large) main_f = g_theme.font_main_large;
-        else { s_scaled_main = scale_font_aa(g_theme.font_main_base, 5, 4); if (s_scaled_main) main_f = s_scaled_main; }
-        if (g_theme.font_title_large) title_f = g_theme.font_title_large;
-        else { s_scaled_title = scale_font_aa(g_theme.font_title_base, 5, 4); if (s_scaled_title) title_f = s_scaled_title; }
-    } else if (font_size == RF_FONT_XLARGE) {
-        if (g_theme.font_main_xlarge) main_f = g_theme.font_main_xlarge;
-        else { s_scaled_main = scale_font_aa(g_theme.font_main_base, 7, 5); if (s_scaled_main) main_f = s_scaled_main; }
-        if (g_theme.font_title_xlarge) title_f = g_theme.font_title_xlarge;
-        else { s_scaled_title = scale_font_aa(g_theme.font_title_base, 7, 5); if (s_scaled_title) title_f = s_scaled_title; }
-    }
-    g_theme.font_main = s_sized_main = main_f;
-    g_theme.font_title = s_sized_title = title_f;
+    sized_fonts(font_size, &s_sized_main, &s_sized_title, &s_scaled_main, &s_scaled_title);
+    sized_fonts(g_menu_font_size, &s_menu_main, &s_menu_title, &s_menu_scaled_main, &s_menu_scaled_title);
+    g_theme.font_main = s_sized_main;
+    g_theme.font_title = s_sized_title;
+}
+
+const font_aa_t *theme_menu_font(void) {
+    return g_menu_font_size >= 0 && s_menu_main ? s_menu_main : s_sized_main ? s_sized_main : g_theme.font_main;
+}
+
+void theme_select_menu_fonts(void) {
+    if (g_menu_font_size < 0 || !s_menu_main) return;
+    g_theme.font_main = s_menu_main;
+    g_theme.font_title = s_menu_title;
 }
 
 static const struct { const char *name; size_t offset; } PALETTE_ROLES[] = {
@@ -289,7 +304,11 @@ static unsigned read_large_views(const cJSON *root) {
 }
 
 void theme_select_fonts(unsigned view, bool inside_device) {
-    if (!s_large_views) return;
+    if (!s_large_views && g_menu_font_size < 0) return;
+    if (g_menu_font_size >= 0 && (view == VIEW_SETTINGS || view == VIEW_PAIRING || view == VIEW_NOT_PAIRED)) {
+        theme_select_menu_fonts();
+        return;
+    }
     if (view == VIEW_DEVICE_BROWSER && inside_device) view = INSIDE_DEVICE;
     if (home_page_index(view) > 0) view = VIEW_ACTIVITIES; /* pages of one list */
     bool large = view < FONT_VIEW_COUNT && (s_large_views & (1u << view));
@@ -493,6 +512,9 @@ void theme_load(const char *name) {
     g_theme.footer_navigation = cJSON_IsString(nav) && !strcmp(nav->valuestring, "footer");
     const cJSON *header = cJSON_GetObjectItemCaseSensitive(root, "header");
     g_theme.title_left = cJSON_IsString(header) && !strcmp(header->valuestring, "title_left");
+    const cJSON *menus = cJSON_GetObjectItemCaseSensitive(root, "menus");
+    g_theme.menus = !cJSON_IsString(menus) ? MENUS_DEFAULT : !strcmp(menus->valuestring, "cards") ? MENUS_CARDS :
+                    !strcmp(menus->valuestring, "rows") ? MENUS_ROWS : MENUS_DEFAULT;
     g_theme.spacious_list = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(root, "spacious_list"));
     g_theme.list_uppercase = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(root, "list_uppercase"));
     g_theme.wrap_first = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(root, "wrap_first"));

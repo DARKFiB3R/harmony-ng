@@ -112,6 +112,7 @@ these sizes, the art is not scaled (with `grid_tiles` set for the size):
 | `grid_wide_icons` | Activity IDs whose artwork fits a wider box with its aspect ratio preserved. |
 | `grid_tiles` | Places the icon and label per grid size, for example `{"1x3": {"icon": 46, "gap": 15, "pad": 20, "font": "title_large"}}`. `icon` is the icon size (8-128, required), `gap` the space between icon and label (default 3), `pad` the space left of an icon beside its label (default 14), `font` a name from `fonts` (default `main`), and `"label": false` shows the icon alone. The user's own tile adjustments win. List `grid.tiles` in `needs`. |
 | `header` | `title_left` puts the page name at the left of the status bar. See [Original](../../docs/ORIGINAL_INTERFACE.md). List `header.title_left` in `needs`. |
+| `menus` | `cards` or `rows` draws every Settings page in that style. See [Original](../../docs/ORIGINAL_INTERFACE.md). List `menus.cards` or `menus.rows` in `needs`. |
 | `grid_labels` | Maps activity IDs to display labels on the textured grid. |
 | `grid_uppercase` | Uppercases ASCII letters in grid labels. |
 | `grid_art_outline` | Draws a dark outline around grid artwork and labels. |

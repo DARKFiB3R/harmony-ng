@@ -245,6 +245,19 @@ void execute_settings_action(int idx) {
         return;
     }
 
+    if (g_settings_subview == SETTINGS_VIEW_TEXT_SIZE) {
+        if (idx < 0 || idx >= get_settings_sub_count()) return;
+        pthread_mutex_lock(&g_render_mutex); /* frees the scaled fonts the renderer may draw with */
+        /* From the first choice here the two are separate */
+        g_menu_font_size = idx ? (menu_font_size() + 1) % 3 : menu_font_size();
+        if (!idx) g_font_size = (g_font_size + 1) % 3;
+        theme_apply_font_size(g_font_size);
+        theme_select_fonts(g_current_view, false);
+        pthread_mutex_unlock(&g_render_mutex);
+        save_settings_conf();
+        return;
+    }
+
     if (g_settings_subview == SETTINGS_VIEW_DISPLAY) {
         switch (idx) {
             case SETTINGS_DISPLAY_BRIGHTNESS:
@@ -270,11 +283,8 @@ void execute_settings_action(int idx) {
                 save_settings_conf();
                 break;
             case SETTINGS_DISPLAY_FONT:
-                g_font_size = (g_font_size + 1) % 3;
-                pthread_mutex_lock(&g_render_mutex); /* frees the scaled fonts the renderer may draw with */
-                theme_apply_font_size(g_font_size);
-                pthread_mutex_unlock(&g_render_mutex);
-                save_settings_conf();
+                g_settings_subview = SETTINGS_VIEW_TEXT_SIZE;
+                g_selected_sub_item = 0;
                 break;
             case SETTINGS_DISPLAY_LAYOUT:
                 g_settings_subview = SETTINGS_VIEW_HOME_LAYOUT;

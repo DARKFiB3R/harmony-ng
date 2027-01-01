@@ -27,6 +27,8 @@
 #include "remote/remote_fb.h"
 #include "remote/remote_input.h"
 #include "remote/remote_i18n.h"
+#include "remote/remote_ui_scroll.h"
+#include "remote/remote_plugin.h"
 
 static int s_fail;
 
@@ -53,8 +55,10 @@ void __wrap_fb_draw_text_aa(int x, int y, const char *text, uint16_t fg, const f
 static struct { int y, h; } s_card[MAX_CARDS];
 static int s_cards;
 
+static bool s_all_cards; /* "menus": "cards" */
+
 static void record_target(int x, int y, int w, int h) {
-    int margin = g_settings_subview == SETTINGS_VIEW_HOME_LAYOUT ? 6 : 8;
+    int margin = s_all_cards || (g_settings_subview == SETTINGS_VIEW_HOME_LAYOUT && g_theme.menus != MENUS_ROWS) ? 6 : 8;
     if (x == margin && w == FB_WIDTH - 2 * margin && s_cards < MAX_CARDS) {
         s_card[s_cards].y = y;
         s_card[s_cards].h = h;
@@ -73,7 +77,7 @@ void __wrap_ui_row(int x, int y, int w, int h, bool focus, bool press, bool rule
 }
 void __real_fb_round(int x, int y, int w, int h, int radius, uint16_t top, uint16_t bottom);
 void __wrap_fb_round(int x, int y, int w, int h, int radius, uint16_t top, uint16_t bottom) {
-    if (g_settings_subview == SETTINGS_VIEW_HOME_LAYOUT && radius == 5)
+    if ((s_all_cards || g_settings_subview == SETTINGS_VIEW_HOME_LAYOUT) && radius == 5)
         record_target(x, y, w, h);
     __real_fb_round(x, y, w, h, radius, top, bottom);
 }
@@ -340,7 +344,7 @@ static void check_return(settings_subview_t parent, int item, settings_subview_t
             if (g_factory_reset_stage != 1 || g_selected_sub_item != 0) s_fail = 1;
         }
         if (keys[i]) handle_navigation_key(keys[i], 1);
-        else if (child == SETTINGS_VIEW_HOME_LAYOUT || child == SETTINGS_VIEW_THEME_SCHEDULE || child == SETTINGS_VIEW_THEME_PICKER) ui_go_back();
+        else if (child == SETTINGS_VIEW_HOME_LAYOUT || child == SETTINGS_VIEW_TEXT_SIZE || child == SETTINGS_VIEW_THEME_SCHEDULE || child == SETTINGS_VIEW_THEME_PICKER) ui_go_back();
         else __real_execute_settings_action(0);
         if (g_current_view != VIEW_SETTINGS || g_settings_subview != parent ||
             g_selected_sub_item != item || g_factory_reset_stage || g_suspend_countdown_start_ms) {
@@ -363,6 +367,173 @@ static void put_power_source(const char *source) {
     }
     fputs(source, f);
     fclose(f);
+}
+
+/* "menus": "cards": long pages scroll. Every item is drawn whole and can be tapped at some place of the
+ * list, nothing outside the list takes a tap, the keys bring their item into view, and Back returns to
+ * the place the page was left at. */
+static void key_press(int code) {
+    handle_navigation_key(code, 1);
+    handle_navigation_key(code, 0);
+}
+
+static void finish_scroll(void) {
+    while (list_scroll_settling()) list_scroll_tick(get_monotonic_ms() + 5000);
+}
+
+static void check_card_pages(void) {
+    static const int pages[] = { SETTINGS_VIEW_CATEGORIES, SETTINGS_VIEW_ACTIVITIES, SETTINGS_VIEW_DISPLAY, SETTINGS_VIEW_TOUCH,
+                                 SETTINGS_VIEW_POWER, SETTINGS_VIEW_SYSTEM, SETTINGS_VIEW_HOME_LAYOUT,
+                                 SETTINGS_VIEW_THEME_SCHEDULE, SETTINGS_VIEW_HOME_STYLE, SETTINGS_VIEW_ROW_HEIGHT,
+                                 SETTINGS_VIEW_TEXT_SIZE };
+    const int was = s_fail;
+    s_fail = 0;
+    s_all_cards = true;
+    g_theme.menus = MENUS_CARDS;
+    for (int place = 0; place < 4; place++) {
+        g_theme.title_left = place & 1;
+        g_theme.footer_navigation = place & 2;
+        for (int size = RF_FONT_NORMAL; size <= RF_FONT_XLARGE; size++) {
+            g_font_size = size;
+            theme_apply_font_size(size);
+            for (size_t p = 0; p < sizeof(pages) / sizeof(pages[0]); p++) {
+                const int page = pages[p];
+                bool tapped[16] = { false };
+                list_geom_t g;
+                draw_page(page);
+                const int n = page == SETTINGS_VIEW_CATEGORIES ? 6 : get_settings_sub_count();
+                if (!list_geometry(&g) || g.count != n || g.y != settings_top() || g.y + g.view_h != settings_bottom()) {
+                    printf("[-] cards, %s: no list\n", page_name(page));
+                    s_fail = 1;
+                    continue;
+                }
+                const int max = g.total_h > g.view_h ? g.total_h - g.view_h : 0;
+                for (int px = 0;; px = px + 30 < max ? px + 30 : max) {
+                    for (int lang = 0; lang < REMOTE_LANG_COUNT; lang++) {
+                        g_language = (remote_lang_t)lang;
+                        list_scroll_to(px);
+                        s_boxes = 0;
+                        render_settings_screen();
+                        for (int a = 0; a < s_boxes; a++) {
+                            if (s_box[a].x < 0 || s_box[a].x + s_box[a].w > FB_WIDTH) {
+                                printf("[-] cards, %s, %s: \"%s\" is off the screen\n", remote_lang_code(g_language), page_name(page), s_box[a].text);
+                                s_fail = 1;
+                            }
+                            /* The first text is the page's name, which the list is cut off below (checked next) */
+                            for (int b = a + 1; a && b < s_boxes; b++)
+                                if (s_box[a].y < s_box[b].y + s_box[b].h - 3 && s_box[b].y < s_box[a].y + s_box[a].h - 3 &&
+                                    s_box[a].x < s_box[b].x + s_box[b].w && s_box[b].x < s_box[a].x + s_box[a].w) {
+                                    printf("[-] cards, %s, %s: \"%s\" runs into \"%s\"\n", remote_lang_code(g_language), page_name(page), s_box[a].text, s_box[b].text);
+                                    s_fail = 1;
+                                }
+                        }
+                    }
+                    g_language = REMOTE_LANG_EN;
+                    s_cards = 0;
+                    memset(g_backbuffer, 0, FB_SIZE);
+                    render_settings_screen();
+                    /* Nothing is drawn outside the list, wherever it is scrolled */
+                    static uint16_t around[FB_WIDTH * FB_HEIGHT];
+                    size_t above = settings_top() * FB_WIDTH, below = settings_bottom() * FB_WIDTH;
+                    if (!px) memcpy(around, g_backbuffer, FB_SIZE);
+                    else if (memcmp(around, g_backbuffer, above * 2) ||
+                             memcmp(around + below, g_backbuffer + below, FB_SIZE - below * 2)) {
+                        printf("[-] cards, %s: %d px scrolled draws outside the list\n", page_name(page), px);
+                        s_fail = 1;
+                    }
+                    for (int y = HDR_BAR_H; y < FB_HEIGHT; y++) {
+                        int i = settings_item_at(120, y), card = -1;
+                        for (int c = 0; c < s_cards; c++) if (y >= s_card[c].y && y < s_card[c].y + s_card[c].h) card = c;
+                        bool inside = y >= settings_top() && y < settings_bottom();
+                        if ((i >= 0) != (inside && card >= 0) || i >= n || settings_item_at(5, y) >= 0) {
+                            printf("[-] cards, %s: y=%d at %d px gives item %d, card %d\n", page_name(page), y, px, i, card);
+                            s_fail = 1;
+                            break;
+                        }
+                        if (i >= 0 && s_card[card].y >= settings_top() && s_card[card].y + s_card[card].h <= settings_bottom()) tapped[i] = true;
+                    }
+                    if (px >= max) break;
+                }
+                for (int i = 0; i < n; i++)
+                    if (!tapped[i]) {
+                        printf("[-] cards, %s: item %d is never whole on screen\n", page_name(page), i);
+                        s_fail = 1;
+                    }
+                /* Keys, all the way down and around to the first */
+                draw_page(page);
+                for (int i = 1; i <= n; i++) {
+                    key_press(74);
+                    finish_scroll();
+                    int sel = page == SETTINGS_VIEW_CATEGORIES ? g_selected_category : g_selected_sub_item, top, bottom;
+                    settings_scroll_item_y(page, sel, &top, &bottom, NULL);
+                    if (sel != i % n || top < list_scroll_offset() || bottom > list_scroll_offset() + g.view_h ||
+                        (sel == 0 && list_scroll_offset())) {
+                        printf("[-] cards, %s: key step %d leaves item %d at %d..%d out of view (%d)\n", page_name(page), i, sel, top,
+                               bottom, list_scroll_offset());
+                        s_fail = 1;
+                    }
+                }
+            }
+        }
+    }
+    /* A drag scrolls and taps nothing; Back finds the page as it was left */
+    g_font_size = RF_FONT_NORMAL;
+    theme_apply_font_size(g_font_size);
+    g_theme.title_left = g_theme.footer_navigation = true;
+    draw_page(SETTINGS_VIEW_DISPLAY);
+    list_scroll_touch_down(120, 250, 1000);
+    bool moved = list_scroll_touch_move(120, 150, 1100);
+    bool dragged = list_scroll_touch_up(120, 150, 1400);
+    finish_scroll();
+    const int left_at = list_scroll_offset();
+    __real_execute_settings_action(SETTINGS_DISPLAY_LAYOUT);
+    render_settings_screen();
+    const int child = list_scroll_offset();
+    list_geom_t g;
+    const int preview = list_settings_offset(SETTINGS_VIEW_DISPLAY, SETTINGS_DISPLAY_LAYOUT, &g);
+    ui_go_back();
+    if (!moved || !dragged || left_at < 50 || child || preview != left_at || list_scroll_offset() != left_at ||
+        g_selected_sub_item != SETTINGS_DISPLAY_LAYOUT) {
+        printf("[-] cards: drag %d %d to %d, child %d, preview %d, back at %d\n", moved, dragged, left_at, child, preview, list_scroll_offset());
+        s_fail = 1;
+    }
+    s_all_cards = false;
+    if (!s_fail) printf("[+] Cards: every item can be reached and tapped, keys keep it in view, Back keeps the place\n");
+    s_fail |= was;
+
+    /* Rows: the Layout page and its choices are rows too */
+    g_theme.menus = MENUS_ROWS;
+    check_settings_layout();
+    static const int choices[] = { SETTINGS_VIEW_HOME_STYLE, SETTINGS_VIEW_HOME_GRID, SETTINGS_VIEW_ACTIVITY_GRID, SETTINGS_VIEW_ROW_HEIGHT,
+                                   SETTINGS_VIEW_TEXT_SIZE };
+    for (int size = RF_FONT_NORMAL; size <= RF_FONT_XLARGE; size++) {
+        g_font_size = size;
+        theme_apply_font_size(size);
+        for (int lang = 0; lang < REMOTE_LANG_COUNT; lang++)
+            for (size_t p = 0; p < sizeof(choices) / sizeof(choices[0]); p++) {
+                g_language = (remote_lang_t)lang;
+                draw_page(choices[p]);
+                check_text(choices[p], g_language);
+                bool same = s_cards == get_settings_sub_count();
+                for (int y = UI_CONTENT_Y; y < settings_bottom(); y++) {
+                    int card = -1;
+                    for (int c = 0; c < s_cards; c++) if (y >= s_card[c].y && y < s_card[c].y + s_card[c].h) card = c;
+                    if (settings_item_at(120, y) != card) same = false;
+                }
+                if (!same) {
+                    printf("[-] rows, page %d: the taps do not follow the %d rows\n", choices[p], s_cards);
+                    s_fail = 1;
+                }
+            }
+    }
+    g_language = REMOTE_LANG_EN;
+    g_font_size = RF_FONT_NORMAL;
+    theme_apply_font_size(g_font_size);
+    g_theme.menus = MENUS_DEFAULT;
+    if (!remote_theme_need_ok("menus.cards") || !remote_theme_need_ok("menus.rows")) {
+        printf("[-] \"needs\" does not know the menu styles\n");
+        s_fail = 1;
+    }
 }
 
 static void check_grid_pickers(void) {
@@ -509,6 +680,7 @@ int main(void) {
         g_theme.footer_navigation = footer;
         check_settings_layout();
     }
+    check_card_pages();
     g_theme.title_left = g_theme.footer_navigation = false;
 
     s_pass_actions = true;
@@ -518,6 +690,7 @@ int main(void) {
     for (int paired = 0; paired <= 1; paired++) {
         g_pairing_state = paired ? 2 : 0;
         check_return(SETTINGS_VIEW_POWER, SETTINGS_POWER_SUSPEND_ITEM, SETTINGS_VIEW_SUSPEND);
+        check_return(SETTINGS_VIEW_DISPLAY, SETTINGS_DISPLAY_FONT, SETTINGS_VIEW_TEXT_SIZE);
         check_return(SETTINGS_VIEW_DISPLAY, SETTINGS_DISPLAY_LAYOUT, SETTINGS_VIEW_HOME_LAYOUT);
         check_return(SETTINGS_VIEW_DISPLAY, SETTINGS_DISPLAY_THEME, SETTINGS_VIEW_THEME_SCHEDULE);
         /* Back restores the source row for each entry into the picker. */

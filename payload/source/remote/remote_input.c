@@ -928,6 +928,7 @@ static void nav_step(int code) {
                     int count = get_settings_sub_count();
                     if (count > 0) g_selected_sub_item = (g_selected_sub_item + count - 1) % count;
                 }
+                list_scroll_reveal(get_monotonic_ms());
             } else if (g_current_view == VIEW_PAIRING) {
                 if (g_selected_pair_opt > 0) g_selected_pair_opt--;
                 else g_selected_pair_opt = pair_opt_count() - 1;
@@ -962,6 +963,7 @@ static void nav_step(int code) {
                     int count = get_settings_sub_count();
                     if (count > 0) g_selected_sub_item = (g_selected_sub_item + 1) % count;
                 }
+                list_scroll_reveal(get_monotonic_ms());
             } else if (g_current_view == VIEW_PAIRING) {
                 if (g_selected_pair_opt < pair_opt_count() - 1) g_selected_pair_opt++;
                 else g_selected_pair_opt = 0;

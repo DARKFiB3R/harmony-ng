@@ -255,6 +255,10 @@ static void apply_ui_state_spec(const char *spec) {
     }
 }
 
+static int text_size(const char *name) {
+    return name && !strcmp(name, "large") ? RF_FONT_LARGE : name && !strcmp(name, "xlarge") ? RF_FONT_XLARGE : RF_FONT_NORMAL;
+}
+
 void render_load(const render_options_t *o) {
     g_language = remote_lang_from_code(o->language);
     g_remote_skin_id = (uint8_t)o->skin;
@@ -264,8 +268,8 @@ void render_load(const render_options_t *o) {
        (the browser build follows the browser's zone, whatever TZ says) */
     struct tm clock = { .tm_year = 126, .tm_mday = 1, .tm_hour = o->minutes / 60, .tm_min = o->minutes % 60, .tm_isdst = -1 };
     g_host_wall_time = mktime(&clock);
-    g_font_size = (o->font_size && strcmp(o->font_size, "large") == 0) ? RF_FONT_LARGE
-                : (o->font_size && strcmp(o->font_size, "xlarge") == 0) ? RF_FONT_XLARGE : RF_FONT_NORMAL;
+    g_font_size = text_size(o->font_size);
+    g_menu_font_size = o->menu_size ? text_size(o->menu_size) : -1;
     theme_load(o->theme);
     g_home_grid = o->grid_size >= 0 && o->grid_size < RF_GRID_COUNT ? o->grid_size : RF_GRID_DEFAULT;
     if (o->home_footer == RF_FOOTER_SHOW || o->home_footer == RF_FOOTER_HIDE) {

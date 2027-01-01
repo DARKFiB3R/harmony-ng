@@ -363,6 +363,11 @@ void render_settings_screen(void);
 void render_settings_categories(void);
 settings_subview_t settings_parent(int *row);
 void render_settings_parent(void);
+/* "menus": "cards": the page is a list of cards that scrolls when it is too long. item_y gives item
+ * i's part of the list, its group's heading and the space at the ends included. */
+bool settings_scrolls(settings_subview_t page);
+void settings_scroll_item_y(settings_subview_t page, int i, int *top, int *bottom, int *total);
+int settings_item_count(settings_subview_t page);
 void ui_open_pairing_screen(void);
 void render_pairing_screen(void);
 void render_not_paired_screen(void);

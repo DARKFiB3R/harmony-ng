@@ -915,10 +915,25 @@ int main(void) {
         assert(get_settings_sub_count() == SETTINGS_DISPLAY_COUNT);
         int old_size = g_font_size;
         execute_settings_action(SETTINGS_DISPLAY_FONT);
-        assert(g_font_size == (old_size + 1) % 3);
-        execute_settings_action(SETTINGS_DISPLAY_FONT);
-        execute_settings_action(SETTINGS_DISPLAY_FONT);
-        assert(g_font_size == old_size);
+        assert(g_settings_subview == SETTINGS_VIEW_TEXT_SIZE && get_settings_sub_count() == 2);
+        assert(g_menu_font_size == -1 && menu_font_size() == old_size); /* the menus follow until one is set */
+        execute_settings_action(0);
+        assert(g_font_size == (old_size + 1) % 3 && menu_font_size() == old_size);
+        /* Each view is drawn in its own size */
+        g_current_view = VIEW_SETTINGS;
+        theme_select_fonts(VIEW_SETTINGS, false);
+        int menu_h = g_font_main.height;
+        assert(theme_menu_font() == &g_font_main);
+        theme_select_fonts(VIEW_DEVICES, false);
+        assert(old_size == RF_FONT_XLARGE ? g_font_main.height < menu_h : g_font_main.height > menu_h);
+        execute_settings_action(1);
+        assert(menu_font_size() == g_font_size && g_menu_font_size == g_font_size);
+        for (int i = 0; i < 2; i++) { execute_settings_action(0); execute_settings_action(1); }
+        assert(g_font_size == old_size && menu_font_size() == old_size);
+        g_menu_font_size = -1;
+        theme_apply_font_size(g_font_size);
+        ui_go_back();
+        assert(g_settings_subview == SETTINGS_VIEW_DISPLAY && g_selected_sub_item == SETTINGS_DISPLAY_FONT);
         /* Row Height is row 5 of Activities: each tap makes list rows and screen buttons taller, then back */
         g_settings_subview = SETTINGS_VIEW_ACTIVITIES;
         assert(get_settings_sub_count() == 7);

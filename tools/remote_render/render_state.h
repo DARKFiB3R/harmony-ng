@@ -16,6 +16,7 @@ typedef struct {
     const char *icons;   /* activity icon directory on the remote's filesystem, or "classic" */
     const char *active;  /* running activity ID */
     const char *font_size; /* normal|large|xlarge */
+    const char *menu_size; /* the same for the menus; NULL: as font_size */
     int select;
     int battery;
     bool usb;

@@ -1523,7 +1523,11 @@ void render_frame(void) {
         if (ui_sleep_active()) render_sleep();
         if (ui_now_playing_active()) ui_now_playing_render();
         if (ui_apps_active()) render_apps();
-        if (g_menu_open) render_menu();
+        if (g_menu_open) {
+            theme_select_menu_fonts();
+            render_menu();
+            theme_select_fonts(g_current_view, g_browse_dev >= 0);
+        }
         else if (g_key_hint_pending && is_remote_paired()) render_key_hint();
         else if (g_link_panel_open) render_link_panel();
     }

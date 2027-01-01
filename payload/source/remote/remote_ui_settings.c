@@ -1,4 +1,5 @@
 #include "remote_ui.h"
+#include "remote_ui_scroll.h"
 #include "remote_fb.h"
 #include "remote_power.h"
 #include "remote_config.h"
@@ -50,8 +51,8 @@ int settings_category_count(void) {
     return remote_plugin_app_count() > 0 ? SETTINGS_CATEGORY_MAX : SETTINGS_CATEGORY_APPS;
 }
 
-int get_settings_sub_count(void) {
-    switch (g_settings_subview) {
+int settings_item_count(settings_subview_t page) {
+    switch (page) {
         case SETTINGS_VIEW_CATEGORIES: return settings_category_count();
         case SETTINGS_VIEW_ACTIVITIES: return app_page_name() ? 8 : 7;
         case SETTINGS_VIEW_HOME_LAYOUT: return SETTINGS_HOME_COUNT;
@@ -59,6 +60,7 @@ int get_settings_sub_count(void) {
         case SETTINGS_VIEW_HOME_GRID: return 4;
         case SETTINGS_VIEW_ACTIVITY_GRID: return UI_ACTIVITY_GRID_COUNT + 1;
         case SETTINGS_VIEW_ROW_HEIGHT: return ROW_SIZE_COUNT;
+        case SETTINGS_VIEW_TEXT_SIZE: return 2;
         case SETTINGS_VIEW_DISPLAY:    return SETTINGS_DISPLAY_COUNT;
         case SETTINGS_VIEW_THEME_SCHEDULE: return SETTINGS_THEME_COUNT;
         case SETTINGS_VIEW_THEME_PICKER: return s_preview_count;
@@ -73,6 +75,10 @@ int get_settings_sub_count(void) {
         case SETTINGS_VIEW_RADIO:         return 2;
         default: return 0;
     }
+}
+
+int get_settings_sub_count(void) {
+    return settings_item_count(g_settings_subview);
 }
 
 /* Row geometry of the Settings pages, used by the drawing and by settings_item_at() */
@@ -96,26 +102,106 @@ static int settings_cat_h(int n) {
 #define LAYOUT_MARGIN 6
 #define LAYOUT_GAP 4
 
+/* The grid sizes as rows with their names, where the other themes show a diagram of each */
+static bool grid_rows(settings_subview_t page) {
+    return g_theme.menus == MENUS_ROWS && (page == SETTINGS_VIEW_HOME_GRID || page == SETTINGS_VIEW_ACTIVITY_GRID);
+}
+
 static int settings_group(settings_subview_t page, int i) {
-    if (page == SETTINGS_VIEW_HOME_LAYOUT) return i >= SETTINGS_ACTIVITY_GRID;
+    if (page == SETTINGS_VIEW_HOME_LAYOUT) return g_theme.menus != MENUS_ROWS && i >= SETTINGS_ACTIVITY_GRID;
+    if (grid_rows(page)) return 0;
     if (page == SETTINGS_VIEW_DISPLAY || page == SETTINGS_VIEW_ACTIVITIES || page == SETTINGS_VIEW_THEME_SCHEDULE ||
         page == SETTINGS_VIEW_SYSTEM) return 0;
     return i / 3;
 }
 
 static int settings_list_height(settings_subview_t page, int count) {
-    if (page == SETTINGS_VIEW_HOME_LAYOUT)
+    if (page == SETTINGS_VIEW_HOME_LAYOUT && g_theme.menus != MENUS_ROWS)
         return (ui_content_bottom() - settings_top() - 8 - 2 * LAYOUT_GROUP_HEADING -
                 (count - 1) * LAYOUT_GAP) / count;
     int gaps = count - 1 + settings_group(page, count - 1) * SETTINGS_GROUP_GAP;
-    return (settings_bottom() - 5 - (settings_top() + 4) - gaps) / count;
+    int h = (settings_bottom() - 5 - (settings_top() + 4) - gaps) / count;
+    return page == SETTINGS_VIEW_TEXT_SIZE && h > 48 ? 48 : h; /* two rows do not fill the page */
 }
 
 static int settings_list_y(settings_subview_t page, int i, int height) {
-    if (page == SETTINGS_VIEW_HOME_LAYOUT)
+    if (page == SETTINGS_VIEW_HOME_LAYOUT && g_theme.menus != MENUS_ROWS)
         return settings_top() + 4 + i * (height + LAYOUT_GAP) +
                (1 + settings_group(page, i)) * LAYOUT_GROUP_HEADING;
     return settings_top() + 4 + i * (height + 1) + settings_group(page, i) * SETTINGS_GROUP_GAP;
+}
+
+/* "menus": "cards". The pages keep one card height per text size and scroll when they are too long. */
+#define CARD_HEADING 18
+#define SETTINGS_LIST_MAX 8 /* the longest page */
+#define CARD_PAD 4 /* above the first and below the last card */
+
+static const struct { uint8_t page, item; remote_str_id_t name; } card_groups[] = {
+    { SETTINGS_VIEW_ACTIVITIES, 0, STR_GROUP_REMOTE }, { SETTINGS_VIEW_ACTIVITIES, 3, STR_ACTIVITIES },
+    { SETTINGS_VIEW_DISPLAY, SETTINGS_DISPLAY_BRIGHTNESS, STR_GROUP_SCREEN },
+    { SETTINGS_VIEW_DISPLAY, SETTINGS_DISPLAY_KEYS, STR_BTN_BACKLIGHT },
+    { SETTINGS_VIEW_DISPLAY, SETTINGS_DISPLAY_FONT, STR_GROUP_LOOK },
+    { SETTINGS_VIEW_TOUCH, 0, STR_GROUP_TOUCH }, { SETTINGS_VIEW_TOUCH, 3, STR_GROUP_KEYS },
+    { SETTINGS_VIEW_POWER, SETTINGS_POWER_TILT, STR_GROUP_WAKE },
+    { SETTINGS_VIEW_POWER, SETTINGS_POWER_BATTERY, STR_GROUP_BATTERY },
+    { SETTINGS_VIEW_SYSTEM, SETTINGS_SYSTEM_HUB, STR_GROUP_CONNECTION },
+    { SETTINGS_VIEW_SYSTEM, SETTINGS_SYSTEM_IR_LEARN, STR_GROUP_TOOLS },
+    { SETTINGS_VIEW_HOME_LAYOUT, SETTINGS_HOME_LAYOUT, STR_ACTIVITIES },
+    { SETTINGS_VIEW_HOME_LAYOUT, SETTINGS_ACTIVITY_GRID, STR_INSIDE_ACTIVITY },
+    { SETTINGS_VIEW_THEME_SCHEDULE, SETTINGS_COLOUR, STR_DISPLAY_THEME },
+    { SETTINGS_VIEW_THEME_SCHEDULE, SETTINGS_AUTO, STR_GROUP_DAY_NIGHT },
+    { SETTINGS_VIEW_THEME_SCHEDULE, SETTINGS_ICON_PRIORITY, STR_GROUP_ICONS },
+};
+
+static const char *card_group(settings_subview_t page, int i) {
+    for (size_t k = 0; k < sizeof(card_groups) / sizeof(card_groups[0]); k++)
+        if (card_groups[k].page == page && card_groups[k].item == i) return tr(card_groups[k].name);
+    return NULL;
+}
+
+bool settings_scrolls(settings_subview_t page) {
+    if (g_theme.menus != MENUS_CARDS) return false;
+    if (page == SETTINGS_VIEW_CATEGORIES || page == SETTINGS_VIEW_HOME_STYLE || page == SETTINGS_VIEW_ROW_HEIGHT ||
+        page == SETTINGS_VIEW_TEXT_SIZE) return true;
+    for (size_t k = 0; k < sizeof(card_groups) / sizeof(card_groups[0]); k++)
+        if (card_groups[k].page == page) return true;
+    return false;
+}
+
+/* The name is a step above the value, and both follow the text size */
+static const font_aa_t *card_name_font(void) {
+    return menu_font_size() == RF_FONT_NORMAL && g_theme.font_main_large ? g_theme.font_main_large : theme_menu_font();
+}
+
+static const font_aa_t *card_value_font(void) {
+    if (menu_font_size() != RF_FONT_NORMAL && g_theme.font_main_large) return g_theme.font_main_large;
+    return g_theme.font_main_base ? g_theme.font_main_base : &g_font_main;
+}
+
+static int card_height(settings_subview_t page) {
+    /* One pixel less lets the six categories fit at the normal size */
+    return card_name_font()->height + card_value_font()->height + (page == SETTINGS_VIEW_CATEGORIES ? 5 : 6);
+}
+
+void settings_scroll_item_y(settings_subview_t page, int item, int *top, int *bottom, int *total) {
+    int h = card_height(page), n = settings_item_count(page), y = CARD_PAD;
+    for (int i = 0; i < n; i++) {
+        int from = i ? y : 0;
+        y += (card_group(page, i) ? CARD_HEADING : 0) + h;
+        if (i == item) {
+            if (top) *top = from;
+            if (bottom) *bottom = i == n - 1 ? y + CARD_PAD : y;
+        }
+        if (i < n - 1) y += LAYOUT_GAP;
+    }
+    if (total) *total = y + CARD_PAD;
+}
+
+/* The card itself, without the heading and the space at the ends */
+static int card_y(settings_subview_t page, int i, int h) {
+    int bottom = 0;
+    settings_scroll_item_y(page, i, NULL, &bottom, NULL);
+    return bottom - h - (i == settings_item_count(page) - 1 ? CARD_PAD : 0);
 }
 
 static int settings_action_y(int i) {
@@ -156,9 +242,20 @@ static picker_rect_t grid_picker_rect(settings_subview_t page, int i) {
 int settings_item_at(int x, int y) {
     int n = get_settings_sub_count();
     if (!n) return -1;
-    if (g_settings_subview == SETTINGS_VIEW_HOME_LAYOUT &&
+    if (settings_scrolls(g_settings_subview)) {
+        int top = settings_top(), h = card_height(g_settings_subview);
+        if (x < LAYOUT_MARGIN || x >= FB_WIDTH - LAYOUT_MARGIN || y < top || y >= settings_bottom()) return -1;
+        y += list_scroll_offset() - top;
+        for (int i = 0; i < n; i++) {
+            int card = card_y(g_settings_subview, i, h);
+            if (y >= card && y < card + h) return i;
+        }
+        return -1;
+    }
+    if (g_settings_subview == SETTINGS_VIEW_HOME_LAYOUT && g_theme.menus != MENUS_ROWS &&
         (x < LAYOUT_MARGIN || x >= FB_WIDTH - LAYOUT_MARGIN)) return -1;
-    if (g_settings_subview == SETTINGS_VIEW_HOME_GRID || g_settings_subview == SETTINGS_VIEW_ACTIVITY_GRID) {
+    if ((g_settings_subview == SETTINGS_VIEW_HOME_GRID || g_settings_subview == SETTINGS_VIEW_ACTIVITY_GRID) &&
+        !grid_rows(g_settings_subview)) {
         for (int i = 0; i < n; i++) {
             picker_rect_t r = grid_picker_rect(g_settings_subview, i);
             if (x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) return i;
@@ -214,6 +311,9 @@ static bool setting_icon(int x, int y, int size, setting_icon_t icon) {
     return blit_png_file(x, y, size, size, path);
 }
 
+static void render_cards(settings_subview_t page, int selected, int current, const char *const *names, const char *const *values,
+                         const uint16_t *tones, const setting_icon_t *icons, const bool *arrows);
+
 void render_settings_categories(void) {
     int n = settings_category_count();
     int card_h = settings_cat_h(n);
@@ -240,9 +340,9 @@ void render_settings_categories(void) {
     static const setting_icon_t cat_icons[SETTINGS_CATEGORY_MAX] = {
         { "settings/preferences", "footer/devices" },
         { NULL, "hue/brightness" },
-        { NULL, "gesture/gesturehand" },
+        { "settings/touch", "gesture/gesturehand" },
         { NULL, "footer/flip" },
-        { NULL, "pairing/connectHub" },
+        { "settings/hub", "pairing/connectHub" },
         { "settings/download", "footer/footermenu_sleeptimer" },
         { "settings/apps", NULL },
     };
@@ -253,6 +353,24 @@ void render_settings_categories(void) {
     };
     bool rtl = remote_lang_is_rtl();
     bool ota = g_update_ota_available && harmony_version_compare(g_hub_ota_version, HARMONY_REMOTE_VERSION) > 0;
+    if (g_theme.menus == MENUS_CARDS) {
+        uint16_t tones[SETTINGS_CATEGORY_MAX];
+        bool arrows[SETTINGS_CATEGORY_MAX];
+        for (int i = 0; i < n; i++) {
+            tones[i] = RGB_TEXT_MUTED;
+            arrows[i] = true;
+        }
+        if (g_update_config_available) {
+            cat_descs[0] = tr(STR_DETAIL_FORMAT_SYNC);
+            tones[0] = RGB_TEAL;
+        }
+        if (ota) {
+            cat_descs[5] = tr(STR_DETAIL_FORMAT_UPDATE);
+            tones[5] = RGB_YELLOW;
+        }
+        render_cards(SETTINGS_VIEW_CATEGORIES, g_selected_category, -1, cat_names, cat_descs, tones, cat_icons, arrows);
+        return;
+    }
     for (int i = 0; i < n; i++) {
         int y = SETTINGS_CAT_Y + i * (card_h + SETTINGS_CAT_GAP);
         setting_row(y, card_h, i == g_selected_category, i == n - 1 || g_theme.glass_controls);
@@ -311,13 +429,16 @@ static const remote_str_id_t home_styles[] = {
     STR_HOME_STYLE_THEME_DEFAULT, STR_DETAIL_LIST, STR_HOME_STYLE_GRAPHIC_TILES, STR_DETAIL_CAROUSEL
 };
 
-static void layout_card(picker_rect_t r, bool selected) {
-    bool down = ui_pressed(r.x, r.y, r.w, r.h);
+static void draw_card(picker_rect_t r, bool selected, bool down) {
     uint16_t border = selected || down ? RGB_TEAL : RGB_CARD_BORDER;
     uint16_t face = selected ? RGB_CARD_SEL : RGB_CARD;
     if (down) face = fb_mix(face, RGB_TEAL, 10);
     fb_round(r.x, r.y, r.w, r.h, 5, border, border);
     fb_round(r.x + 1, r.y + 1, r.w - 2, r.h - 2, 4, face, face);
+}
+
+static void layout_card(picker_rect_t r, bool selected) {
+    draw_card(r, selected, ui_pressed(r.x, r.y, r.w, r.h));
 }
 
 /* A group's name, in spaced capitals under "header": "title_left". Hebrew has no capitals and
@@ -347,6 +468,70 @@ static void layout_group(int x, int y, int w, int h, const char *text, const fon
         x += fb_text_width_aa(letter, font) + 1;
     }
 }
+
+/* values, icons and arrows may be NULL. current: the choice in use on a page of choices, else -1 */
+static void render_cards(settings_subview_t page, int selected, int current, const char *const *names, const char *const *values,
+                         const uint16_t *tones, const setting_icon_t *icons, const bool *arrows) {
+    list_geom_t g;
+    const int top = settings_top(), bottom = settings_bottom();
+    const int scroll = list_settings_offset(page, selected, &g), h = card_height(page);
+    const int icon_size = page == SETTINGS_VIEW_HOME_LAYOUT ? 22 : 20;
+    const font_aa_t *name_font = card_name_font(), *value_font = card_value_font();
+    const font_aa_t *small = g_theme.font_main_base ? g_theme.font_main_base : &g_font_main;
+    const bool rtl = remote_lang_is_rtl();
+    fb_clip_rows(top, bottom);
+    for (int i = 0; i < g.count; i++) {
+        picker_rect_t r = { LAYOUT_MARGIN, top + card_y(page, i, h) - scroll, FB_WIDTH - 2 * LAYOUT_MARGIN, h };
+        const char *group = card_group(page, i);
+        if (r.y + r.h <= top || r.y - (group ? CARD_HEADING : 0) >= bottom) continue;
+        if (group) layout_group(r.x + 4, r.y - CARD_HEADING, r.w - 8, CARD_HEADING, group, small);
+        /* Only the part on screen takes a touch */
+        int from = r.y < top ? top : r.y, to = r.y + r.h > bottom ? bottom : r.y + r.h;
+        draw_card(r, i == current || (i == selected && ui_local_focus()), from < to && ui_pressed(r.x, from, r.w, to - from));
+        bool icon = icons && setting_icon(rtl ? r.x + r.w - 10 - icon_size : r.x + 10, r.y + (h - icon_size) / 2, icon_size, icons[i]);
+        int inset = icon ? 41 : 10, end = arrows && arrows[i] ? 23 : 10;
+        if (arrows && arrows[i]) fb_chevron(rtl ? r.x + 12 : r.x + r.w - 12, r.y + h / 2, rtl, RGB_TEAL);
+        int x = r.x + (rtl ? end : inset), w = r.w - inset - end;
+        const font_aa_t *nf = name_font, *vf = value_font;
+        if (fb_text_width_aa(names[i], nf) > w) nf = small;
+        const char *note = values ? values[i] : "";
+        if (fb_text_width_aa(note, vf) > w) vf = small;
+        /* A description that is still too long goes; a setting's value is cut */
+        bool value = note[0] && (page != SETTINGS_VIEW_CATEGORIES || fb_text_width_aa(note, vf) <= w);
+        int y = r.y + (h - nf->height - (value ? vf->height + 1 : 0)) / 2;
+        char fit[96];
+        ui_label(x, y, w, nf->height, fb_fit_text_aa(fit, sizeof(fit), names[i], nf, w), nf, RGB_WHITE, false);
+        if (value) ui_label(x, y + nf->height + 1, w, vf->height, fb_fit_text_aa(fit, sizeof(fit), note, vf, w), vf, tones[i], false);
+    }
+    fb_clip_reset();
+    render_scroll_thumb(&g, scroll);
+}
+
+/* A page of choices as rows, the current one lit */
+static void render_choice_rows(settings_subview_t page, int count, int current, int selected,
+                               const char *const *names, const char *const *notes) {
+    int h = settings_list_height(page, count);
+    const font_aa_t *small = g_theme.font_main_base ? g_theme.font_main_base : &g_font_main;
+    bool rtl = remote_lang_is_rtl();
+    for (int i = 0; i < count; i++) {
+        int y = settings_list_y(page, i, h);
+        ui_row(8, y, FB_WIDTH - 16, h, i == current || (ui_key_focus() && i == selected),
+               ui_pressed(0, y, FB_WIDTH, h), i < count - 1);
+        int note = notes && notes[i] ? fb_text_width_aa(notes[i], small) : 0;
+        if (note) ui_label_side(14, y, FB_WIDTH - 28, h, notes[i], small, RGB_TEXT_MUTED, !rtl);
+        int w = FB_WIDTH - 28 - (note ? note + 9 : 0);
+        ui_label(rtl ? FB_WIDTH - 14 - w : 14, y, w, h, names[i], &g_font_main, i == current ? RGB_TEAL : RGB_WHITE, false);
+    }
+}
+
+/* These are readouts of the same full-width tap targets. Only a genuine
+ * two-state preference gets a switch. Timeouts, Night mode, haptic length
+ * and other cycling values keep their labels. */
+typedef enum { VALUE, SWITCH_OFF, SWITCH_ON, BRIGHTNESS, SUBPAGE } setting_control_t;
+static void render_settings_items(settings_subview_t page, int selected, const char *title,
+                                  int count, const char **labels,
+                                  const char values[][32], const uint16_t *val_colors,
+                                  const setting_icon_t *icons, const setting_control_t *controls);
 
 static void render_layout(int selected) {
     static const remote_str_id_t labels[] = {
@@ -380,6 +565,34 @@ static void render_layout(int selected) {
         tr(g_home_footer == RF_FOOTER_THEME ? STR_DETAIL_THEME :
            g_home_footer == RF_FOOTER_SHOW ? STR_DETAIL_ON : STR_DETAIL_OFF)
     };
+    if (g_theme.menus != MENUS_DEFAULT) {
+        const char *names[SETTINGS_HOME_COUNT];
+        char shorter[SETTINGS_HOME_COUNT][32];
+        setting_icon_t card_icons[SETTINGS_HOME_COUNT];
+        uint16_t tones[SETTINGS_HOME_COUNT];
+        for (int i = 0; i < SETTINGS_HOME_COUNT; i++) {
+            names[i] = tr(labels[i]);
+            tones[i] = RGB_TEXT_MUTED;
+            card_icons[i] = icons[i];
+            char path[128], real[256];
+            snprintf(path, sizeof(path), "%s/%s.png", g_theme.dir, row_art[i]);
+            if (g_theme.dir[0] && access(remote_fs_path(path, real, sizeof(real)), R_OK) == 0)
+                card_icons[i].symbol = row_art[i];
+            snprintf(shorter[i], sizeof(shorter[i]), "%s", i == SETTINGS_HOME_GRID && g_home_grid ? grid_sizes[g_home_grid] :
+                     i == SETTINGS_ACTIVITY_GRID && g_activity_grid ? grid_sizes[g_activity_grid] :
+                     i == SETTINGS_ROW_HEIGHT ? tr(heights[g_row_size]) : values[i]);
+        }
+        if (g_theme.menus == MENUS_CARDS) {
+            static const bool arrows[SETTINGS_HOME_COUNT] = { true, true, true, true, false };
+            setting_heading(tr(STR_HOME_LAYOUT));
+            render_cards(SETTINGS_VIEW_HOME_LAYOUT, selected, -1, names, values, tones, card_icons, arrows);
+        } else {
+            static const setting_control_t controls[SETTINGS_HOME_COUNT] = { SUBPAGE, SUBPAGE, SUBPAGE, SUBPAGE, VALUE };
+            render_settings_items(SETTINGS_VIEW_HOME_LAYOUT, selected, tr(STR_HOME_LAYOUT), SETTINGS_HOME_COUNT,
+                                  names, shorter, NULL, card_icons, controls);
+        }
+        return;
+    }
     const font_aa_t *small = g_theme.font_main_base ? g_theme.font_main_base : &g_font_main;
     bool rtl = remote_lang_is_rtl();
     picker_rect_t r = {
@@ -406,7 +619,7 @@ static void render_layout(int selected) {
             fb_chevron(rtl ? r.x + 12 : r.x + r.w - 12, r.y + r.h / 2, rtl, RGB_TEAL);
         /* With the title in the status bar, the name is one step larger while both lines fit */
         const font_aa_t *title = &g_font_main;
-        if (g_theme.title_left && g_font_size == RF_FONT_NORMAL && g_theme.font_main_large) title = g_theme.font_main_large;
+        if (g_theme.title_left && menu_font_size() == RF_FONT_NORMAL && g_theme.font_main_large) title = g_theme.font_main_large;
         if (title->height + small->height + 3 > r.h) title = &g_font_main;
         if (title->height + small->height + 3 > r.h) title = small;
         int top = r.y + (r.h - title->height - small->height - 1) / 2;
@@ -417,10 +630,29 @@ static void render_layout(int selected) {
     }
 }
 
+static const char *grid_caption(int grid) {
+    /* 2 x 4 draws like 2 x 3, 2 x 5 like 1 x 3 */
+    return tr(grid == RF_GRID_2X4 ? STR_GRID_BELOW_LABEL : grid == RF_GRID_2X5 ? STR_GRID_SIDE_LABEL :
+              grid_captions[grid - RF_GRID_1X2]);
+}
+
 static void render_grid_picker(settings_subview_t page, int selected) {
     const bool commands = page == SETTINGS_VIEW_ACTIVITY_GRID;
     const int current = commands ? g_activity_grid : g_home_grid;
     setting_heading(commands ? tr(STR_ACTIVITY_BUTTON_LAYOUT) : tr(STR_GRID_SIZE));
+    if (grid_rows(page)) {
+        const char *names[UI_ACTIVITY_GRID_COUNT + 1], *notes[UI_ACTIVITY_GRID_COUNT + 1];
+        int count = commands ? UI_ACTIVITY_GRID_COUNT + 1 : 4, applied = -1;
+        for (int i = 0; i < count; i++) {
+            bool list = commands && i == UI_ACTIVITY_GRID_COUNT;
+            int grid = list ? RF_GRID_DEFAULT : commands ? ui_activity_grids[i] : RF_GRID_1X2 + i;
+            names[i] = list ? tr(STR_DETAIL_LIST) : grid_sizes[grid];
+            notes[i] = list ? NULL : grid_caption(grid);
+            if (grid == current) applied = i;
+        }
+        render_choice_rows(page, count, applied, selected, names, notes);
+        return;
+    }
     for (int i = 0; i < (commands ? UI_ACTIVITY_GRID_COUNT + 1 : 4); ++i) {
         picker_rect_t r = grid_picker_rect(page, i);
         bool list = commands && i == UI_ACTIVITY_GRID_COUNT;
@@ -434,9 +666,7 @@ static void render_grid_picker(settings_subview_t page, int selected) {
         const font_aa_t *small = g_theme.font_main_base ? g_theme.font_main_base : &g_font_main;
         int columns, rows;
         ui_grid_dims(grid, &columns, &rows);
-        /* 2 x 4 draws like 2 x 3, 2 x 5 like 1 x 3 */
-        const char *caption = tr(grid == RF_GRID_2X4 ? STR_GRID_BELOW_LABEL : grid == RF_GRID_2X5 ? STR_GRID_SIDE_LABEL :
-                                 grid_captions[grid - RF_GRID_1X2]);
+        const char *caption = grid_caption(grid);
         int caption_h = small->height * (fb_text_width_aa(caption, small) > r.w - 6 ? 2 : 1);
         int diagram_h = r.h - g_font_main.height - caption_h - 14;
         if (diagram_h > 53) diagram_h = 53;
@@ -500,10 +730,6 @@ static void render_theme_picker(void) {
     }
 }
 
-/* These are readouts of the same full-width tap targets. Only a genuine
- * two-state preference gets a switch. Timeouts, Night mode, haptic length
- * and other cycling values keep their labels. */
-typedef enum { VALUE, SWITCH_OFF, SWITCH_ON, BRIGHTNESS, SUBPAGE } setting_control_t;
 static setting_control_t toggle(bool on) { return on ? SWITCH_ON : SWITCH_OFF; }
 
 static void draw_switch(int x, int cy, bool on, bool rtl) {
@@ -529,6 +755,10 @@ static void draw_brightness(int x, int cy, bool rtl) {
     }
 }
 
+static const char *text_size_name(int size) {
+    return tr(size == RF_FONT_LARGE ? STR_FONT_LARGE : size == RF_FONT_XLARGE ? STR_FONT_XLARGE : STR_FONT_NORMAL);
+}
+
 /* Keep custom theme IDs verbatim. The built-in labels fit at the base
  * size even when the selected list size is XL. */
 static void schedule_label(char out[32], const char *name) {
@@ -545,6 +775,21 @@ static void render_settings_items(settings_subview_t page, int selected, const c
                                   const char values[][32], const uint16_t *val_colors,
                                   const setting_icon_t *icons, const setting_control_t *controls) {
     setting_heading(title);
+    if (settings_scrolls(page)) {
+        const char *lines[SETTINGS_LIST_MAX];
+        uint16_t tones[SETTINGS_LIST_MAX];
+        bool arrows[SETTINGS_LIST_MAX];
+        for (int i = 0; i < count; i++) {
+            lines[i] = values[i];
+            /* Only a value that asks for attention has a colour */
+            bool warns = val_colors && (val_colors[i] == RGB_YELLOW ||
+                                        (val_colors[i] == RGB_RED && strcmp(values[i], tr(STR_DETAIL_OFF))));
+            tones[i] = warns ? val_colors[i] : RGB_TEXT_MUTED;
+            arrows[i] = controls && controls[i] == SUBPAGE;
+        }
+        render_cards(page, selected, -1, labels, lines, tones, icons, arrows);
+        return;
+    }
     int card_h = settings_list_height(page, count);
     bool rtl = remote_lang_is_rtl();
     bool glass = g_theme.glass_controls;
@@ -820,9 +1065,9 @@ static void render_settings_view(settings_subview_t page, int selected) {
                 { "settings/sync", "footer/devices" },
                 { "settings/order", "footer/menu" },
                 { "settings/keypad", "footer/menu" },
-                { NULL, "footer/menu" },
-                { NULL, "footer/menu" },
-                { NULL, "footer/menu" },
+                { "settings/row_height", "footer/menu" },
+                { "settings/pages", "footer/menu" },
+                { "settings/app_page", "footer/menu" },
             };
             const setting_control_t controls[8] = {
                 [4] = toggle(g_numpad_enabled),
@@ -852,14 +1097,14 @@ static void render_settings_view(settings_subview_t page, int selected) {
                 { "settings/theme", "hue/color" }, { "settings/sync", "footer/settings" },
                 { NULL, "hue/brightness" }, { NULL, "clock_small" },
                 { "settings/lights", "juniperHomeAutomation/lamp_on" }, { "settings/sunrise", "clock_small" },
-                { NULL, "footer/menu" }
+                { "settings/icon_source", "footer/menu" }
             };
             const setting_control_t controls[SETTINGS_THEME_COUNT] = {
                 [SETTINGS_COLOUR] = SUBPAGE, [SETTINGS_AUTO] = toggle(g_theme_auto),
                 [SETTINGS_DAY] = SUBPAGE, [SETTINGS_NIGHT] = SUBPAGE
             };
             render_settings_items(page, selected, tr(STR_DISPLAY_THEME), SETTINGS_THEME_COUNT, labels, values, NULL,
-                                  g_theme.glass_controls ? icons : NULL, controls);
+                                  g_theme.glass_controls || g_theme.menus != MENUS_DEFAULT ? icons : NULL, controls);
             break;
         }
         case SETTINGS_VIEW_HOME_LAYOUT:
@@ -876,6 +1121,13 @@ static void render_settings_view(settings_subview_t page, int selected) {
             int count = home ? HOME_LAYOUT_COUNT : ROW_SIZE_COUNT;
             int current = home ? g_home_layout : g_row_size;
             setting_heading(tr(home ? STR_HOME_SCREEN_STYLE : STR_ROW_SIZE));
+            if (g_theme.menus != MENUS_DEFAULT) {
+                const char *names[HOME_LAYOUT_COUNT + ROW_SIZE_COUNT];
+                for (int i = 0; i < count; i++) names[i] = home ? tr(home_styles[i]) : heights[i];
+                if (g_theme.menus == MENUS_CARDS) render_cards(page, selected, current, names, NULL, NULL, NULL, NULL);
+                else render_choice_rows(page, count, current, selected, names, NULL);
+                break;
+            }
             int h = settings_list_height(page, count);
             for (int i = 0; i < count; i++) {
                 picker_rect_t r = { LAYOUT_MARGIN, settings_list_y(page, i, h),
@@ -895,15 +1147,20 @@ static void render_settings_view(settings_subview_t page, int selected) {
             const char *const layouts[HOME_LAYOUT_COUNT] = {
                 tr(STR_DETAIL_THEME), tr(STR_DETAIL_LIST), tr(STR_DETAIL_GRID), tr(STR_DETAIL_CAROUSEL)
             };
-            const char *font_val = (g_font_size == RF_FONT_LARGE) ? tr(STR_FONT_LARGE)
-                                 : (g_font_size == RF_FONT_XLARGE ? tr(STR_FONT_XLARGE) : tr(STR_FONT_NORMAL));
             char values[SETTINGS_DISPLAY_COUNT][32];
             snprintf(values[SETTINGS_DISPLAY_BRIGHTNESS], sizeof(values[0]), tr(STR_DETAIL_FORMAT_LVL_D), g_brightness_val);
             snprintf(values[SETTINGS_DISPLAY_TIMEOUT], sizeof(values[0]), tr(STR_DETAIL_FORMAT_DS), g_timeout_seconds);
             snprintf(values[SETTINGS_DISPLAY_KEYS], sizeof(values[0]), "%s", g_btn_backlight_mode == 0 ?
                      tr(STR_DETAIL_OFF) : (g_btn_backlight_mode == 1 ? tr(STR_DETAIL_ON) : tr(STR_DETAIL_NIGHT)));
             snprintf(values[SETTINGS_DISPLAY_KEYS_LEVEL], sizeof(values[0]), tr(STR_DETAIL_FORMAT_LVL_D), g_btn_backlight_level);
-            snprintf(values[SETTINGS_DISPLAY_FONT], sizeof(values[0]), "%s", font_val);
+            /* Activities / menus: a card has room for both, a row only for the one they share */
+            values[SETTINGS_DISPLAY_FONT][0] = '\0';
+            if (menu_font_size() == g_font_size)
+                snprintf(values[SETTINGS_DISPLAY_FONT], sizeof(values[0]), "%s", text_size_name(g_font_size));
+            else if (g_theme.menus == MENUS_CARDS &&
+                     snprintf(values[SETTINGS_DISPLAY_FONT], sizeof(values[0]), "%s / %s", text_size_name(g_font_size),
+                              text_size_name(menu_font_size())) >= (int)sizeof(values[0]))
+                values[SETTINGS_DISPLAY_FONT][0] = '\0';
             snprintf(values[SETTINGS_DISPLAY_LAYOUT], sizeof(values[0]), "%s", layouts[g_home_layout]);
             snprintf(values[SETTINGS_DISPLAY_THEME], sizeof(values[0]), "%s", g_theme.label);
             snprintf(values[SETTINGS_DISPLAY_SNAP_ROWS], sizeof(values[0]), "%s",
@@ -920,16 +1177,27 @@ static void render_settings_view(settings_subview_t page, int selected) {
                 { "settings/lights", "juniperHomeAutomation/lamp_on" },
                 { NULL, "hue/brightness" },
                 { "settings/type", "footer/settings" },
-                { NULL, "footer/menu" },
+                { "settings/layout", "footer/menu" },
                 { "settings/theme", "hue/color" },
-                { NULL, "footer/menu" },
+                { "settings/snap_rows", "footer/menu" },
             };
             const setting_control_t controls[SETTINGS_DISPLAY_COUNT] = {
                 [SETTINGS_DISPLAY_BRIGHTNESS] = BRIGHTNESS, [SETTINGS_DISPLAY_THEME] = SUBPAGE,
-                [SETTINGS_DISPLAY_LAYOUT] = SUBPAGE,
+                [SETTINGS_DISPLAY_FONT] = SUBPAGE, [SETTINGS_DISPLAY_LAYOUT] = SUBPAGE,
                 [SETTINGS_DISPLAY_SNAP_ROWS] = toggle(g_snap_rows)
             };
             render_settings_items(page, selected, tr(STR_CAT_DISPLAY), SETTINGS_DISPLAY_COUNT, labels, values, cols, icons, controls);
+            break;
+        }
+        case SETTINGS_VIEW_TEXT_SIZE: {
+            const char *labels[2] = { tr(STR_ACTIVITIES), tr(STR_MENUS) };
+            char values[2][32];
+            snprintf(values[0], sizeof(values[0]), "%s", text_size_name(g_font_size));
+            snprintf(values[1], sizeof(values[1]), "%s", text_size_name(menu_font_size()));
+            static const setting_icon_t icons[2] = {
+                { "settings/type", "footer/settings" }, { "settings/preferences", "footer/menu" }
+            };
+            render_settings_items(page, selected, tr(STR_FONT_SIZE), 2, labels, values, NULL, icons, NULL);
             break;
         }
         case SETTINGS_VIEW_TOUCH: {
@@ -956,7 +1224,7 @@ static void render_settings_view(settings_subview_t page, int selected) {
             const setting_icon_t icons[5] = {
                 { NULL, "gesture/hint" },
                 { "settings/softkeys", "footer/devices" },
-                { NULL, "gesture/gesturehand" },
+                { "settings/touch", "gesture/gesturehand" },
                 { "settings/vibration", "footer/gesture_cue" },
                 remote_keys_activities_devices() ? (setting_icon_t){ NULL, "footer/devices" }
                                                  : (setting_icon_t){ "controls/home", "footer/wiihome" },
@@ -1029,12 +1297,12 @@ static void render_settings_view(settings_subview_t page, int selected) {
                 radio && radio_fast ? RGB_TEAL : RGB_TEXT_MUTED, RGB_TEAL, RGB_RED
             };
             static const setting_icon_t icons[SETTINGS_SYSTEM_COUNT] = {
-                { NULL, "pairing/connectHub" },
+                { "settings/hub", "pairing/connectHub" },
                 { "settings/log", "header/charging" },
                 { NULL, "commands/145" },
                 { "settings/infrared", "footer/devices" },
                 { "settings/motion", "footer/flip" },
-                { NULL, "home/power_icon" },
+                { "settings/restart", "home/power_icon" },
                 { "settings/restore", "footer/close" },
             };
             const setting_control_t controls[SETTINGS_SYSTEM_COUNT] = {
@@ -1091,6 +1359,9 @@ settings_subview_t settings_parent(int *row) {
         case SETTINGS_VIEW_THEME_PICKER:
             *row = settings_theme_picker_row();
             return SETTINGS_VIEW_THEME_SCHEDULE;
+        case SETTINGS_VIEW_TEXT_SIZE:
+            *row = SETTINGS_DISPLAY_FONT;
+            return SETTINGS_VIEW_DISPLAY;
         case SETTINGS_VIEW_HOME_LAYOUT:
             *row = SETTINGS_DISPLAY_LAYOUT;
             return SETTINGS_VIEW_DISPLAY;

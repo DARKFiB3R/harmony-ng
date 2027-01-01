@@ -140,7 +140,9 @@ typedef enum {
     SETTINGS_VIEW_HOME_STYLE,
     SETTINGS_VIEW_HOME_GRID,
     SETTINGS_VIEW_ACTIVITY_GRID,
-    SETTINGS_VIEW_ROW_HEIGHT
+    SETTINGS_VIEW_ROW_HEIGHT,
+    SETTINGS_VIEW_TEXT_SIZE,     /* Display > Text size */
+    SETTINGS_VIEW_COUNT
 } settings_subview_t;
 
 
@@ -507,6 +509,10 @@ extern char g_app_page[17];         /* the id of the app that is a main page, ""
 extern bool g_activity_pages;        /* pages instead of one activity list: the Hub's, else Watch and Music */
 extern int g_activity_order;         /* ACTIVITY_ORDER_*: the web UI's order, or most used first */
 extern int g_font_size;              /* RF_FONT_NORMAL / _LARGE / _XLARGE */
+/* The text size of Settings, pairing and the menu, kept on the remote only. Until the user sets one
+ * (-1) it follows g_font_size. */
+extern int g_menu_font_size;
+static inline int menu_font_size(void) { return g_menu_font_size < 0 ? g_font_size : g_menu_font_size; }
 enum { ROW_SIZE_NORMAL, ROW_SIZE_LARGE, ROW_SIZE_XLARGE, ROW_SIZE_COUNT };
 extern int g_row_size;               /* ROW_SIZE_*: height added to list rows and screen buttons */
 extern bool g_numpad_enabled;        /* global RF remote number pad enable */

@@ -258,6 +258,21 @@ enum { KEY_HOME_PAGES = 201 };
 
 static bool is_home_grid(int key) { return key >= KEY_HOME_PAGES && key < KEY_HOME_PAGES + 2 * RF_ACT_PAGES_MAX && (key - KEY_HOME_PAGES) % 2; }
 
+/* A Settings page drawn as cards */
+enum { KEY_SETTINGS = 900, SETTINGS_PAGES = SETTINGS_VIEW_COUNT };
+static int s_settings_scroll[SETTINGS_PAGES]; /* where each page was left */
+
+static bool is_settings(int key) { return key >= KEY_SETTINGS && key < KEY_SETTINGS + SETTINGS_PAGES; }
+
+static bool settings_geometry(settings_subview_t page, int selected, list_geom_t *g) {
+    if (!settings_scrolls(page)) return false;
+    int count = settings_item_count(page), top = 0, bottom = 0, total = 0;
+    settings_scroll_item_y(page, 0, &top, &bottom, &total);
+    *g = (list_geom_t){ KEY_SETTINGS + page, settings_top(), count, count, selected < count ? selected : count - 1,
+                        settings_bottom() - settings_top(), bottom - top, total };
+    return true;
+}
+
 static bool page_geometry(ui_view_t page, list_geom_t *g) {
     if (g_theme.footer_navigation && g_menu_open && page == ui_current_page()) {
         int count = ui_menu_item_count();
@@ -302,6 +317,10 @@ static bool page_geometry(ui_view_t page, list_geom_t *g) {
         int vh = 4 * (57 + 6) - 6;
         *g = (list_geom_t){ 100, 66, 4, get_active_btn_count(RF_CTYPE_FAVORITE), g_fav_sel,
                             vh, pitch, total_h };
+    } else if (page == VIEW_SETTINGS) {
+        /* From another page Settings opens on its categories */
+        settings_subview_t sub = page == ui_current_page() ? g_settings_subview : SETTINGS_VIEW_CATEGORIES;
+        return settings_geometry(sub, sub == SETTINGS_VIEW_CATEGORIES ? g_selected_category : g_selected_sub_item, g);
     } else {
         return false;
     }
@@ -329,6 +348,12 @@ static int initial_offset(const list_geom_t *g) {
         int screen = home_grid_rows() * g->row_pitch;
         return clamp_scroll(g, g->sel * g->row_pitch / screen * screen);
     }
+    if (is_settings(g->key)) {
+        /* Where the page was left, moved no further than its selection needs */
+        int bottom, px = clamp_scroll(g, s_settings_scroll[g->key - KEY_SETTINGS]);
+        settings_scroll_item_y(g->key - KEY_SETTINGS, g->sel, &top, &bottom, NULL);
+        return clamp_scroll(g, top < px ? top : bottom > px + g->view_h ? bottom - g->view_h : px);
+    }
     if (g->key == 1) screen_btns_item_y(g->sel, &top, NULL, NULL);
     else if (g->key == 100) favorites_item_y(g->sel, &top, NULL, NULL);
     else top = g->sel * g->row_pitch;
@@ -340,6 +365,12 @@ int list_render_offset(ui_view_t page, list_geom_t *g) {
     if (page == ui_current_page()) return list_scroll_offset();
     if (g->key == l.key) return clamp_scroll(g, l.scroll);
     return g->sel ? initial_offset(g) : 0;
+}
+
+int list_settings_offset(settings_subview_t page, int selected, list_geom_t *g) {
+    if (!settings_geometry(page, selected, g)) return 0;
+    if (g_current_view == VIEW_SETTINGS && page == g_settings_subview) return list_scroll_offset();
+    return g->key == l.key ? clamp_scroll(g, l.scroll) : initial_offset(g);
 }
 
 int list_device_offset(list_geom_t *g, int parent_scroll) {
@@ -360,6 +391,7 @@ int list_level_offset(list_geom_t *g, int y, int count, int selected, int parent
 static bool list_sync(list_geom_t *g) {
     if (!list_geometry(g)) return false;
     if (g->key != l.key) {
+        if (is_settings(l.key)) s_settings_scroll[l.key - KEY_SETTINGS] = l.scroll < 0 ? 0 : l.scroll;
         l.key = g->key;
         l.tracking = l.dragging = l.caught = l.settling = false;
         l.scroll = initial_offset(g);
@@ -422,6 +454,7 @@ bool list_scroll_touch_move(int x, int y, uint64_t ms) {
 /* Lists come to rest with a row at the top. Original's footer lists scroll freely, apart
    from the grid with Display → Snap to rows on. */
 static bool snaps_to_rows(const list_geom_t *g) {
+    if (is_settings(g->key)) return false; /* headings between the cards */
     return !g_theme.footer_navigation || (is_home_grid(g->key) && g_snap_rows);
 }
 
@@ -488,6 +521,7 @@ void list_scroll_reveal(uint64_t ms) {
     int top = 0, bot = 0;
     if (g.key == 1) screen_btns_item_y(g.sel, &top, &bot, NULL);
     else if (g.key == 100) favorites_item_y(g.sel, &top, &bot, NULL);
+    else if (is_settings(g.key)) settings_scroll_item_y(g.key - KEY_SETTINGS, g.sel, &top, &bot, NULL);
     else {
         int span = g.key != 200 && g_current_view == VIEW_DEVICE_BROWSER ? browser_row_span(g.sel) : 1;
         top = g.sel * g.row_pitch;

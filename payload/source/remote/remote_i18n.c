@@ -783,6 +783,30 @@ static const char * const g_remote_strings[STR_COUNT][REMOTE_LANG_COUNT] = {
     { "Unknown radio firmware", "Unbekannte Funk-Firmware", "Firmware radio inconnu", "Onbekende radiofirmware", "Firmware de radio desconocido", "Firmware radio sconosciuto", "קושחת רדיו לא מוכרת" },
     /* STR_RADIO_UNAVAILABLE */
     { "Update the remote's system", "Zuerst System aktualisieren", "Mettez le systeme a jour", "Werk eerst het systeem bij", "Actualice el sistema", "Aggiorna prima il sistema", "יש לעדכן את מערכת השלט" },
+    /* STR_MENUS */
+    { "Menus", "Menüs", "Menus", "Menu's", "Menús", "Menu", "תפריטים" },
+    /* STR_GROUP_SCREEN */
+    { "Screen", "Bildschirm", "Écran", "Scherm", "Pantalla", "Schermo", "מסך" },
+    /* STR_GROUP_LOOK */
+    { "Look", "Aussehen", "Apparence", "Uiterlijk", "Aspecto", "Aspetto", "מראה" },
+    /* STR_GROUP_REMOTE */
+    { "Remote", "Fernbedienung", "Télécommande", "Afstandsbediening", "Mando", "Telecomando", "שלט" },
+    /* STR_GROUP_TOUCH */
+    { "Touch", "Berührung", "Tactile", "Aanraking", "Táctil", "Tocco", "מגע" },
+    /* STR_GROUP_KEYS */
+    { "Keys", "Tasten", "Touches", "Toetsen", "Teclas", "Tasti", "כפתורים" },
+    /* STR_GROUP_WAKE */
+    { "Wake and sleep", "Aufwecken und Ruhe", "Réveil et veille", "Wekken en slapen", "Activación y reposo", "Risveglio e riposo", "התעוררות ושינה" },
+    /* STR_GROUP_BATTERY */
+    { "Battery", "Akku", "Batterie", "Batterij", "Batería", "Batteria", "סוללה" },
+    /* STR_GROUP_CONNECTION */
+    { "Connection", "Verbindung", "Connexion", "Verbinding", "Conexión", "Connessione", "חיבור" },
+    /* STR_GROUP_TOOLS */
+    { "Tools", "Werkzeuge", "Outils", "Hulpmiddelen", "Herramientas", "Strumenti", "כלים" },
+    /* STR_GROUP_DAY_NIGHT */
+    { "Day and night", "Tag und Nacht", "Jour et nuit", "Dag en nacht", "Día y noche", "Giorno e notte", "יום ולילה" },
+    /* STR_GROUP_ICONS */
+    { "Icons", "Symbole", "Symboles", "Pictogrammen", "Iconos", "Icone", "סמלים" },
 };
 
 /* Match the effective language: an English fallback must use English geometry too. */

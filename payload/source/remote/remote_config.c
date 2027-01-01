@@ -1458,6 +1458,7 @@ void load_settings_conf(void) {
             }
             else if (strcmp(key, "tile_style") == 0 && val >= 0 && val <= 0x7fffffff) g_tile_style = val;
             else if (strcmp(key, "grid_size") == 0 && val >= 0 && val < RF_GRID_COUNT) g_home_grid = val;
+            else if (strcmp(key, "menu_font_size") == 0 && val >= -1 && val <= RF_FONT_XLARGE) g_menu_font_size = val;
             else if (strcmp(key, "activity_grid_size") == 0 && activity_grid_known(val)) g_activity_grid = val;
             else if (strcmp(key, "home_footer") == 0 && val >= 0 && val < RF_FOOTER_COUNT) g_home_footer = val;
             else if (strcmp(key, "layout") == 0) {
@@ -1554,6 +1555,7 @@ void save_settings_conf(void) {
         "theme_night=%s\n"
         "grid_size=%d\n"
         "activity_grid_size=%d\n"
+        "menu_font_size=%d\n"
         "home_footer=%d\n"
         "tile_style=%d\n"
         "layout=%s\n"
@@ -1598,7 +1600,7 @@ void save_settings_conf(void) {
         g_ha_group_by_area ? "area" : "domain",
         g_theme_day,
         g_theme_night,
-        g_home_grid, g_activity_grid, g_home_footer, g_tile_style,
+        g_home_grid, g_activity_grid, g_menu_font_size, g_home_footer, g_tile_style,
         g_home_layout == HOME_LAYOUT_GRID ? "grid" : g_home_layout == HOME_LAYOUT_LIST ? "list"
                                  : g_home_layout == HOME_LAYOUT_CAROUSEL ? "carousel" : "theme",
         g_activity_order == ACTIVITY_ORDER_MOST_USED ? "used" : "yours",

@@ -55,6 +55,8 @@ typedef struct {
 bool list_geometry(list_geom_t *g);
 /* Drawing a neighbour must not take the scroll or selection from this page. */
 int list_render_offset(ui_view_t page, list_geom_t *g);
+/* The same for a Settings page: the one shown, or the one behind it with its row selected */
+int list_settings_offset(settings_subview_t page, int selected, list_geom_t *g);
 int list_device_offset(list_geom_t *g, int parent_scroll);
 /* The geometry of a Home Assistant level or a device's page behind the page shown, and the offset it opens with when
  * that page goes back (parent_scroll < 0: with its selection in view); no scroll is changed */

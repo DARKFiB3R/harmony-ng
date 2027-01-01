@@ -445,6 +445,19 @@ typedef enum {
     STR_RADIO_FAILED,
     STR_RADIO_UNKNOWN,
     STR_RADIO_UNAVAILABLE,
+    /* Display > Text size, and the groups of the Settings pages under "menus": "cards" */
+    STR_MENUS,
+    STR_GROUP_SCREEN,
+    STR_GROUP_LOOK,
+    STR_GROUP_REMOTE,
+    STR_GROUP_TOUCH,
+    STR_GROUP_KEYS,
+    STR_GROUP_WAKE,
+    STR_GROUP_BATTERY,
+    STR_GROUP_CONNECTION,
+    STR_GROUP_TOOLS,
+    STR_GROUP_DAY_NIGHT,
+    STR_GROUP_ICONS,
     STR_COUNT
 } remote_str_id_t;
 
