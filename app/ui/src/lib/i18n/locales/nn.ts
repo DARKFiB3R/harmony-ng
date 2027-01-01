@@ -760,10 +760,7 @@ const nn: Catalog = {
     delete_message: 'Han blir fjerna frå denne eininga for godt.',
     bulk_select: 'Vel',
     bulk_label: 'Valde kommandoar',
-    bulk_count: {
-      one: '{count} vald',
-      other: '{count} valde',
-    },
+    bulk_count: 'Valde: {count}',
     bulk_hidden: {
       one: '{count} til er skjult av søket og blir ikkje med.',
       other: '{count} til er skjulte av søket og blir ikkje med.',

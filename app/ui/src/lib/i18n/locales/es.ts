@@ -758,10 +758,7 @@ const es: Catalog = {
     delete_message: 'Se elimina de este dispositivo para siempre.',
     bulk_select: 'Seleccionar',
     bulk_label: 'Comandos seleccionados',
-    bulk_count: {
-      one: '{count} seleccionado',
-      other: '{count} seleccionados',
-    },
+    bulk_count: 'Selección: {count}',
     bulk_hidden: {
       one: '{count} más está oculto por la búsqueda y queda fuera.',
       other: '{count} más están ocultos por la búsqueda y quedan fuera.',

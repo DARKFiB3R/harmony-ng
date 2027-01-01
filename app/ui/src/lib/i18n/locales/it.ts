@@ -760,10 +760,7 @@ const it: Catalog = {
     delete_message: 'Viene rimosso da questo dispositivo per sempre.',
     bulk_select: 'Seleziona',
     bulk_label: 'Comandi selezionati',
-    bulk_count: {
-      one: '{count} selezionato',
-      other: '{count} selezionati',
-    },
+    bulk_count: 'Selezione: {count}',
     bulk_hidden: {
       one: '{count} altro è nascosto dalla ricerca e resta escluso.',
       other: '{count} altri sono nascosti dalla ricerca e restano esclusi.',

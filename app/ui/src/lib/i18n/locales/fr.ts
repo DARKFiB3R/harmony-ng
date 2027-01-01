@@ -766,10 +766,7 @@ const fr: Catalog = {
     delete_message: 'Elle est retirée de cet appareil définitivement.',
     bulk_select: 'Sélectionner',
     bulk_label: 'Commandes sélectionnées',
-    bulk_count: {
-      one: '{count} sélectionnée',
-      other: '{count} sélectionnées',
-    },
+    bulk_count: 'Sélection : {count}',
     bulk_hidden: {
       one: '{count} autre est masquée par la recherche et laissée de côté.',
       other: '{count} autres sont masquées par la recherche et laissées de côté.',
