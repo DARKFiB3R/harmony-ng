@@ -916,6 +916,7 @@ void *api_server_worker(void *arg) {
                 if (error) cJSON_AddStringToObject(o, "error", error);
                 else cJSON_AddStringToObject(o, "status", "restart_scheduled");
                 rf_api_send(cli, code, o);
+                cJSON_Delete(o);
                 cJSON_Delete(req);
             } else if (route_is(buf, "GET /api/rf/pull-config") || route_is(buf, "POST /api/rf/pull-config")) {
                 if (is_ota_busy()) {
