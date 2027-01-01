@@ -13,11 +13,15 @@
 #define PROG_MODULE "/sys/module/harmony_cc2544_prog"
 #define WRITE_TRIES 3
 
-bool cc2544_fw_patch(const cc2544_change_t *change, uint8_t *fw, bool fast) {
-    /* Back to stock first, also from another version of the code; the checksum proves the result */
+/* Back to stock, also from another version of the code; the checksum proves the result. Else the hooks
+ * are as before. */
+static bool to_stock(const cc2544_change_t *change, uint8_t *fw, bool *was_fast) {
+    uint8_t hooks[8][3], version[3], sum[32];
     memset(fw + change->end, 0xff, CC2544_FW_SIZE - change->end);
-    for (int i = 0; i < change->hook_count; i++) memcpy(fw + change->hooks[i].addr, change->hooks[i].stock, 3);
-    uint8_t version[3], sum[32];
+    for (int i = 0; i < change->hook_count; i++) {
+        memcpy(hooks[i], fw + change->hooks[i].addr, 3);
+        memcpy(fw + change->hooks[i].addr, change->hooks[i].stock, 3);
+    }
     for (int i = 0; i < 3; i++) {
         uint16_t at = change->version_bytes[i];
         version[i] = fw[at];
@@ -25,16 +29,22 @@ bool cc2544_fw_patch(const cc2544_change_t *change, uint8_t *fw, bool fast) {
     }
     sha256_hash(fw, change->end, sum);
     for (int i = 0; i < 3; i++) fw[change->version_bytes[i]] = version[i];
-    if (memcmp(sum, change->sha256, sizeof(sum)) != 0) return false;
-    if (fast) {
+    *was_fast = memcmp(hooks[0], change->hooks[0].stock, 3) != 0;
+    if (memcmp(sum, change->sha256, sizeof(sum)) == 0) return true;
+    for (int i = 0; i < change->hook_count; i++) memcpy(fw + change->hooks[i].addr, hooks[i], 3);
+    return false;
+}
+
+bool cc2544_fw_patch(const cc2544_change_t *change, uint8_t *fw, int want, bool *fast) {
+    bool was_fast = false;
+    while (change && !to_stock(change, fw, &was_fast)) change = change->next; /* all end at the same address */
+    if (!change) return false;
+    *fast = want < 0 ? was_fast : want == 1;
+    if (*fast) {
         memcpy(fw + change->org, change->code, change->code_size);
         for (int i = 0; i < change->hook_count; i++) memcpy(fw + change->hooks[i].addr, change->hooks[i].fast, 3);
     }
     return true;
-}
-
-static bool is_fast(const cc2544_change_t *change, const uint8_t *fw) {
-    return memcmp(fw + change->hooks[0].addr, change->hooks[0].stock, 3) != 0;
 }
 
 static bool read_image(const char *path, uint8_t *fw) {
@@ -90,16 +100,13 @@ static bool write_chip(const uint8_t *fw, uint8_t *check) {
 /* With the programmer loaded. The source is what a cut left or else the chip. */
 static cc2544_fw_result_t change_chip(const cc2544_change_t *change, const char *pending, int want, bool *fast,
                                       uint8_t *fw, uint8_t *check) {
-    bool left = read_image(pending, fw);
-    *fast = want >= 0 ? want == 1 : left && is_fast(change, fw);
-    if (left && !cc2544_fw_patch(change, fw, *fast)) left = false;
-    if (!left) {
+    if (!read_image(pending, fw) || !cc2544_fw_patch(change, fw, want, fast)) {
         if (want < 0) { /* not a firmware: nothing to repair with */
             unlink(pending);
             return CC2544_FW_FAILED;
         }
         if (!read_image(PROG_DEV, fw)) return CC2544_FW_FAILED;
-        if (!cc2544_fw_patch(change, fw, *fast)) return CC2544_FW_UNKNOWN;
+        if (!cc2544_fw_patch(change, fw, want, fast)) return CC2544_FW_UNKNOWN;
     }
     if (!save_pending(pending, fw)) return CC2544_FW_FAILED; /* never a write that a cut could not repair */
     return write_chip(fw, check) ? CC2544_FW_DONE : CC2544_FW_FAILED;

@@ -637,8 +637,8 @@ For developers, `tools/remote_cc2544.py` does the same over the USB cable and ca
 In the web app, **Settings > Remotes > Faster transfers** does the same for the Hub (`tools/cc2544/hub_v39.asm`,
 `POST /api/rf/radio-firmware`, [API.md](API.md)). `hub_rf` restarts and changes the chip before it opens the radio.
 
-- Needs Linux 6.18 with the module `harmony_cc2544_prog`, otherwise the row is not shown. Only radio firmware 39 is
-  changed, checked by its SHA-256. An update never changes the radio by itself.
+- Needs Linux 6.18 with the module `harmony_cc2544_prog`, otherwise the row is not shown. Only radio firmware
+  39.00.0010 and that of the Hub Pro 2400, 39.01.0002, are changed, checked by their SHA-256. An update never changes the radio by itself.
 - It takes about a minute, without remotes and without Bluetooth: one reset line serves both chips. Bluetooth starts
   again by itself. Pairings of both are kept.
 - When the write is cut, `hub_rf` writes the firmware kept in `/data/harmony/radio_pending.bin` at its next start.

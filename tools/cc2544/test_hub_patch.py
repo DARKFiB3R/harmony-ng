@@ -8,13 +8,15 @@ import random
 import sys
 
 from emu8051 import MPAGE, SP, Cpu
-from patch import patched
+from patch import HUB_PRO, PRO_MOVE, patched, stock_ok
+from test_c import test_c
 
 RFST, RFD = 0xE1, 0xD9
 OFFER = 0x3E93          # where the stock code goes on without a frame, and with one:
 STOCK = 0x3ED1
 MOST = 9                # frames of a burst
 SLOTS = 11
+MOVE = 0                # of these addresses in the firmware of a Pro 2400
 
 
 class Pages(bytearray):
@@ -56,7 +58,7 @@ class Hub:
         c.sfr_read[0x91], c.sfr_write[0x91] = self.flag, self.flag_set
         self.mode, self.ready, self.now = "rx", 0, None
         # at the start
-        self.call(self.word(0x3682 + 1), until=0x40CD)
+        self.call(self.word(0x3682 + MOVE + 1), until=0x40CD + MOVE)
 
     def word(self, a):
         return self.c.code[a] << 8 | self.c.code[a + 1]
@@ -189,15 +191,15 @@ class Hub:
             self.again = c.cyc + 32 * (40 + self.slow() if taken else 130)
 
     def main(self):
-        assert self.call(self.word(0x36A8 + 1), until=0x3670) == 0x3670
+        assert self.call(self.word(0x36A8 + MOVE + 1), until=0x3670 + MOVE) == 0x3670 + MOVE
 
     def frame(self, data):
         c = self.c
         c.ram[8], c.ram[9], c.ram[7] = 0xA6, 6, len(data)
         c.x[0x6A6:0x6A6 + len(data)] = data
-        c.pc = 0x3ECB
+        c.pc = 0x3ECB + MOVE
         at = None
-        c.call(0x3ECB, 0xEEEE)
+        c.call(0x3ECB + MOVE, 0xEEEE)
         n = 0
         while c.pc not in (OFFER, STOCK):
             if self.irq and c.cyc >= self.irq[0]:
@@ -229,7 +231,13 @@ def unmix(d):
 
 
 def main(stock):
-    image = patched(pathlib.Path(stock).read_bytes())
+    global MOVE, OFFER, STOCK
+    stock = pathlib.Path(stock).read_bytes()
+    if stock_ok(stock, HUB_PRO):
+        MOVE = PRO_MOVE
+        OFFER, STOCK = OFFER + MOVE, STOCK + MOVE
+    image = patched(stock)
+    test_c(stock, image)
     rnd = random.Random(1)
     for entry in range(6):
         h = Hub(image, entry)

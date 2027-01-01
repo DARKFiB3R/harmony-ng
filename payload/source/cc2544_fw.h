@@ -14,7 +14,8 @@
 #define CC2544_FW_SIZE (28 * 1024)
 
 /* What is added to one stock firmware (cc2544_fast.h, generated) */
-typedef struct {
+typedef struct cc2544_change {
+    const struct cc2544_change *next; /* the same for another stock firmware of this device, or NULL */
     uint16_t end;              /* of the stock firmware; 0xff behind it */
     uint16_t org;              /* of the added code */
     const uint8_t *code;
@@ -41,9 +42,10 @@ static inline bool cc2544_fw_supported(void) {
     return access(path, F_OK) == 0;
 }
 
-/* Turns fw (28 KB), stock or changed before, into the fast or the stock firmware. False, with fw
- * not usable, when it is not the firmware that the change is for. */
-bool cc2544_fw_patch(const cc2544_change_t *change, uint8_t *fw, bool fast);
+/* Turns fw (28 KB), stock or changed before, into the fast (want 1) or the stock firmware (0), or
+ * the newest version of what it is (-1); *fast tells which. False, with fw not usable, when it is no
+ * firmware that the change or a next one is for. */
+bool cc2544_fw_patch(const cc2544_change_t *change, uint8_t *fw, int want, bool *fast);
 
 /* There is something to do: a firmware was asked for (want 1 fast, 0 stock, -1 none), a write was
  * cut, or the programmer was left in the place of the radio's driver */
