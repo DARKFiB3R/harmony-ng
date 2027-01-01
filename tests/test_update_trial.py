@@ -490,6 +490,13 @@ class UpdateTrial(unittest.TestCase):
         self.assert_goes_back("hub_daemon")
         self.assertEqual(table.read_text(), "old table\n")
 
+    def test_hub_sup_goes_with_its_init_sh(self):
+        """The init.sh that comes back is from before hub_sup"""
+        self.service("hub_daemon", "new", "crash")
+        (self.data / "bin/hub_sup").write_text("new\n")
+        self.assert_goes_back("hub_daemon")
+        self.assertFalse((self.data / "bin/hub_sup").exists())
+
     def test_hub_daemon_that_hangs(self):
         self.service("hub_daemon", "new", "hang")
         self.assert_goes_back("hub_daemon")

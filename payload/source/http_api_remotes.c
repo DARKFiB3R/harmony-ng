@@ -1431,8 +1431,25 @@ int http_api_remotes_handle(int client_fd, const char *method, const char *clean
         /* a default adapter without addr and hci is the UART controller with other adapters, as
          * hub_btstack picks it (bt_instance.c), else hci0 */
         int implicit_dev = 0;
+        /* with hub_sup hub_btstack has the UART itself and there is no hciN. Not asked for one: the
+         * socket makes the kernel load bluetooth.ko. The chip is told as the hci0 it would be. */
+        int devs = access("/tmp/harmony_sup", F_OK) == 0 ? 0 : BT_HCI_DEV_MAX;
+        if (devs == 0) {
+            cJSON *bs = bt_route_status_of("default", NULL);
+            const cJSON *la = cJSON_GetObjectItemCaseSensitive(bs, "addr");
+            if (cJSON_IsString(la) && la->valuestring[0]) {
+                cJSON *h = cJSON_CreateObject();
+                cJSON_AddStringToObject(h, "hci", "hci0");
+                cJSON_AddStringToObject(h, "addr", la->valuestring);
+                cJSON_AddStringToObject(h, "bus", "uart");
+                cJSON_AddBoolToObject(h, "up", 1);
+                cJSON_AddStringToObject(h, "adapter", "default");
+                cJSON_AddItemToArray(present, h);
+            }
+            cJSON_Delete(bs);
+        }
         if (bt_adapters_multi(&cfg)) {
-            for (int dev = 0; dev < BT_HCI_DEV_MAX; dev++) {
+            for (int dev = 0; dev < devs; dev++) {
                 int bus = 0;
                 if (bt_adapters_hci_info(dev, NULL, &bus, NULL) == 0 && bus == 3) {
                     implicit_dev = dev;
@@ -1440,7 +1457,7 @@ int http_api_remotes_handle(int client_fd, const char *method, const char *clean
                 }
             }
         }
-        for (int dev = 0; dev < BT_HCI_DEV_MAX; dev++) {
+        for (int dev = 0; dev < devs; dev++) {
             char addr[18];
             int bus = 0, up = 0;
             if (bt_adapters_hci_info(dev, addr, &bus, &up) != 0) continue;

@@ -289,15 +289,15 @@ class Hub:
 def hub_bt_addr(hub: Hub) -> str:
     """The address of the Hub's own Bluetooth chip (the adapter on Bus: UART, "Type: UART" before
     BlueZ 4.62; with a USB adapter plugged in, hci0 may be that one), from hciconfig (stock and 6.18
-    have it); '' when unknown."""
+    have it), or from hub_btstack's status when that has the chip itself (hub_sup); '' when unknown."""
     r = hub.run("hciconfig 2>/dev/null")
-    if r.returncode != 0:
-        return ""
     for block in re.split(r"\n(?=\S)", r.stdout.decode(errors="replace")):
         m = re.search(r"BD Address:\s*([0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5})", block)
         if re.search(r"\b(?:Bus|Type): UART\b", block) and m and m.group(1) != "00:00:00:00:00:00":
             return m.group(1).upper()
-    return ""
+    r = hub.run("[ -f /tmp/harmony_sup ] && cat /tmp/hub_btstack_status.json")
+    m = re.search(r'"addr":\s*"((?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2})"', r.stdout.decode(errors="replace"))
+    return m.group(1).upper() if r.returncode == 0 and m else ""
 
 
 def read_store(hub: Hub) -> bytes | None:

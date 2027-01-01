@@ -1365,7 +1365,7 @@ class HubDeployer:
         """The programs, scripts, VERSION, config files and libraries of this deploy. The rescue
         BusyBox, the web UI and the icon archive are not among them: each goes up on its own, after."""
         files = [ProgramFile(dropbear, "/data/harmony/bin/dropbearmulti", selftest=DROPBEAR_SELFTEST)] if dropbear else []
-        for b in ("hub_util", "hub_daemon", "hub_fetch", "hub_rf", "hub_btstack", "hub_cover"):
+        for b in ("hub_util", "hub_daemon", "hub_fetch", "hub_rf", "hub_btstack", "hub_cover", "hub_sup"):
             src = self.dev_btstack_bin if b == "hub_btstack" and self.dev_btstack else self.bin_dir / b
             files.append(ProgramFile(src, f"/data/harmony/bin/{b}"))
         files.append(ProgramFile(self.bin_dir / "ir_protocols.bin", "/data/harmony/ir_protocols.bin", "644"))

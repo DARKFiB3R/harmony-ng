@@ -55,6 +55,75 @@ build_test -Wall -Wextra -O1 -g -fsanitize=address,undefined -I"$REPO_ROOT/paylo
     -o "$BUILD_DIR/test_bt_pages" "$SCRIPT_DIR/test_bt_pages.c" && "$BUILD_DIR/test_bt_pages"
 # adv_listen's report filter and datagram
 build_test -Wall -Wextra -O2 -I"$REPO_ROOT/payload/source/hub_btstack" -o "$BUILD_DIR/test_bt_listen_report" "$SCRIPT_DIR/test_bt_listen_report.c" && "$BUILD_DIR/test_bt_listen_report"
+# userspace BCSP transport framing, CRC-16, LE handshake, reliable seq/ack and duplicate rejection
+mkdir -p "$BUILD_DIR/bcsp_inc"
+cat > "$BUILD_DIR/bcsp_inc/btstack_debug.h" <<'BCSP_EOF'
+#ifndef BTSTACK_DEBUG_H
+#define BTSTACK_DEBUG_H
+#endif
+BCSP_EOF
+cat > "$BUILD_DIR/bcsp_inc/btstack_defines.h" <<'BCSP_EOF'
+#ifndef BTSTACK_DEFINES_H
+#define BTSTACK_DEFINES_H
+#endif
+BCSP_EOF
+cat > "$BUILD_DIR/bcsp_inc/btstack_run_loop.h" <<'BCSP_EOF'
+#ifndef BTSTACK_RUN_LOOP_H
+#define BTSTACK_RUN_LOOP_H
+#include <stdint.h>
+typedef enum { DATA_SOURCE_CALLBACK_READ = 1 } btstack_data_source_callback_type_t;
+typedef struct btstack_data_source {
+    struct { int fd; } source;
+} btstack_data_source_t;
+typedef struct btstack_timer_source {
+    int dummy;
+} btstack_timer_source_t;
+void btstack_run_loop_add_data_source(btstack_data_source_t *ds);
+int btstack_run_loop_remove_data_source(btstack_data_source_t *ds);
+void btstack_run_loop_set_data_source_fd(btstack_data_source_t *ds, int fd);
+void btstack_run_loop_set_data_source_handler(btstack_data_source_t *ds, void (*h)(btstack_data_source_t *, btstack_data_source_callback_type_t));
+void btstack_run_loop_enable_data_source_callbacks(btstack_data_source_t *ds, uint16_t mask);
+void btstack_run_loop_set_timer(btstack_timer_source_t *ts, uint32_t ms);
+void btstack_run_loop_set_timer_handler(btstack_timer_source_t *ts, void (*h)(btstack_timer_source_t *));
+void btstack_run_loop_add_timer(btstack_timer_source_t *ts);
+int btstack_run_loop_remove_timer(btstack_timer_source_t *ts);
+#endif
+BCSP_EOF
+cat > "$BUILD_DIR/bcsp_inc/hci.h" <<'BCSP_EOF'
+#ifndef HCI_H
+#define HCI_H
+#define HCI_COMMAND_DATA_PACKET 0x01
+#define HCI_ACL_DATA_PACKET     0x02
+#define HCI_SCO_DATA_PACKET     0x03
+#define HCI_EVENT_PACKET        0x04
+#define HCI_EVENT_TRANSPORT_PACKET_SENT 0x6E
+#define HCI_INCOMING_PRE_BUFFER_SIZE 14
+#endif
+BCSP_EOF
+cat > "$BUILD_DIR/bcsp_inc/hci_transport.h" <<'BCSP_EOF'
+#ifndef HCI_TRANSPORT_H
+#define HCI_TRANSPORT_H
+#include <stdint.h>
+typedef enum {
+    HCI_TRANSPORT_CONFIG_UART = 0
+} hci_transport_config_type_t;
+typedef struct {
+    const char *name;
+    void (*init)(const void *config);
+    int (*open)(void);
+    int (*close)(void);
+    void (*register_packet_handler)(void (*handler)(uint8_t packet_type, uint8_t *packet, uint16_t size));
+    int (*can_send_packet_now)(uint8_t packet_type);
+    int (*send_packet)(uint8_t packet_type, uint8_t *packet, int size);
+    int (*set_baudrate)(uint32_t baudrate);
+    void (*reset_link)(void);
+    int (*set_sco_config)(uint16_t voice_setting, int num_connections);
+} hci_transport_t;
+#endif
+BCSP_EOF
+build_test -Wall -Wextra -O1 -g -fsanitize=address,undefined -Wl,--wrap=write -I"$BUILD_DIR/bcsp_inc" -I"$REPO_ROOT/payload/source/hub_btstack" \
+    -o "$BUILD_DIR/test_bt_bcsp" "$SCRIPT_DIR/test_bt_bcsp.c" "$REPO_ROOT/payload/source/hub_btstack/hci_transport_bcsp.c" \
+    && "$BUILD_DIR/test_bt_bcsp"
 # hub_daemon side: addresses and pipe fields checked, release_all, button event slot, Bluetooth off
 python3 "$SCRIPT_DIR/test_bt_api_checks.py"
 # issue 294: POST /api/bt-pairing profile, POST /api/bt-pairing-pin, PS3:<hex> key lines

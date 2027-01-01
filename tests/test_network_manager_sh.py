@@ -422,6 +422,30 @@ class NetworkManagerScript(ScriptCase):
     def test_wifi_watchdog_waits_as_long_as_it_says(self):
         self.assertEqual(self.wifi_watchdog("SCANNING"), ["30 reconnect", "60 reassociate", "102 killed"])
 
+    def test_check_once_counts_on_from_the_cycle_before(self):
+        """hub_sup runs one cycle per process: the same as run_monitor, and it says when to come back"""
+        did = self.root / "did"
+        out = self.run_sh("find_eth_interface() { return 1; }\nget_current_gw() { :; }\ntrial_check() { :; }\n"
+                          "ifconfig() { :; }\npidof() { return 0; }\nsleep() { :; }\n"
+                          "wpa_cli() { case \"$3\" in status) echo wpa_state=SCANNING ;; *) echo \"$n $3\" >> did ;; esac; }\n"
+                          "killall() { [ \"$1\" != wpa_supplicant ] || echo \"$n killed\" >> did; }\n"
+                          "n=0\nwhile [ $n -lt 34 ]; do n=$((n + 1)); ( check_once 1 ) || echo soon; done")
+        self.assertEqual(did.read_text().splitlines(), ["10 reconnect", "20 reassociate", "34 killed"])
+        self.assertEqual(out.split(), ["soon"] * 34)
+        self.assertFalse((self.root / "run/hub_net_monitor.pid").exists())
+
+    def test_start_monitor_hands_over_to_hub_sup(self):
+        mark = self.root / "tmp/harmony_net_sup"
+        (self.root / "tmp/harmony_sup_go").touch()
+        self.run_sh("run_monitor() { echo loop >> ran; }\nstart_monitor")
+        self.assertTrue(mark.exists())
+        self.assertFalse((self.root / "ran").exists())
+        # the services are stopped: a loop of its own again
+        (self.root / "tmp/harmony_sup_go").unlink()
+        self.run_sh("run_monitor() { echo loop >> ran; }\nstart_monitor\nwait")
+        self.assertFalse(mark.exists())
+        self.assertTrue((self.root / "ran").exists())
+
     def test_wifi_watchdog_leaves_a_connection_in_progress(self):
         for state in ("ASSOCIATED", "4WAY_HANDSHAKE"):
             with self.subTest(state=state):

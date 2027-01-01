@@ -55,6 +55,7 @@ HUB_BINARIES = [
     "hub_rf",
     "hub_btstack",
     "hub_cover",
+    "hub_sup",
     "hub_sntp",
 ]
 

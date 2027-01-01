@@ -514,7 +514,7 @@ link_kept() {
 }
 
 # BUNDLE_BINS: Binaries of the unified package that go to /data/harmony/bin
-BUNDLE_BINS="hub_daemon hub_fetch hub_rf hub_btstack hub_cover dropbearmulti"
+BUNDLE_BINS="hub_daemon hub_fetch hub_rf hub_btstack hub_cover hub_sup dropbearmulti"
 
 # STAGE: set for a crossing to another platform (platform_guard): the package's programs and
 # libraries go to $STAGE/bin and $STAGE/lib instead of /data/harmony, beside the staged root file
@@ -2855,7 +2855,7 @@ do_apply() {
     fi
     FB_BINS=""
     FB_MISSING=""
-    for b in hub_util hub_daemon hub_fetch hub_rf hub_btstack hub_cover; do
+    for b in hub_util hub_daemon hub_fetch hub_rf hub_btstack hub_cover hub_sup; do
       if download_retry "${REPO}/bin/mips/${b}?_=${TIMESTAMP}" "$TMPDIR/$b" 30 3 signed; then
         FB_FILES="$FB_FILES bin/mips/$b=$TMPDIR/$b"
         FB_BINS="$FB_BINS $b"

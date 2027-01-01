@@ -602,11 +602,17 @@ case "$TARGET" in
     rf)
         build_rf
         ;;
+    sup|hub_sup)
+        echo "[-] Building hub_sup..."
+        "$CC" $CFLAGS -o "$BIN/hub_sup" payload/source/hub_sup.c
+        ;;
     hub)
         build_util
         build_daemon
         build_fetch
         build_rf
+        echo "[-] Building hub_sup..."
+        "$CC" $CFLAGS -o "$BIN/hub_sup" payload/source/hub_sup.c
         if [ "${HARMONY_NOW_PLAYING_V2:-1}" = "1" ]; then build_cover; fi
         ;;
     host)
@@ -614,6 +620,8 @@ case "$TARGET" in
         build_fetch
         build_rf
         build_btstack
+        echo "[-] Building hub_sup..."
+        "$CC" $CFLAGS -o "$BIN/hub_sup" payload/source/hub_sup.c
         if [ "${HARMONY_NOW_PLAYING_V2:-1}" = "1" ]; then build_cover; fi
         ;;
     all)
@@ -622,6 +630,8 @@ case "$TARGET" in
         build_fetch
         build_rf
         build_btstack
+        echo "[-] Building hub_sup..."
+        "$CC" $CFLAGS -o "$BIN/hub_sup" payload/source/hub_sup.c
         if [ "${HARMONY_NOW_PLAYING_V2:-1}" = "1" ]; then build_cover; fi
         ;;
     *)
@@ -636,7 +646,7 @@ echo "Copying binaries to build/output..."
 # that an earlier build left in payload/bin is not copied, and its old copy in build/output goes,
 # so build/output and MANIFEST.txt describe one build
 BUILT=""
-for f in hub_util hub_fetch hub_cover hub_btstack hub_daemon hub_sntp hub_rf hub_usbwifi ir_protocols.bin; do
+for f in hub_util hub_fetch hub_cover hub_btstack hub_daemon hub_sntp hub_rf hub_usbwifi hub_sup ir_protocols.bin; do
     if [ -e "$BIN/$f" ] && { [ "$BIN/$f" -nt "$BUILD_STAMP" ] || \
             { [ -L "$BIN/$f" ] && [ "$BIN/$(readlink "$BIN/$f")" -nt "$BUILD_STAMP" ]; }; }; then
         cp -a "$BIN/$f" "$OUT/" 2>/dev/null || cp -f "$BIN/$f" "$OUT/"

@@ -146,6 +146,7 @@ HUB_BT_SRCS="
 payload/source/cJSON.c
 payload/source/harmony_limits.c
 payload/source/hub_btstack/hci_transport_linux.c
+payload/source/hub_btstack/hci_transport_bcsp.c
 payload/source/hub_btstack/bt_state.c
 payload/source/hub_btstack/bt_pairing.c
 payload/source/hub_btstack/bt_identity.c
