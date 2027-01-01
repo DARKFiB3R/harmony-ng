@@ -72,6 +72,7 @@ static uint8_t s_tx_seq = 0;   /* next seq to assign (0..7) */
 static uint8_t s_rx_seq = 0;   /* next seq expected from peer (0..7) */
 static int s_use_crc = 1;
 static int s_le_tries = 0;
+static int s_peer_up = 0;      /* the chip finished its own half of the link set-up */
 
 static int s_tx_pending = 0;
 static int s_tx_retx = 0;
@@ -242,7 +243,9 @@ static void notify_packet_sent(void) {
 static void handle_le_msg(const uint8_t *p, int len) {
     if (len < 4) return;
     if (memcmp(p, BCSP_MSG_SYNC, 4) == 0) {
-        if (s_le_state == BCSP_LE_ACTIVE) chip_lost("the chip restarted");
+        /* A chip that has just started sends SYNC every 250 ms until it gets the answer, also when
+         * our half of the set-up is done already */
+        if (s_le_state == BCSP_LE_ACTIVE && s_peer_up) chip_lost("the chip restarted");
         send_unreliable(BCSP_CH_LE, BCSP_MSG_SYNC_RESP, 4);
     } else if (memcmp(p, BCSP_MSG_SYNC_RESP, 4) == 0) {
         if (s_le_state == BCSP_LE_UNINIT) {
@@ -252,6 +255,7 @@ static void handle_le_msg(const uint8_t *p, int len) {
         }
     } else if (memcmp(p, BCSP_MSG_CONF, 4) == 0) {
         if (s_le_state != BCSP_LE_UNINIT) {
+            s_peer_up = 1; /* CONF: it has our SYNC_RESP */
             send_unreliable(BCSP_CH_LE, BCSP_MSG_CONF_RESP, 4);
         }
     } else if (memcmp(p, BCSP_MSG_CONF_RESP, 4) == 0) {
@@ -314,6 +318,7 @@ static void handle_complete_frame(const uint8_t *f, int len) {
     }
 
     if (reliable) {
+        s_peer_up = 1;
         if (seq != s_rx_seq) {
             /* Duplicate or out-of-order: re-ACK what we expect */
             send_ack_only();
@@ -429,6 +434,25 @@ static int bcsp_configure_tty(int fd, uint32_t baud) {
     return tcsetattr(fd, TCSANOW, &tio);
 }
 
+int hci_transport_bcsp_reset_chip(const char *dev, uint32_t baud) {
+    /* BCCMD SETREQ, 9 words, variable 0x4002: warm reset (the chip does not answer it) */
+    static const uint8_t warm_reset[22] = { 0x00, 0xFC, 19, 0xC2, 0x02, 0x00, 0x09, 0x00, 0x12, 0x47, 0x02, 0x40 };
+    uint8_t frame[64];
+    int fd = open(dev, O_RDWR | O_NOCTTY | O_CLOEXEC);
+    if (fd < 0) return -1;
+    int rc = bcsp_configure_tty(fd, baud);
+    /* twice: a chip that sleeps loses the first bytes, which wake it up */
+    for (int i = 0; rc == 0 && i < 16; i++) {
+        int n = bcsp_encode_frame(frame, sizeof(frame), (uint8_t)(i & 7), 0, 1, 1, BCSP_CH_HCI_CMD,
+                                  warm_reset, sizeof(warm_reset));
+        if (write(fd, frame, (size_t)n) != n) rc = -1;
+    }
+    (void)tcdrain(fd);
+    close(fd);
+    usleep(400000); /* it sends its first SYNC after 0.3 s */
+    return rc;
+}
+
 static void bcsp_init(const void *config) {
     s_cfg = (const hci_transport_config_bcsp_t *)config;
     s_use_crc = (s_cfg && s_cfg->use_crc >= 0) ? (s_cfg->use_crc != 0) : 1;
@@ -461,6 +485,7 @@ static int bcsp_open(void) {
     s_rx_seq = 0;
     s_tx_pending = 0;
     s_le_tries = 0;
+    s_peer_up = 0;
     s_rx_len = 0;
     s_rx_esc = 0;
     s_rx_synced = 0;
@@ -534,6 +559,7 @@ static void bcsp_reset_link(void) {
     s_tx_pending = 0;
     s_tx_retx = 0;
     s_le_tries = 0;
+    s_peer_up = 0;
     send_unreliable(BCSP_CH_LE, BCSP_MSG_SYNC, 4);
     schedule_timer(BCSP_SYNC_MS);
 }

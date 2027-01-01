@@ -61,7 +61,8 @@ class TestInitBtReattach(unittest.TestCase):
         # Fake hub_btstack that terminates loop by creating harmony_stop
         hub_btstack = self.root / "data" / "harmony" / "bin" / "hub_btstack"
         hub_btstack.write_text(
-            f"#!/bin/sh\necho \"hub_btstack\" >> \"{self.calls.as_posix()}\"\ntouch \"{self.root.as_posix()}/tmp/harmony_stop\"\nexit 0\n"
+            f"#!/bin/sh\ncase \"$*\" in *--reset-chip) echo \"reset $4\" >> \"{self.calls.as_posix()}\"; exit 0 ;; esac\n"
+            f"echo \"hub_btstack\" >> \"{self.calls.as_posix()}\"\ntouch \"{self.root.as_posix()}/tmp/harmony_stop\"\nexit 0\n"
         )
         hub_btstack.chmod(0o755)
 
@@ -130,7 +131,9 @@ class TestInitBtReattach(unittest.TestCase):
         calls = self.calls.read_text() if self.calls.exists() else ""
         self.assertIn("killall -9 hub_btstack", calls)
         self.assertIn("killall -9 hciattach", calls)
-        # The key file exists, so the boot set-up ran and the chip talks at 115200
+        # The key file exists, so the boot set-up ran and the chip talks at 115200. It is reset first,
+        # whatever hciattach left of its link
+        self.assertLess(calls.index("reset 115200"), calls.index("bccmd"))
         self.assertIn("bccmd -t bcsp -b 115200 psload -r", calls)
         self.assertIn("hciconfig hci0 sspmode 1", calls)
         self.assertIn("hciattach ttyS0 bcsp", calls)
@@ -159,7 +162,7 @@ class TestInitBtReattach(unittest.TestCase):
         self.assertIn("&0x0001 = 0x33 0x4455 0x22 0x0011\n", pskeys_file.read_text())
         calls = self.calls.read_text()
         # buildname answered at 38400: the chip is in its power-on state
-        self.assertIn("bccmd -t bcsp psload -r", calls)
+        self.assertIn("bccmd -t bcsp -b 38400 psload -r", calls)
         self.assertNotIn("-b 115200 psload", calls)
 
     def test_missing_key_file_gets_basic_settings(self):
@@ -187,7 +190,7 @@ class TestInitBtReattach(unittest.TestCase):
                 self.assertEqual(res.returncode, 0, res.stderr)
                 self.assertEqual(set(pskeys.read_text().splitlines()), common | own)
                 self.assertIn("(stock firmware) is missing, starting with the basic settings", log.read_text())
-                self.assertIn("bccmd -t bcsp psload -r", self.calls.read_text())
+                self.assertIn("bccmd -t bcsp -b 38400 psload -r", self.calls.read_text())
 
     def test_unknown_or_silent_chip_is_logged(self):
         """No key file for the chip's build, or no answer from it: the log says which."""
@@ -277,7 +280,7 @@ class TestInitBtReattach(unittest.TestCase):
             (self.root / "tmp" / "hub_btstack.lock").touch()
         for name in ("hub_btstack", "hub_rf"):
             p = self.root / "data" / "harmony" / "bin" / name
-            p.write_text(f'#!/bin/sh\necho "{name}" >> "{self.calls.as_posix()}"\n')
+            p.write_text(f'#!/bin/sh\ncase "$*" in *--reset-chip) exit 0 ;; esac\necho "{name}" >> "{self.calls.as_posix()}"\n')
             p.chmod(0o755)
         self.make_stub("pidof", f'[ "$1" = hciattach ] && [ -f "{root}/tmp/attached" ]')
         self.make_stub("hciconfig", f'[ -f "{root}/tmp/attached" ] && echo "hci0: UP RUNNING"')

@@ -23,6 +23,12 @@ typedef struct {
 
 const hci_transport_t *hci_transport_bcsp_instance(void);
 
+/* A warm reset of the chip, which keeps the settings in its RAM, whatever its last host left: that
+ * host's link stays up in the chip, which then ignores the packets of a new one (they count from 0
+ * again). The reset goes out without a link, once for each of the 8 packet numbers: one of them is the
+ * one the chip waits for. Returns 0 when it was sent, and the chip is ready for a new link. */
+int hci_transport_bcsp_reset_chip(const char *dev, uint32_t baud);
+
 /* Exposed for unit testing of framing/checksum/CRC helpers */
 uint8_t bcsp_header_checksum(uint8_t h0, uint8_t h1, uint8_t h2);
 uint16_t bcsp_crc_ccitt(const uint8_t *data, int len);

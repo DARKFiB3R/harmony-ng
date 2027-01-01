@@ -1,9 +1,11 @@
 /*
  * Host unit test for hci_transport_bcsp.c: verifies SLIP escaping of 0xC0/0xDB,
  * header checksum, CCITT CRC-16, LE SYNC/CONF handshake, reliable HCI command
- * send + ACK + event receive, and duplicate/out-of-order rejection.
+ * send + ACK + event receive, duplicate/out-of-order rejection, and the chip's reset.
  */
+#define _GNU_SOURCE
 #include <assert.h>
+#include <fcntl.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -266,6 +268,40 @@ int main(void) {
     assert(t->close() == 0);
     close(sp[0]);
     close(sp[1]);
+
+    /* 12. A chip that has just started may still send SYNC when our half of the link is up: it is
+     * answered. After its CONF it is a restart. */
+    assert(socketpair(AF_UNIX, SOCK_STREAM, 0, sp) == 0);
+    cfg.preopened_fd = sp[0];
+    assert(t->open() == 0);
+    assert(peer_send(sp[1], 0, 0, 0, 0, 1, sync_resp, 4) > 0);
+    assert(peer_send(sp[1], 0, 0, 0, 0, 1, conf_resp, 4) > 0);
+    s_ds_cb(s_ds, DATA_SOURCE_CALLBACK_READ);
+    assert(t->can_send_packet_now(HCI_COMMAND_DATA_PACKET));
+    for (int i = 0; i < 2; i++) peer_recv_frame(sp[1], f, sizeof(f)); /* SYNC, CONF */
+    peer_sync(sp[1]);
+    peer_recv_frame(sp[1], f, sizeof(f));
+    assert(memcmp(f + 4, sync_resp, 4) == 0);
+    assert(peer_send(sp[1], 0, 0, 0, 0, 1, conf, 4) > 0);
+    s_ds_cb(s_ds, DATA_SOURCE_CALLBACK_READ);
+    assert(ends(peer_sync, sp[1]));
+    assert(t->close() == 0);
+    close(sp[0]);
+    close(sp[1]);
+
+    /* 13. The reset without a link: a warm reset with each packet number, twice */
+    int pt = posix_openpt(O_RDWR | O_NOCTTY);
+    assert(pt >= 0 && grantpt(pt) == 0 && unlockpt(pt) == 0);
+    int keep = open(ptsname(pt), O_RDWR | O_NOCTTY); /* what was sent stays readable */
+    assert(keep >= 0 && hci_transport_bcsp_reset_chip(ptsname(pt), 115200) == 0);
+    for (int i = 0; i < 16; i++) {
+        n = peer_recv_frame(pt, f, sizeof(f));
+        assert(n == 4 + 22 + 2 && (f[0] & 7) == (i & 7) && (f[0] & 0x80) && (f[1] & 0x0F) == 5);
+        assert(f[4 + 10] == 0x02 && f[4 + 11] == 0x40);
+    }
+    assert(hci_transport_bcsp_reset_chip("/nonexistent/tty", 115200) != 0);
+    close(keep);
+    close(pt);
     puts("PASS test_bt_bcsp");
     return 0;
 }

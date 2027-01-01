@@ -1092,6 +1092,7 @@ static void usage(const char *prog) {
                     "  --instance <id>    run the adapter <id> of %s (also BT_INSTANCE); default: \"default\"\n"
                     "  --bcsp <tty>       use userspace BCSP transport directly on <tty> (also HUB_BT_BCSP)\n"
                     "  --bcsp-baud <rate> baud rate for --bcsp (default 115200)\n"
+                    "  --reset-chip       restart the chip on <tty>, which keeps its settings, and exit\n"
                     "  --list-instances   print the configured adapter ids, one per line, and exit\n",
             prog, BT_ADAPTERS_FILE);
 }
@@ -1100,7 +1101,7 @@ int main(int argc, const char *argv[]) {
     const char *instance = getenv("BT_INSTANCE");
     const char *bcsp_dev = getenv("HUB_BT_BCSP");
     uint32_t bcsp_baud = 115200;
-    bool list_only = false;
+    bool list_only = false, reset_only = false;
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--instance") == 0 && i + 1 < argc) {
             instance = argv[++i];
@@ -1112,6 +1113,8 @@ int main(int argc, const char *argv[]) {
             bcsp_dev = argv[i] + 7;
         } else if (strcmp(argv[i], "--bcsp-baud") == 0 && i + 1 < argc) {
             bcsp_baud = (uint32_t)strtoul(argv[++i], NULL, 10);
+        } else if (strcmp(argv[i], "--reset-chip") == 0) {
+            reset_only = true;
         } else if (strcmp(argv[i], "--list-instances") == 0) {
             list_only = true;
         } else {
@@ -1120,6 +1123,7 @@ int main(int argc, const char *argv[]) {
         }
     }
     char inst_err[192];
+    if (reset_only) return bcsp_dev && hci_transport_bcsp_reset_chip(bcsp_dev, bcsp_baud) == 0 ? 0 : 1;
     int inst_rc = bt_instance_init(instance, inst_err, sizeof(inst_err));
     if (list_only) {
         bt_instance_list(stdout);
