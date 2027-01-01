@@ -186,6 +186,42 @@ class NetDisk(unittest.TestCase):
         self.assertIn("content=other", self.run_it("probe", "server", "10809", "disk1"))
         self.run_it("setup", "server", "10809", "disk1", rc=3)
 
+    def test_another_disk_is_refused_while_one_is_in_use(self):
+        d = self.with_icons_and_a_plugin()
+        self.run_it("setup", "server", "10809", "disk1")
+        for other in (("server", "10809", "disk2"), ("server", "10810", "disk1"), ("nas", "10809", "disk1")):
+            self.run_it("setup", *other, rc=1)
+        st = self.status()
+        self.assertEqual((st["state"], st["host"], st["export"]), ("up", "server", "disk1"))
+        self.assertEqual((d / "plugins/demo/demo").read_text(), "plugins/demo/demo")
+
+    def test_a_failed_set_up_of_the_disk_in_use_keeps_trying_it(self):
+        self.run_it("setup", "server", "10809", "disk1")
+        pid, ro = self.root / "tmp/netdisk.pid", self.root / "sys/block/nbd0/ro"
+        mount = (self.root / "path/mount").read_text()
+        ro.write_text("1\n")
+        self.run_it("setup", "server", "10809", "disk1", rc=1)
+        self.assertTrue(pid.exists(), "read-only: the loop runs again")
+        ro.write_text("0\n")
+        self.tool(self.root / "path/mount", "exit 1")
+        self.run_it("setup", "server", "10809", "disk1", rc=1)
+        self.assertTrue(pid.exists(), "no mount: the loop runs again")
+        (self.root / "path/mount").write_text(mount)
+        self.disk.write_bytes(b"\x01" + bytes(2048 * KB - 1))
+        self.run_it("setup", "server", "10809", "disk1", rc=3)
+        self.assertTrue(pid.exists(), "other data: the loop runs again")
+
+    def test_nothing_changes_during_an_update(self):
+        d = self.with_icons_and_a_plugin()
+        self.run_it("setup", "server", "10809", "disk1")
+        lock = self.root / "tmp/ota_update.lock"
+        lock.mkdir()
+        (lock / "pid").write_text(f"{os.getpid()}\n")
+        self.run_it("off", rc=1)
+        self.run_it("setup", "server", "10809", "disk1", rc=1)
+        self.assertTrue((d / "plugins/demo").is_symlink())
+        self.assertEqual(self.status()["state"], "up")
+
     def test_no_server(self):
         (self.root / "noserver").write_text("")
         self.run_it("setup", "server", "10809", "disk1", rc=1)
@@ -295,7 +331,10 @@ class Api(unittest.TestCase):
             sh = pathlib.Path(tmp) / "net_disk.sh"
             sh.write_text("printf 'host=nas\\nport=10809\\nexport=disk1\\nstate=up\\nmessage=\\n"
                           "total_kb=2000\\nfree_kb=1500\\n'\n")
-            with HubHarness(port=PORT, env={"HARMONY_TEST_TMP_DIR": tmp, "HARMONY_NET_DISK_SH": str(sh)}) as hub:
+            state, flag = pathlib.Path(tmp) / "update_state", pathlib.Path(tmp) / "updating"
+            with HubHarness(port=PORT, env={"HARMONY_TEST_TMP_DIR": tmp, "HARMONY_NET_DISK_SH": str(sh),
+                                            "HARMONY_TEST_UPDATE_STATE": str(state),
+                                            "HARMONY_TEST_UPDATING_FLAG": str(flag)}) as hub:
                 want = {"ok": True, "busy": False, "state": "up", "host": "nas", "port": 10809, "export": "disk1",
                         "total_kb": 2000, "free_kb": 1500}
                 self.assertEqual(hub.http_get("/api/net-disk"), (200, want))
@@ -303,6 +342,18 @@ class Api(unittest.TestCase):
                              {"action": "setup", "host": "a", "export": "$(x)"}, {"action": "x"},
                              {"action": "setup", "host": "a", "export": "d", "port": 0}):
                     self.assertEqual(hub.http_post("/api/net-disk", body)[0], 400, body)
+                st, r = hub.http_post("/api/net-disk", {"action": "setup", "host": "nas", "export": "disk2"})
+                self.assertEqual(st, 409, "another disk is in use")
+                self.assertIn("turn it off first", r["error"])
+                flag.touch()
+                with open("/proc/uptime") as f:
+                    state.write_text(f"state=running\nrun=1\nsince={int(float(f.read().split()[0]))}\n")
+                for body in ({"action": "off"}, {"action": "setup", "host": "nas", "export": "disk1"}):
+                    st, r = hub.http_post("/api/net-disk", body)
+                    self.assertEqual(st, 409, body)
+                    self.assertIn("update", r["error"])
+                state.unlink()
+                flag.unlink()
                 st, r = hub.http_post("/api/net-disk", {"action": "setup", "host": "nas", "export": "disk1"})
                 self.assertEqual((st, r["busy"]), (202, True))
                 self.assertEqual(hub.http_post("/api/net-disk", {"action": "off"})[0], 409)

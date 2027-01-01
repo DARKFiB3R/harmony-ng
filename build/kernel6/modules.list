@@ -31,6 +31,7 @@ kernel/net/bridge/bridge.ko
 kernel/drivers/input/evdev.ko
 updates/harmony_pimento.ko
 updates/harmony_cc2544.ko
+updates/harmony_cc2544_prog.ko
 updates/harmony_i2s.ko
 # boot state shared with U-Boot-NG (healthy boot, reboot to fastboot)
 updates/harmony_bootstate.ko

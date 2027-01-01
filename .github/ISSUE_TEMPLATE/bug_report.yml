@@ -5,9 +5,11 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for taking the time to report this. Please fill in every field: without the version, the steps and the logs we usually cannot find the cause.
+        Issues are for **real bugs only**. Thanks for taking the time to report this. Please fill in every field: without the version, the steps and the logs we usually cannot find the cause.
 
+        - Feature requests and ideas: [Discussions, Ideas](https://github.com/Harmony-NG/harmony-ng/discussions/categories/ideas).
         - Questions and help with a setup: [Discussions, Q&A](https://github.com/Harmony-NG/harmony-ng/discussions/categories/q-a) or [Discord](https://discord.gg/jRBYkZa4sG).
+        - General discussions: [Discussions](https://github.com/Harmony-NG/harmony-ng/discussions).
         - Security problems: [report them privately](https://github.com/Harmony-NG/harmony-ng/security/advisories/new), not here.
         - Please check that it is not [already reported](https://github.com/Harmony-NG/harmony-ng/issues?q=is%3Aissue).
 
@@ -109,6 +111,8 @@ body:
     attributes:
       label: Before you send it
       options:
+        - label: This is a bug report (not a feature request, question, or general discussion).
+          required: true
         - label: I searched the existing issues and this is not reported yet.
           required: true
         - label: I use the latest release, or I say above why not.

@@ -6,7 +6,8 @@
 #
 #   net_disk.sh probe HOST PORT EXPORT          what the disk holds: content=empty|ours|other
 #   net_disk.sh setup HOST PORT EXPORT [erase]  use this disk from now on. An empty one is formatted,
-#                                               one with other data only with "erase"
+#                                               one with other data only with "erase". Not while
+#                                               another disk is in use; as off, not during an update
 #   net_disk.sh off                             stop using it: the files go back to flash. Exit 4 and
 #                                               still in use when icons and plugins do not fit there
 #   net_disk.sh start                           in the background: keeps it mounted (init.sh)
@@ -337,6 +338,12 @@ probe)
 
 setup)
     args_ok "$2" "$3" "$4" || { say "bad address" >&2; exit 2; }
+    updating && { say "an update runs: try again after it" >&2; exit 1; }
+    # the links on flash lead to the files of the disk in use
+    if [ -s $CONF ] && read -r _host _port _export < $CONF && [ "$_host $_port $_export" != "$2 $3 $4" ]; then
+        say "a disk is in use: turn it off first" >&2
+        exit 1
+    fi
     stop_run
     down
     state connecting ""
@@ -344,26 +351,27 @@ setup)
     _has=$(content)
     if [ "$(cat $SYS/ro)" = 1 ]; then
         fail error "The server does not allow writing to this disk"
-        down; exit 1
+        down; start; exit 1
     fi
     if [ "$_has" = empty ] || { [ "$_has" = other ] && [ "$5" = erase ]; }; then
         _kb=$(( $(cat $SYS/size) / 2 ))
         [ $_kb -gt $MAX_KB ] && _kb=$MAX_KB
         _uuid=$(own_uuid) && "$BIN/mke2fs" -q -F -t ext4 -m 0 -L hng-net -U "$_uuid" $DEV ${_kb}k < /dev/null ||
-            { fail error "The disk could not be formatted"; down; exit 1; }
+            { fail error "The disk could not be formatted"; down; start; exit 1; }
     elif [ "$_has" != ours ]; then
         fail not-ours "The disk holds other data than this Hub's: nothing was changed"
-        down; exit 3
+        down; start; exit 3
     fi
     # icons that were uploaded before a factory reset are there again
     _again=1
-    use || { down; exit 1; }
+    use || { down; start; exit 1; }
     echo "$2 $3 $4" > $CONF.new && mv -f $CONF.new $CONF
     start
     say "the disk is in use"
     ;;
 
 off)
+    updating && { say "an update runs: try again after it" >&2; exit 1; }
     stop_run
     _left=
     if [ -e $LINK ] && healthy; then
@@ -431,7 +439,7 @@ status)
     ;;
 
 *)
-    sed -n '7,14p' "$0" >&2
+    sed -n '7,15p' "$0" >&2
     exit 2
     ;;
 esac

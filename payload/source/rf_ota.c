@@ -83,8 +83,13 @@ static bool win_want_ack(uint32_t idx, uint32_t tot_chunks) {
 }
 
 /* Large frames: what the remote of a slot did with them. One that never took any gets the small ones,
- * and a new try after OTA_WIN_LARGE_RETRY_MS (its CC2544 may have the loop by then). */
+ * and a new try after OTA_WIN_LARGE_RETRY_MS or its next version report (its CC2544 may have the
+ * loop by then: the change restarts remote_ui). */
 static uint64_t s_large_retry_ms[16];
+
+void rf_ota_remote_heard(uint8_t slot) {
+    s_large_retry_ms[slot & 0x0F] = 0;
+}
 
 static bool send_windowed(FILE *f, uint8_t target_slot, uint32_t start, uint32_t tot_chunks, uint32_t tot_bytes, bool large,
                           void (*progress)(uint32_t sent, uint32_t total), const char *label, bool *no_large,

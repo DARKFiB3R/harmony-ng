@@ -96,8 +96,9 @@ PLATFORMS = ("v4", "v4-time64")
 
 
 def add_script_folders(tar: tarfile.TarFile) -> None:
-    """Entries for scripts/ and config/ themselves: update.sh of v4.9.0 unpacks the two by name on a
-    32 MB Hub, and BusyBox tar ends with an error ("not found in archive") without them."""
+    """Entries for scripts/ and config/ themselves: update.sh of v4.1.2, v4.1.3 and v4.9.0 unpacks
+    the two by name on a 32 MB Hub, and BusyBox tar ends with an error ("not found in archive")
+    without them. Keep them while any Hub may run one of those versions."""
     for name in ("scripts", "config"):
         info = tarfile.TarInfo(name)
         info.type = tarfile.DIRTYPE

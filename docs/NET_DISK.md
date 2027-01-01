@@ -107,10 +107,11 @@ configuration with the real paths of the images.
 `POST /api/net-disk` with `{"action": "setup", "host": "...", "port": 10809, "export": "hub1"}` installs
 the package, connects, formats an **empty** disk with ext4 and moves the files. A disk that holds
 anything else is refused (state `not-ours`) until the request says `"erase": true`. `{"action": "off"}`
-brings the files back to flash and disconnects. Uploaded icons, the icons in use and plugins all come
-back, or the disk stays in use and `message` says how much room is missing (1 MB stays free). Themes and
-the icon archive come back as far as they fit; the next update or deploy installs them again. Without the
-server nothing can come back: icons and plugins are missing until the same disk is set up again. `GET
+brings the files back to flash and disconnects. Uploaded icons, the icons in use and plugins all come back, or
+the disk stays in use and `message` says how much room is missing (1 MB stays free). Themes and the icon
+archive come back as far as they fit; the next update or deploy installs them again. Without the server
+nothing can come back: icons and plugins are missing until the same disk is set up again. While a disk is in
+use, another one is refused: turn the first off. During an update both actions are refused. `GET
 /api/net-disk` shows the state. See [API.md](API.md).
 
 ## 3. How it works

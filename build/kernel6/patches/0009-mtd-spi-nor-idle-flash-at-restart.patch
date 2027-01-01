@@ -1,0 +1,21 @@
+--- a/drivers/mtd/spi-nor/core.c
++++ b/drivers/mtd/spi-nor/core.c
+@@ -3790,6 +3790,18 @@
+ {
+ 	struct spi_nor *nor = spi_mem_get_drvdata(spimem);
+ 
++	/*
++	 * Harmony Hub: the CPU boots from this flash, and the chip has no reset line. A reset during
++	 * an erase or a write leaves it busy: the boot loader cannot be read and the Hub hangs, with
++	 * its watchdog already stopped. So wait for a running erase or write to end (it holds the
++	 * lock), and keep the lock: nothing (JFFS2's garbage collection, a program that still
++	 * writes) starts another one before the reset.
++	 */
++	if (spi_nor_prep_and_lock(nor))
++		dev_warn(nor->dev, "restart without waiting for the flash\n");
++	else
++		spi_nor_wait_till_ready(nor);
++
+ 	spi_nor_restore(nor);
+ }
+ 

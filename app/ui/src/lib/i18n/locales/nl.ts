@@ -1838,6 +1838,21 @@ const nl: Catalog = {
     turned_on: 'RF-ontvanger ingeschakeld: hij start over een paar seconden.',
     receiver: 'Ontvanger',
     radio_firmware: 'Radiofirmware',
+    radio_fast: 'Snellere overdracht',
+    radio_fast_detail:
+      'Updates, afbeeldingen en apps komen sneller op een afstandsbediening met scherm, als ook de radio daarvan is aangepast.',
+    radio_fast_on: 'Aan',
+    radio_fast_off: 'Uit',
+    radio_fast_install: 'Installeren',
+    radio_fast_restore: 'Origineel terugzetten',
+    radio_fast_install_title: 'Radiofirmware aanpassen?',
+    radio_fast_restore_title: 'Originele radiofirmware terugzetten?',
+    radio_fast_message:
+      'De afstandsbedieningen en Bluetooth vallen ongeveer een minuut uit. Haal de Hub niet van de stroom. Koppelingen blijven bewaard.',
+    radio_fast_started:
+      'De radio wordt aangepast: de afstandsbedieningen zijn er over ongeveer een minuut weer.',
+    radio_fast_failed: 'De laatste aanpassing is mislukt. Probeer het opnieuw.',
+    radio_fast_unknown: 'Deze radio heeft firmware die niet kan worden aangepast.',
     hub_address: 'RF-adres van de Hub',
     pairing: 'Koppelen',
     pairing_closed: 'Gesloten',

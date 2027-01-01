@@ -1101,9 +1101,22 @@ int http_api_network_handle(int client_fd, const char *method, const char *clean
                      erase ? " erase" : "");
         else if (action && strcmp(action, "off") == 0)
             snprintf(args, sizeof(args), "%s off", net_disk_script());
+        int other = 0;   /* another disk than the one in use: net_disk.sh refuses it too */
+        if (setup && args[0]) {
+            cJSON *st = net_disk_json();
+            const char *h = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(st, "host"));
+            const char *e = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(st, "export"));
+            cJSON *p = cJSON_GetObjectItemCaseSensitive(st, "port");
+            other = h && e && p && (strcmp(h, host) != 0 || strcmp(e, name) != 0 || p->valueint != port);
+            cJSON_Delete(st);
+        }
         cJSON_Delete(params);
         if (!args[0]) {
             send_json_error(client_fd, 400, "action must be off, or setup with host, export and a port from 1 to 65535");
+        } else if (ota_update_busy()) {
+            send_json_error(client_fd, 409, "Software update in progress. Try again after it.");
+        } else if (other) {
+            send_json_error(client_fd, 409, "Another network disk is in use: turn it off first");
         } else if (bg_job_state("net_disk", &rc)) {
             send_json_error(client_fd, 409, "The network disk is being set up or turned off already");
         } else {

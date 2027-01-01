@@ -135,6 +135,7 @@ REPO=http://pkg.invalid
 TIMESTAMP=1
 HUB_UTIL='{r}/stub/hub_util'
 K6_USB_MNT='{r}/usb'
+NET_DL='{r}/tmp/netdisk/ota'
 K6_DEFER_KB=0
 K6_PF=v4
 install_room_kb() {{ _irk_kb=100; }}
@@ -431,6 +432,18 @@ echo "rc=$?"
             self.assertIn("fetch=1", out, name)
             self.assertIn(f"kernel6/{name} does not match", out)
             self.assertEqual(sorted(p.name for p in s.iterdir()), self.OLD, name)
+
+    def test_stick_system_checks_the_kernel_it_copied_from_the_network_disk(self):
+        """what that copy read came over the network once more, after the check of the download"""
+        s = self.stick_release()
+        (self.root / "tmp/netdisk/ota").mkdir(parents=True)
+        (self.root / "proc/meminfo").write_text("MemTotal: 27000 kB\n")
+        self.harness.write_text(self.harness.read_text().replace(
+            "verify_files() {\n", "verify_files() {\n  case \"$1\" in *uImage.tmp) return 1 ;; esac\n", 1))
+        out = self.run_it()
+        self.assertIn("fetch=1", out)
+        self.assertIn("does not match the signed manifest on the USB stick", out)
+        self.assertEqual(sorted(p.name for p in s.iterdir()), self.OLD)
 
     def test_stick_system_without_room_stops(self):
         """more than the image itself: 1 MB stays free on the stick"""
@@ -1874,6 +1887,33 @@ class DoApplyKernel6(unittest.TestCase):
                 self.assertFalse((root.parent / "rootfs.sqfs.new").exists())
                 self.assertTrue(root.exists(), "the root of the kernel in flash stays")
                 self.assertEqual(root.read_bytes(), waiting)
+
+    def test_rc_sh_turns_the_watermark_boost_off(self):
+        """A 32 MB Hub hung with the boost on, also in the middle of an update (PR #1460)"""
+        text = (REPO_DIR / "build" / "kernel6" / "rc.sh").read_text()
+        self.assertRegex(text, r"(?m)^echo 0 > /proc/sys/vm/watermark_boost_factor$")
+
+    def test_scripts_of_an_archive_without_folder_entries(self):
+        """BusyBox tar ends with an error for a name that no entry of the archive has (GNU tar accepts a folder's)"""
+        func = re.search(r"^unpack_scripts\(\) \{.*?^\}", SCRIPT.read_text(), re.M | re.S).group(0)
+        with tempfile.TemporaryDirectory() as d:
+            for f in ("scripts/a.sh", "config/ca", "bin/hub_rf"):
+                (pathlib.Path(d) / f).parent.mkdir()
+                (pathlib.Path(d) / f).write_text(f)
+            (pathlib.Path(d) / "out").mkdir()
+            subprocess.run(["tar", "-czf", "a.tgz", "scripts/a.sh", "config/ca", "bin/hub_rf"], cwd=d, check=True)
+            bb_tar = """bb_tar() {
+  command tar "$@" || return 1
+  [ "$1" = -xzf ] || return 0
+  _a=$2; shift 4
+  for _n in "$@"; do command tar -tzf "$_a" | grep -qx "$_n/*" || return 1; done
+}
+TAR=bb_tar
+"""
+            r = subprocess.run(["sh", "-c", f"{bb_tar}{func}\n"
+                                "bb_tar -xzf a.tgz -C out scripts && exit 9\nunpack_scripts a.tgz out"], cwd=d)
+            self.assertEqual(r.returncode, 0)
+            self.assertEqual(sorted(p.name for p in (pathlib.Path(d) / "out").rglob("*") if p.is_file()), ["a.sh", "ca"])
 
     def test_low_ram_prefers_scripts_tar_gz_over_hub_ota(self):
         """When scripts.tar.gz is in the manifest, low-RAM modular updates skip the large hub_ota.tar.gz"""

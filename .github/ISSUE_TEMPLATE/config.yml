@@ -1,8 +1,14 @@
 blank_issues_enabled: false
 contact_links:
+  - name: Feature request or idea
+    url: https://github.com/Harmony-NG/harmony-ng/discussions/categories/ideas
+    about: Post feature requests and ideas in Discussions, Ideas.
   - name: Question or help with a setup
     url: https://github.com/Harmony-NG/harmony-ng/discussions/categories/q-a
     about: Ask in Discussions, Q&A. Other users can answer there too.
+  - name: General discussion
+    url: https://github.com/Harmony-NG/harmony-ng/discussions
+    about: Use Discussions for feedback, ideas, and everything that is not a bug.
   - name: Chat on Discord
     url: https://discord.gg/jRBYkZa4sG
     about: For quick questions and talk with the team and other users.

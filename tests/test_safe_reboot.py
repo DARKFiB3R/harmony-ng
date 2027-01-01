@@ -46,9 +46,22 @@ class SafeReboot(unittest.TestCase):
         self.stub = base / "stub"
         self.stub.mkdir()
         (self.root / "tmp").mkdir(parents=True)
+        self.mount_log = base / "mount_log"
+        self.kill_log = base / "kill_log"
+        self.busy_mounts = base / "busy_mounts"
         for name in STUBS:
             p = self.stub / name
-            p.write_text("#!/bin/sh\nexit 0\n")
+            if name == "mount":
+                p.write_text(
+                    "#!/bin/sh\n"
+                    f"echo \"$*\" >> '{self.mount_log}'\n"
+                    f"if [ -f '{self.busy_mounts}' ]; then\n"
+                    f"  for _m in \"$@\"; do grep -qxF -- \"$_m\" '{self.busy_mounts}' && exit 32; done\n"
+                    "fi\n"
+                    "exit 0\n"
+                )
+            else:
+                p.write_text("#!/bin/sh\nexit 0\n")
             p.chmod(0o755)
         self.at_reboot = base / "at_reboot"
         reboot = self.stub / "reboot"
@@ -67,6 +80,18 @@ class SafeReboot(unittest.TestCase):
             except OSError:
                 pass
         self.tmp.cleanup()
+
+    def write_proc(self, mounts: list[str], mtd: list[str] | None = None,
+                   gc_threads: dict[int, str] | None = None) -> None:
+        proc = self.root / "proc"
+        proc.mkdir(parents=True, exist_ok=True)
+        (proc / "mounts").write_text("\n".join(mounts) + "\n")
+        if mtd is not None:
+            (proc / "mtd").write_text("\n".join(mtd) + "\n")
+        for pid, name in (gc_threads or {}).items():
+            d = proc / str(pid)
+            d.mkdir(parents=True, exist_ok=True)
+            (d / "stat").write_text(f"{pid} ({name}) S 2 0 0 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 0 0 0\n")
 
     def start_supervisor(self) -> int:
         """Start a detached loop shaped like the init.sh supervisors and record its pid."""
@@ -88,9 +113,21 @@ class SafeReboot(unittest.TestCase):
             f.write(f"{pid}\n")
         return pid
 
-    def run_script(self, *args: str) -> int:
+    def run_script(self, *args: str, fake_proc: bool = False) -> int:
         text = SCRIPT.read_text()
-        text = re.sub(r"(?<![\w./$-])/(" + DEVICE_DIRS + r")/", lambda m: f"{self.root}/{m.group(1)}/", text)
+        dirs = DEVICE_DIRS + ("|proc" if fake_proc else "")
+        text = re.sub(r"(?<![\w./$-])/(" + dirs + r")/", lambda m: f"{self.root}/{m.group(1)}/", text)
+        if fake_proc:
+            shim = (
+                "kill() {\n"
+                f"  echo \"$*\" >> '{self.kill_log}'\n"
+                "  if [ \"$1\" = \"-9\" ] && [ -n \"$2\" ]; then\n"
+                f"    rm -f '{self.root}/proc/'\"$2\"'/stat'\n"
+                "  fi\n"
+                "  return 0\n"
+                "}\n"
+            )
+            text = text.replace("#!/bin/sh\n", "#!/bin/sh\n" + shim, 1)
         script = pathlib.Path(self.tmp.name) / "safe_reboot.sh"
         script.write_text(text)
         env = dict(os.environ, PATH=f"{self.stub}:/usr/bin:/bin")
@@ -186,6 +223,77 @@ class SafeReboot(unittest.TestCase):
         self.run_script()
         self.assertFalse(log.exists())
         self.assertTrue(self.at_reboot.exists())
+
+    def test_618_overlay_remounts_and_stops_busy_jffs2_gc(self):
+        self.write_proc(
+            mounts=[
+                "mtd:data /overlay jffs2 rw,relatime 0 0",
+                "mtd:data /cache jffs2 rw,relatime 0 0",
+                "mtd:ro /rom jffs2 ro,relatime 0 0",
+                "overlay / overlay rw,lowerdir=/rom,upperdir=/overlay/upper,workdir=/overlay/work 0 0",
+            ],
+            mtd=[
+                "dev:    size   erasesize  name",
+                'mtd6: 009f0000 00010000 "data"',
+                'mtd9: 00010000 00010000 "state"',
+            ],
+            gc_threads={57: "jffs2_gcd_mtd6", 58: "jffs2_gcd_mtd9"},
+        )
+        self.busy_mounts.write_text("/\n/overlay\n/cache\n")
+        self.run_script(fake_proc=True)
+        self.assertTrue(self.at_reboot.exists())
+        mounts = self.mount_log.read_text().splitlines()
+        self.assertEqual(mounts, [
+            "-o remount,ro /",
+            "-o remount,ro /overlay",
+            "-o remount,ro /cache",
+        ])
+        kills = self.kill_log.read_text().splitlines()
+        self.assertEqual(kills, ["-9 57"])
+        self.assertFalse((self.root / "proc/57/stat").exists())
+        self.assertTrue((self.root / "proc/58/stat").exists())
+
+    def test_618_usb_stick_remounts_flash_and_usb(self):
+        self.write_proc(
+            mounts=[
+                "mtd:data /flash jffs2 rw,relatime 0 0",
+                "/dev/sda1 /usb ext4 rw,relatime 0 0",
+                "overlay / overlay rw,lowerdir=/rom,upperdir=/usb/data/upper,workdir=/usb/data/work 0 0",
+            ],
+            mtd=[
+                "dev:    size   erasesize  name",
+                'mtd6: 009f0000 00010000 "data"',
+            ],
+            gc_threads={57: "jffs2_gcd_mtd6"},
+        )
+        self.busy_mounts.write_text("/\n/usb\n")
+        self.run_script(fake_proc=True)
+        self.assertTrue(self.at_reboot.exists())
+        self.assertEqual(self.mount_log.read_text().splitlines(), [
+            "-o remount,ro /",
+            "-o remount,ro /flash",
+            "-o remount,ro /usb",
+        ])
+        self.assertFalse(self.kill_log.exists(), "free jffs2 /flash remounted cleanly; GC need not be killed")
+        self.assertTrue((self.root / "proc/57/stat").exists())
+
+    def test_stock_2631_remounts_mnt_data_and_cache(self):
+        self.write_proc(
+            mounts=[
+                "/dev/mtdblock6 /mnt/data jffs2 rw 0 0",
+                "/dev/mtdblock7 /cache jffs2 rw 0 0",
+                "none / unionfs rw,dirs=/mnt/data=rw:/mnt/root=ro 0 0",
+            ],
+            gc_threads={57: "jffs2_gcd_mtd6"},
+        )
+        self.busy_mounts.write_text("/mnt/data\n")
+        self.run_script(fake_proc=True)
+        self.assertTrue(self.at_reboot.exists())
+        self.assertEqual(self.mount_log.read_text().splitlines(), [
+            "-o remount,ro /mnt/data",
+            "-o remount,ro /cache",
+        ])
+        self.assertFalse(self.kill_log.exists(), "stock unionfs layout does not kill jffs2_gcd")
 
 
 if __name__ == "__main__":

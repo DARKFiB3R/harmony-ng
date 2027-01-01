@@ -28,7 +28,7 @@ for f in "$REPO_ROOT"/payload/source/remote/*.c; do
 done
 build_test -Wall -O2 -I"$REPO_ROOT/payload/source" -I"$REPO_ROOT/payload/source/remote" -o "$BUILD_DIR/test_remote_crash_handler" \
     "$SCRIPT_DIR/test_remote_crash_handler.c" "${CRASH_SRCS[@]}" \
-    "$REPO_ROOT"/payload/source/{remote_stock_icons,mfg_id,cJSON,sha256,timezone_db,remote_plugin_pkg}.c \
+    "$REPO_ROOT"/payload/source/{cc2544_fw,remote_stock_icons,mfg_id,cJSON,sha256,timezone_db,remote_plugin_pkg}.c \
     -Wl,--wrap=fopen,--wrap=localtime,--wrap=system -lpthread -lm
 CRASH_DIR="$(mktemp -d /tmp/hng_crash.XXXXXX)"
 HARMONY_MOCK_DIR="$CRASH_DIR" LD_PRELOAD="$BUILD_DIR/libmock_hardware.so" "$BUILD_DIR/test_remote_crash_handler"
@@ -229,6 +229,9 @@ rm -rf "$CLOCK_FORMAT_DIR"
 
 # The radio firmware change that the remote makes itself (Settings > System > Faster radio)
 python3 "$SCRIPT_DIR/test_cc2544_header.py"
+build_test -Wall -O2 -DCC2544_FW_TEST -Wl,--wrap=write -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_cc2544_fw" \
+    "$SCRIPT_DIR/test_cc2544_fw.c" "$REPO_ROOT"/payload/source/{cc2544_fw,sha256}.c
+"$BUILD_DIR/test_cc2544_fw"
 
 # Linux 6.18 remote without remote_ui: BusyBox feeds the hardware watchdog
 python3 "$SCRIPT_DIR/test_remote_rcs_watchdog.py"

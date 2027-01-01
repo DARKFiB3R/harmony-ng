@@ -25,6 +25,8 @@
 volatile bool g_running = true;
 /* POST /api/rf/restart: exit once idle, init.sh starts hub_rf again */
 volatile bool g_restart_requested = false;
+int g_radio_fw_result = 0;
+int g_radio_fw_pending = -1;
 int g_rf_fd = -1;
 pthread_mutex_t g_rf_mutex = PTHREAD_MUTEX_INITIALIZER;
 uint8_t g_paired_addr[4] = {0};

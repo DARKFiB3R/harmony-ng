@@ -1848,6 +1848,21 @@ const fr: Catalog = {
     turned_on: 'Récepteur RF activé : il démarre dans quelques secondes.',
     receiver: 'Récepteur',
     radio_firmware: 'Firmware radio',
+    radio_fast: 'Transferts plus rapides',
+    radio_fast_detail:
+      'Les mises à jour, images et apps arrivent plus vite sur une télécommande à écran, si sa radio est modifiée aussi.',
+    radio_fast_on: 'Activé',
+    radio_fast_off: 'Désactivé',
+    radio_fast_install: 'Installer',
+    radio_fast_restore: 'Restaurer l’original',
+    radio_fast_install_title: 'Modifier le firmware radio ?',
+    radio_fast_restore_title: 'Remettre le firmware radio d’origine ?',
+    radio_fast_message:
+      'Les télécommandes et le Bluetooth s’arrêtent environ une minute. Ne débranchez pas le Hub. Les appairages sont conservés.',
+    radio_fast_started:
+      'La radio est en cours de modification : les télécommandes reviennent dans environ une minute.',
+    radio_fast_failed: 'La dernière modification a échoué. Réessayez.',
+    radio_fast_unknown: 'Cette radio a un firmware qui ne peut pas être modifié.',
     hub_address: 'Adresse RF du Hub',
     pairing: 'Appairage',
     pairing_closed: 'Fermé',
