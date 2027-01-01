@@ -294,6 +294,7 @@ All application messages are encapsulated in the payload section of Report `0x12
 | `0x51` | `RF_MSG_FETCH` | Remote -> Hub | Empty, never answered: fetches a frame the Hub has queued (see `RF_MSG_BUTTON_PRESS`) |
 | `0x52` | `RF_MSG_DEV_GROUP` | Hub -> Remote | A group of the device list: its name, its icon and its devices (ACK'd); only to remotes that report `RF_CAP13_DEV_GROUPS` in `VERSION_REPORT` `payload[13]` |
 | `0x53` | `RF_MSG_ACT_SWIPE_ORDER` | Hub -> Remote | Custom activity swipe order (ACK'd); only to remotes reporting `RF_CAP13_ACT_SWIPE_ORDER` |
+| `0x54` | `RF_MSG_TILE_STYLE` | Both | The home grid's tile adjustments; from the Hub (ACK'd) only to remotes reporting `RF_CAP13_HOME_TILES` |
 
 The remote sets no ACK request flag on `RF_MSG_BATTERY_STATUS`, `RF_MSG_REMOTE_CONFIG_BACKUP`, `RF_MSG_VERSION_REPORT`, `RF_MSG_UNIT_ID` and `RF_MSG_OTA_REQUEST`; the Hub answers each of them with `RF_MSG_ACK` all the same (not the first two while an RF OTA runs).
 
@@ -411,7 +412,8 @@ The remote sets no ACK request flag on `RF_MSG_BATTERY_STATUS`, `RF_MSG_REMOTE_C
   `0x01` (`RF_CAP13_OPEN_PAGE`) takes `RF_MSG_OPEN_PAGE`; `0x02` (`RF_CAP13_TOUCH_KEYS`) takes
   `RF_MSG_TOUCH_KEY_BIND` and sends the keys `0x0FFB` and `0x0FFC`; `0x04` (`RF_CAP13_DEV_GROUPS`) takes
   `RF_MSG_DEV_GROUP` and knows `RF_ACT_FLAG_HIDDEN` of `RF_MSG_ACT_FLAGS`. `0x08`
-  (`RF_CAP13_ACT_SWIPE_ORDER`) takes `RF_MSG_ACT_SWIPE_ORDER`. An update that brings one of them makes the Hub push again.
+  (`RF_CAP13_ACT_SWIPE_ORDER`) takes `RF_MSG_ACT_SWIPE_ORDER`; `0x10` (`RF_CAP13_HOME_TILES`) takes `RF_MSG_TILE_STYLE` and the
+  grid size and footer in `payload[22]` of `RF_MSG_SETTINGS_PUSH`. An update that brings one of them makes the Hub push again.
 
 The remote sends this report when its link first comes up, every 24 hours, and before each full config request, so a Hub that restarted learns the capabilities before it builds the push. The Hub keeps them in `/data/harmony/remote_slot<N>_version.json` (`caps`, and `caps9`, `caps13`, `plugin_api`, `theme_api` and `max_activities` when they are not 0). A remote drops frame types it doesn't know without an ACK, so the Hub must not send newer frame types to a remote that doesn't report them. The config push depends on the capabilities (Warmup steps, Help keys, device-page icons, Home Assistant pages): when a known remote reports other capabilities (`caps`, or `RF_CAP9_DEVICE_ICONS`, `RF_CAP9_HA_LIGHT_COLOR`, `RF_CAP9_HA_OWN_ORDER` or `RF_CAP9_HA_CLIMATE` of `caps9`, or `RF_CAP13_OPEN_PAGE`, `RF_CAP13_TOUCH_KEYS`, `RF_CAP13_DEV_GROUPS` or `RF_CAP13_ACT_SWIPE_ORDER` of `caps13`, or another number of activities, `0` as 24) with the current config version (an update, or `init.sh` falling back to `remote_ui.bak`), the Hub raises its config version, so the remote asks for a new push. An update of the Hub that pushes something new about the same settings raises it too: `hub_rf` keeps the number `RF_PUSH_REVISION` (`rf_config_push.h`) behind the config version in `/data/harmony/config_version` and raises the version once at its start when that number is another one or missing.
 
@@ -560,6 +562,13 @@ Only sent to remotes reporting `RF_CAP13_ACT_SWIPE_ORDER` (bit `0x08` in VERSION
 - `payload[1]`: Three page IDs in bits 0..1, 2..3 and 4..5 in swipe order. The IDs are
   `0` for commands, `1` for number pad and `2` for favourites. Each must occur exactly once.
   A new activity list clears any previous order, and missing, invalid or explicitly default orders use the theme’s default navigation.
+
+#### `RF_MSG_TILE_STYLE` (`0x54`)
+- `payload[0..3]`: `tileStyle` of the remote's settings (docs/API.md 7.4), 31 bits, little-endian; `0` for none
+
+Hub -> remote, ACK'd, before a `RF_MSG_SETTINGS_PUSH`, which saves it with the other settings; only to remotes
+that report `RF_CAP13_HOME_TILES`, and only when the slot has a `tileStyle`. Remote -> Hub after each
+`RF_MSG_REMOTE_CONFIG_BACKUP`, without an ACK.
 
 #### `RF_MSG_CONFIRM_KEY` (`0x36`)
 Hub -> remote, in the config push after `RF_MSG_ACT_FLAGS`; only to remotes that report
@@ -769,7 +778,12 @@ Hub -> remote, 25 bytes, ACK'd; built by `rf_build_settings_push()` (`rf_sync.c`
 - `payload[19]`: Debug Logging (`1` on, `2` off)
 - `payload[20]`: Language (`0` en, `1` de, `2` fr, `3` nl, `4` es, `5` it, `6` he)
 - `payload[21]`: Theme (`1` classic, `2` dark, `3` light, `4` colourful, `5` aurora, `6` dusk, `7` tide). Zero and unknown IDs keep the remote's choice, and so does the ID of a theme the remote does not have (Dark and Light are catalog packages).
-- `payload[22]`: Home layout (`1` the theme's, `2` list, `3` grid, `4` carousel; `0` keeps the remote's choice)
+- `payload[22]`: Home layout (`1` the theme's, `2` list, `3` grid, `4` carousel; `0` keeps the remote's choice).
+  To a remote that reports `RF_CAP13_HOME_TILES` codes 5–196 also carry the grid size and the footer,
+  `rf_home_options()` (rf_proto.h): the layout ID plus `4 × (1 + pair)`. `gridSize` (columns × rows) is
+  0 (the theme's), 1 (1 × 2), 2 (1 × 3), 3 (2 × 3), 4 (3 × 5), 5 (1 × 1), 6 (2 × 2), 7 (2 × 4), 8 (1 × 4),
+  9 (1 × 5), 10 (2 × 1), 11 (2 × 5), 12 (3 × 1), 13 (3 × 2), 14 (3 × 3) or 15 (3 × 4); `homeFooter` is 0
+  (the theme's), 1 (show) or 2 (hide). Codes 1–4 leave both as they are.
 - `payload[23]`: Navigation keys (`RF_NAV_KEYS_*`): `0` none, `1` the default keys in every
   activity (the former Physical Button Nav switch), `2` per activity, from `RF_MSG_ACT_FLAGS`. The
   Hub sends `2` when the slot's map has `navKeys` and the remote reports `RF_CAP_NAV_KEYS`, else

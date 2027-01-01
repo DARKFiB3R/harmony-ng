@@ -8,6 +8,18 @@ import {
 } from './remote-config';
 
 describe('remote-config', () => {
+  it('round trips home tiles and rejects unknown presets', () => {
+    const config = { gridSize: 4, homeFooter: 2, tileStyle: 0x5765ca0d };
+    expect(remoteConfigBody({}, readRemoteSettings(config), 1)).toMatchObject(config);
+    expect(
+      readRemoteSettings({ gridSize: 16, homeFooter: -1, tileStyle: 0x80000000 }),
+    ).toMatchObject({
+      gridSize: 0,
+      homeFooter: 0,
+      tileStyle: 0,
+    });
+  });
+
   it('reads the settings a Hub stored under their camelCase names', () => {
     expect(readRemoteSettings(remoteConfigFixture)).toEqual({
       language: 'fr',
@@ -22,6 +34,9 @@ describe('remote-config', () => {
       nightEnd: 12,
       theme: 'colourful',
       layout: 'grid',
+      gridSize: 0,
+      homeFooter: 0,
+      tileStyle: 0,
       fontSize: 'normal',
       touchEnabled: true,
       capButtonsEnabled: true,

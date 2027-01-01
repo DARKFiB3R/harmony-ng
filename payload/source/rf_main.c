@@ -406,6 +406,10 @@ static void handle_rf_frame_body(const rf_frame_t *f) {
             break;
         }
 
+        case RF_MSG_TILE_STYLE:
+            save_remote_tile_style(f->dev_slot & 0x0F, rf_tile_style_get(f->payload));
+            break;
+
         case RF_MSG_REMOTE_CONFIG_BACKUP: {
             uint8_t slot = f->dev_slot & 0x0F;
             if (slot < 1 || slot > MAX_PAIRED_REMOTES) slot = 1;
@@ -458,7 +462,8 @@ static void handle_rf_frame_body(const rf_frame_t *f) {
                                   (RF_CAP9_DEVICE_ICONS | RF_CAP9_HA_LIGHT_COLOR | RF_CAP9_HA_OWN_ORDER |
                                    RF_CAP9_HA_CLIMATE | RF_CAP9_ACT_PAGES | RF_CAP9_ACT_APPS)) ||
                                  ((g_remote_versions[idx].caps13 ^ caps13) &
-                                  (RF_CAP13_OPEN_PAGE | RF_CAP13_TOUCH_KEYS | RF_CAP13_DEV_GROUPS | RF_CAP13_ACT_SWIPE_ORDER))) &&
+                                  (RF_CAP13_OPEN_PAGE | RF_CAP13_TOUCH_KEYS | RF_CAP13_DEV_GROUPS | RF_CAP13_ACT_SWIPE_ORDER |
+                                   RF_CAP13_HOME_TILES))) &&
                                 strcmp(g_remote_versions[idx].sw_version, "unknown") != 0;
             snprintf(g_remote_versions[idx].sw_version, sizeof(g_remote_versions[idx].sw_version), "%s", new_ver);
             /* the version the last RF update sent counts while the report matches its first three

@@ -43,6 +43,7 @@ const char *fb_fit_text_aa(char *out, size_t size, const char *text, const font_
  * Only last_face may truncate or break a word. Both buffers are size bytes. */
 int fb_split_text(char *first, char *second, size_t size, const char *text,
                   const font_aa_t *font, int max_w, bool last_face);
+void fb_draw_text_double(int x, int y, const char *text, uint16_t fg_color, const font_aa_t *font);
 void fb_draw_text_aa(int x, int y, const char *text, uint16_t fg_color, const font_aa_t *font);
 /* The icon is sampled after a cache hit or decode. No extra file access. */
 /* An independent copy for a moving mark. The caller frees it. */
@@ -52,6 +53,7 @@ bool fb_activity_icon(int x, int y, int size, const char *path, bool hero);
 bool blit_png_file(int dst_x, int dst_y, int target_w, int target_h, const char *filepath);
 /* Optionally fits the visible content of a transparent image inside the requested box. */
 bool blit_png_logo(int x, int y, int w, int h, const char *path, bool fit, bool outline);
+bool blit_tile_logo(int x, int y, int w, int h, int ix, int iy, int size, const char *path, bool outline);
 /* Tint monochrome category art while preserving alpha; coloured artwork is unchanged. */
 bool blit_png_file_tinted(int x, int y, int w, int h, const char *path, uint16_t colour);
 /* The icon greyed and faded: a device that is switched off (a Home Assistant light) */

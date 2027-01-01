@@ -55,7 +55,7 @@ static void *radio_worker(void *arg) {
         if (n <= 0) break;
         if (n == 1) s_marks++;
         if (n >= 30 && buf[0] == 0x12) {
-            if ((buf[3] == RF_MSG_ACT_FLAGS || buf[3] == RF_MSG_SETTINGS_PUSH) && s_seen_count < MAX_SEEN) {
+            if ((buf[3] == RF_MSG_ACT_FLAGS || buf[3] == RF_MSG_SETTINGS_PUSH || buf[3] == RF_MSG_TILE_STYLE) && s_seen_count < MAX_SEEN) {
                 seen_t *s = &s_seen[s_seen_count++];
                 s->slot = buf[1] & 0x0F;
                 s->msg = buf[3];
@@ -119,6 +119,12 @@ static const seen_t *act_flags(int slot, const char *ctx) {
 static const seen_t *settings_push(int slot) {
     for (int i = 0; i < s_seen_count; i++)
         if (s_seen[i].slot == slot && s_seen[i].msg == RF_MSG_SETTINGS_PUSH) return &s_seen[i];
+    return NULL;
+}
+
+static const seen_t *tile_style(int slot) {
+    for (int i = 0; i < s_seen_count; i++)
+        if (s_seen[i].slot == slot && s_seen[i].msg == RF_MSG_TILE_STYLE) return &s_seen[i];
     return NULL;
 }
 
@@ -222,6 +228,7 @@ int main(void) {
     }
     g_remote_versions[0].caps = RF_CAP_LONG_NAMES | RF_CAP_ACT_UI_OPTS | RF_CAP_NAV_KEYS;
     g_remote_versions[1].caps = RF_CAP_LONG_NAMES;
+    g_remote_versions[1].caps13 = g_remote_versions[2].caps13 = RF_CAP13_HOME_TILES;
     g_remote_versions[2].caps = RF_CAP_LONG_NAMES | RF_CAP_ACT_UI_OPTS | RF_CAP_NAV_KEYS;
     g_has_paired_device = true;
     g_remote_slot = 1;
@@ -261,6 +268,31 @@ int main(void) {
     set2 = settings_push(2);
     CHECK(set2 && set2->p[23] == RF_NAV_KEYS_NONE && set2->p[22] == rf_layout_id("grid"),
           "settings push: a map without keys sends RF_NAV_KEYS_NONE and keeps the chosen layout");
+
+    write_file("/data/harmony/remote_slot2_config.json", "{\"layout\":\"grid\",\"gridSize\":4,\"homeFooter\":1}");
+    run_push();
+    set2 = settings_push(2);
+    CHECK(set2 && set2->p[22] == rf_home_options(rf_layout_id("grid"), RF_GRID_3X5, RF_FOOTER_SHOW),
+          "a saved 3 x 5 grid and visible footer reach the slot on config push");
+
+    CHECK(!tile_style(2), "no tile adjustments stored: no RF_MSG_TILE_STYLE");
+
+    /* The app can edit just the adjustments of a theme's own grid */
+    write_file("/data/harmony/remote_slot2_config.json", "{\"layout\":\"grid\",\"tileStyle\":2147483647}");
+    run_push();
+    set2 = settings_push(2);
+    const seen_t *style = tile_style(2);
+    CHECK(set2 && set2->p[22] == rf_layout_id("grid") && style && style < set2 && rf_tile_style_get(style->p) == 0x7fffffff,
+          "the tile adjustments go in RF_MSG_TILE_STYLE before the settings push that saves them");
+
+    /* A remote without RF_CAP13_HOME_TILES: the plain layout, and no message it would drop */
+    g_remote_versions[1].caps13 = 0;
+    write_file("/data/harmony/remote_slot2_config.json", "{\"layout\":\"grid\",\"gridSize\":4,\"homeFooter\":1,\"tileStyle\":33000}");
+    run_push();
+    set2 = settings_push(2);
+    CHECK(set2 && set2->p[22] == rf_layout_id("grid") && !tile_style(2),
+          "an older remote gets its layout alone");
+    g_remote_versions[1].caps13 = RF_CAP13_HOME_TILES;
 
     rf_frame_t f;
     int modes[] = {0, 1, 2, 3, -1};
@@ -367,7 +399,8 @@ int main(void) {
     cJSON_Delete(j);
 
     v0 = g_config_version;
-    const char *post = "{\"touchEnabled\":false,\"layout\":\"grid\",\"physicalNavEnabled\":true}";
+    const char *post = "{\"touchEnabled\":false,\"layout\":\"grid\",\"gridSize\":2,\"homeFooter\":2,"
+                       "\"tileStyle\":2109734847,\"physicalNavEnabled\":true}";
     char req[512];
     snprintf(req, sizeof(req), "POST /api/rf/remote-config?slot=3 HTTP/1.1\r\nHost: x\r\nContent-Length: %zu\r\n\r\n%s",
              strlen(post), post);
@@ -382,6 +415,9 @@ int main(void) {
           "POST: no physicalNav field is stored, the chosen layout is kept");
     st = api_body("GET /api/rf/remote-config?slot=3 HTTP/1.1\r\nHost: x\r\n\r\n", body, sizeof(body));
     j = cJSON_Parse(body);
+    CHECK(cJSON_GetNumberValue(cJSON_GetObjectItem(j, "gridSize")) == RF_GRID_1X3 &&
+          cJSON_GetNumberValue(cJSON_GetObjectItem(j, "homeFooter")) == RF_FOOTER_HIDE,
+          "a POST stores the grid and footer next to navigation keys");
     CHECK(cJSON_IsTrue(cJSON_GetObjectItem(j, "navKeysActive")), "GET after the POST: navKeysActive true");
     cJSON_Delete(j);
 
@@ -530,6 +566,7 @@ int main(void) {
             { "{\"brightness\":4}", "\"btnBacklightLevel\":\t2", 2 },
             { "{\"brightness\":4,\"btn_backlight_level\":4}", "\"btnBacklightLevel\":\t4", 4 },
             { "{\"brightness\":4,\"btnBacklightLevel\":9}", "\"btnBacklightLevel\":\t5", 5 },
+            { "{\"layout\":\"grid\",\"gridSize\":2,\"homeFooter\":2,\"tileStyle\":2109734847}", "\"tileStyle\":\t2109734847", 5 },
         };
         write_file("/data/harmony/remote_slot3_config.json", "{\"layout\": \"grid\"}");
         for (size_t i = 0; i < sizeof(kl) / sizeof(kl[0]); i++) {
@@ -542,6 +579,11 @@ int main(void) {
             int got = sent ? (sent->p[24] >> 4) & 7 : -1;
             if (got != kl[i].level) printf("    sent level %d\n", got);
             CHECK(st == 200 && file_has("/data/harmony/remote_slot3_config.json", kl[i].stored) && got == kl[i].level, kl[i].body);
+            if (!strstr(kl[i].body, "tileStyle")) continue;
+            const seen_t *tiles = tile_style(3);
+            CHECK(tiles && tiles < sent && rf_tile_style_get(tiles->p) == 2109734847 &&
+                  sent->p[22] == rf_home_options(rf_layout_id("grid"), RF_GRID_1X3, RF_FOOTER_HIDE),
+                  "a POST sends the tile adjustments, then the grid and footer with the settings");
         }
         s_stop = 1;
         shutdown(sv[0], SHUT_RDWR);

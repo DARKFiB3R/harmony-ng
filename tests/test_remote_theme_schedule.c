@@ -193,6 +193,7 @@ int main(void) {
     unsigned char frame[32];
     assert(read(pipefd[0], frame, sizeof(frame)) == 32);
     assert(frame[5] == RF_MSG_REMOTE_CONFIG_BACKUP && frame[7 + 20] == rf_theme_id("classic"));
+    assert(read(pipefd[0], frame, sizeof(frame)) == 32 && frame[5] == RF_MSG_TILE_STYLE);
     /* Colour choices keep the same frame shape and the first four IDs.
        A scheduled visual switch still backs up the manual colour. */
     const char *names[] = { "classic", "dark", "light", "colourful", "aurora", "dusk", "tide" };
@@ -203,6 +204,7 @@ int main(void) {
         send_remote_config_backup_rf();
         assert(read(pipefd[0], frame, sizeof(frame)) == 32);
         assert(frame[5] == RF_MSG_REMOTE_CONFIG_BACKUP && frame[7 + 20] == i + 1);
+        assert(read(pipefd[0], frame, sizeof(frame)) == 32 && frame[5] == RF_MSG_TILE_STYLE);
     }
     assert(!rf_theme_name(0) && !rf_theme_name(8) && !rf_theme_name(255) && !rf_theme_id("custom"));
     close(pipefd[0]);

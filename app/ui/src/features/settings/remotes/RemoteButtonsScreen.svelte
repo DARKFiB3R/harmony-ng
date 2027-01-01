@@ -713,6 +713,9 @@
       <RemoteSettings
         remote={remote!}
         bind:edited={settings}
+        config={shownConfig}
+        remoteMap={draft}
+        {loadRenderer}
         disabled={saving}
         bind:map={() => (hasLists ? draft : null), (map) => (draft = map)}
         {activities}

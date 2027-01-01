@@ -34,6 +34,29 @@ const canvas = { getContext() { return ctx; } };
 const draw = view => render(renderer, canvas, { view, active: '1', layout: 'list' });
 const hit = y => hitTest(renderer, 120, y);
 
+// The settings picker uses this same canvas before a config is sent to the Hub.
+const grids = [
+  [2, 3], [1, 2], [1, 3], [2, 3], [3, 5], [1, 1], [2, 2], [2, 4],
+  [1, 4], [1, 5], [2, 1], [2, 5], [3, 1], [3, 2], [3, 3], [3, 4],
+];
+for (const [gridSize, [cols, rows]] of grids.entries()) {
+  for (const homeFooter of [1, 2]) {
+    const state = { view: 'activities', layout: 'grid', gridSize, homeFooter };
+    const frame = render(renderer, canvas, state);
+    assert.equal(frame.homePageSize, cols * rows);
+    assert.equal(frame.footerVisible, homeFooter === 1);
+    assert.deepEqual(hitTest(renderer, 22, 60), { activity: '1' });
+    if (cols * rows === 1) {
+      render(renderer, canvas, { ...state, select: 1, listTop: homeFooter === 1 ? 258 : -1 });
+      assert.deepEqual(hitTest(renderer, 120, 140), { activity: '2' });
+    } else {
+      const x = cols === 1 ? 22 : cols === 2 ? 175 : 115;
+      const y = cols === 1 ? 60 + Math.floor((homeFooter === 1 ? 258 : 270) / rows) : 60;
+      assert.deepEqual(hitTest(renderer, x, y), { activity: '2' });
+    }
+  }
+}
+
 assert.equal(draw('activities').homePageSize, 5);
 assert.deepEqual(hit(60), { activity: '1' });
 assert.deepEqual(hit(115), { activity: '2' });

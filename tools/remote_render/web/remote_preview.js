@@ -31,6 +31,28 @@ export function loadHubRenderer(hubBaseUrl = '') {
   return hubRenderer;
 }
 
+// Optional USB snapshot, isolated from the shared renderer and other paired slots.
+export async function loadSlotAssets(slot) {
+  if (!Number.isInteger(slot) || slot < 1 || slot > 6) return null;
+  try {
+    const tar = await fetchTar(new URL(`themes/slot-${slot}.tar${VERSION}`, import.meta.url).href);
+    const module = await loadRenderer();
+    try {
+      writeTar(module, await fetchTar('/api/icons/archive'), STOCK_ASSET_DIR, 1);
+    } catch {
+      // Keep the handset's own custom images even when the stock archive is unavailable.
+    }
+    writeTar(module, tar, '/data');
+    const theme = module.FS.readFile(ROOT + '/data/preview-theme', { encoding: 'utf8' }).trim();
+    if (!/^[A-Za-z0-9_-]{1,31}$/.test(theme)) return null;
+    module.FS.stat(ROOT + '/data/themes/' + theme + '/theme.json');
+    return { module, theme };
+  } catch (error) {
+    console.warn('Remote preview: slot package could not be loaded', error);
+    return null;
+  }
+}
+
 // The activity ID as the remote stores it: the RF frame keeps 3 characters of short IDs
 // and 8 of longer ones
 export function remoteActivityId(id) {
@@ -193,7 +215,7 @@ export function writeTar(module, buffer, prefix = '', strip = 0) {
     longName = '';
     if (type !== '0' && type !== '\0') continue;
     const parts = full.replace(/^\.\//, '').split('/').filter(Boolean).slice(strip);
-    if (!parts.length) continue;
+    if (!parts.length || parts.some(part => part === '..')) continue;
     const path = `${ROOT}${prefix}/${parts.join('/')}`;
     module.FS.mkdirTree(path.substring(0, path.lastIndexOf('/')));
     module.FS.writeFile(path, data);
@@ -347,16 +369,17 @@ function iconUrl(module, path, theme) {
 export function render(module, canvas, state = {}) {
   const ptr = module.ccall('er_render', 'number',
     ['string', 'string', 'number', 'string', 'string', 'number', 'number', 'number', 'number', 'number',
-     'string', 'string', 'number', 'string', 'string'],
+     'string', 'string', 'number', 'string', 'string', 'number', 'number', 'number'],
     [ROOT, state.view || 'activities', state.select || 0, state.active || '', state.icons || 'classic',
      state.battery ?? 80, state.usb ? 1 : 0, state.charging ? 1 : 0, state.noHub ? 1 : 0, state.minutes ?? 21 * 60 + 30,
      state.theme || 'classic', state.layout || 'theme', state.listTop ?? -1,
-     state.fontSize || 'normal', state.language || 'en']);
+     state.fontSize || 'normal', state.language || 'en', state.gridSize ?? 0, state.homeFooter ?? 0, state.tileStyle ?? 0]);
   const pixels = new ImageData(new Uint8ClampedArray(module.HEAPU8.buffer, ptr, 240 * 320 * 4).slice(), 240, 320);
   canvas.getContext('2d').putImageData(pixels, 0, 0);
   module.screenDrawn = true;
   return {
     listTop: module.ccall('er_list_top', 'number', [], []),
+    footerVisible: Boolean(module.ccall('er_footer_visible', 'number', [], [])),
     homePageSize: module.ccall('er_home_page_size', 'number', [], []),
   };
 }

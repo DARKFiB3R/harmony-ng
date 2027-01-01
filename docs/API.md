@@ -5220,6 +5220,12 @@ whole stored configuration: a setting left out is not kept, it is set to its def
     `fr`, `nl`, `es`, `it`, `he`, or the number 0 to 6), `theme` (`classic`, `dark`, `light`,
     `colourful`, `aurora`, `dusk`, `tide`), and `layout` (`theme`, `list`, `grid`, `carousel`).
     All false, `en` and not set when left out.
+    `gridSize` (columns × rows: 0 the theme's, 1 for 1 × 2, 2 for 1 × 3, 3 for 2 × 3, 4 for 3 × 5,
+    5 for 1 × 1, 6 for 2 × 2, 7 for 2 × 4, 8 for 1 × 4, 9 for 1 × 5, 10 for 2 × 1, 11 for 2 × 5,
+    12 for 3 × 1, 13 for 3 × 2, 14 for 3 × 3, 15 for 3 × 4), `homeFooter` (0 the theme's, 1 show,
+    2 hide) and `tileStyle` (the grid's tile adjustments, 0 to 2147483647) are per remote. Send
+    `gridSize` and `homeFooter` with `layout`. They go only to a remote that reports
+    `RF_CAP13_HOME_TILES`; an older one gets its layout alone.
     The GET adds `navKeysActive` (true while the slot's map gives a navigation key and its remote
     reports that it takes them, 7.6; a remote not yet updated gets no keys); the POST
     ignores it. `physicalNavEnabled` (`physical_nav`) is no longer stored: true gives the default

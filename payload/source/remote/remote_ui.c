@@ -666,7 +666,7 @@ void ui_send_indicator_tick(uint64_t now_ms) {
  * false for an adjacent page drawn for a slide */
 static void draw_header(ui_view_t page, bool live) {
     bool footer = ui_footer_visible();
-    if (footer) {
+    if (footer && page != VIEW_ACTIVITIES) {
         fb_fill_rect(0, 0, FB_WIDTH, 34, g_theme.pal.status_bg);
     } else {
         /* A single illuminated strip, with a stable baseline for all indicators. */
@@ -727,7 +727,7 @@ static void draw_header(ui_view_t page, bool live) {
     if (tm_info) format_clock(tm_info, time_str, sizeof(time_str));
     fb_draw_text_aa(FB_WIDTH - 5 - fb_text_width_aa(time_str, hdr_font), l.clock_y, time_str, RGB_WHITE, hdr_font);
 
-    if (ui_footer_visible() && !g_theme.glass_rows) render_footer_title(&l);
+    if (ui_footer_visible() && page != VIEW_ACTIVITIES && !g_theme.glass_rows) render_footer_title(&l);
     else draw_page_title(&l, page);
 }
 

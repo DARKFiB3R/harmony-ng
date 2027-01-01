@@ -1134,6 +1134,16 @@ static void handle_hub_frame_body(const rf_frame_t *f) {
             break;
         }
 
+        case RF_MSG_TILE_STYLE: {
+            /* The SETTINGS_PUSH that follows saves it with the other settings */
+            g_tile_style = rf_tile_style_get(f->payload);
+            rf_frame_t ack;
+            rf_build_ack(&ack, g_remote_slot, f->seq, 0x00);
+            rf_send_frame(&ack);
+            g_screen_dirty = true;
+            break;
+        }
+
         case RF_MSG_ACT_FLAGS: {
             sync_touch_chunk();
             char ctx[13] = {0};
@@ -1275,8 +1285,18 @@ static void handle_hub_frame_body(const rf_frame_t *f) {
                 apply_theme(rf_theme_name(f->payload[21]));
             g_physical_nav_enabled = (f->payload[23] == RF_NAV_KEYS_LEGACY);
             g_nav_keys_per_activity = (f->payload[23] == RF_NAV_KEYS_PER_ACTIVITY);
-            if (rf_layout_name(f->payload[22]) && f->payload[22] - 1 != g_home_layout) {
-                g_home_layout = f->payload[22] - 1; /* HOME_LAYOUT_* in rf_layout_name() order */
+            int layout = rf_home_layout(f->payload[22]);
+            if (layout && f->payload[22] > 4) {
+                int grid = rf_home_grid(f->payload[22]);
+                int footer = rf_home_footer(f->payload[22]);
+                if (grid != g_home_grid || footer != g_home_footer) {
+                    g_home_grid = grid;
+                    apply_home_footer(footer);
+                    home_select_running();
+                }
+            }
+            if (layout && layout - 1 != g_home_layout) {
+                g_home_layout = layout - 1; /* HOME_LAYOUT_* in rf_layout_name() order */
                 g_selected_activity = 0;
                 home_select_running();
             }

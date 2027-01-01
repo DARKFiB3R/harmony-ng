@@ -43,6 +43,8 @@ static void usage(void) {
         "  --active ID       running activity ID\n"
         "  --ui-state SPEC   reported command states: bN=on|off|onPCT (button entry N), dD.C=... (device D, command C)\n"
         "  --theme NAME      theme in /data/themes under the root (default classic)\n"
+        "  --grid-size N     0 auto, 1: 1x2, 2: 1x3, 3: 2x3, 4: 3x5, 5: 1x1, 6: 2x2, 7: 2x4, 8: 1x4, 9: 1x5, 10: 2x1, 11: 2x5, 12: 3x1, 13: 3x2, 14: 3x3, 15: 3x4\n"
+        "  --home-footer N   0 theme, 1 visible, 2 hidden\n"
         "  --layout L        home layout: list, grid or carousel (default: the theme's)\n"
         "  --font-size SIZE  normal|large|xlarge (default normal)\n"
         "  --scroll PX       home pages or a list dragged PX pixels, as mid-drag (negative: towards the\n"
@@ -275,6 +277,8 @@ int main(int argc, char **argv) {
         else if (!strcmp(a, "--active")) { TAKE(); o.active = v; }
         else if (!strcmp(a, "--ui-state")) { TAKE(); o.ui_state = v; }
         else if (!strcmp(a, "--theme")) { TAKE(); o.theme = v; }
+        else if (!strcmp(a, "--grid-size")) { TAKE(); o.grid_size = atoi(v); }
+        else if (!strcmp(a, "--home-footer")) { TAKE(); o.home_footer = atoi(v); }
         else if (!strcmp(a, "--layout")) { TAKE(); o.layout = v; }
         else if (!strcmp(a, "--font-size")) { TAKE(); o.font_size = v; }
         else if (!strcmp(a, "--scroll")) { TAKE(); o.scroll = atoi(v); }

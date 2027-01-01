@@ -190,8 +190,10 @@ const char *home_layout_name(void);
 /* Footer navigation scrolls list rows and grid tiles continuously above the footer; the
    carousel still pages sideways */
 bool home_scrolls_continuously(void);
-/* Activities in one row of the continuous home: two grid tiles, otherwise one */
+/* Activities in one row of the continuous home: one to three tiles in a grid, otherwise one */
 int home_row_items(void);
+int home_grid_rows(void);
+int home_grid_pitch(void);
 /* The bottom of the home page's content, above the page dots and any footer */
 int home_page_bottom(void);
 /* Shows the running activity's page in the carousel */

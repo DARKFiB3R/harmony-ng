@@ -39,7 +39,7 @@ void record_config_diff(int slot, const char *old_json_str, cJSON *norm) {
     const char *keys[] = {
         "brightness", "timeout", "touch", "gyro", "nav_key", "nav_mode",
         "btn_backlight", "btn_backlight_level", "night_start", "night_end", "remote_mode", "no_screen",
-        "cap_buttons"
+        "cap_buttons", "gridSize", "homeFooter", "tileStyle"
     };
     for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
         cJSON *nitem = cJSON_GetObjectItemCaseSensitive(norm, keys[i]);
@@ -136,7 +136,12 @@ void save_remote_config_backup(uint8_t slot, const uint8_t *p) {
     else if (lang_id == 6) lang_str = "he";
     cJSON_AddStringToObject(root, "language", lang_str);
     if (rf_theme_name(p[20])) cJSON_AddStringToObject(root, "theme", rf_theme_name(p[20]));
-    if (rf_layout_name(p[21])) cJSON_AddStringToObject(root, "layout", rf_layout_name(p[21]));
+    int layout = rf_home_layout(p[21]);
+    if (layout) cJSON_AddStringToObject(root, "layout", rf_layout_name((uint8_t)layout));
+    if (layout && p[21] > 4) {
+        cJSON_AddNumberToObject(root, "gridSize", rf_home_grid(p[21]));
+        cJSON_AddNumberToObject(root, "homeFooter", rf_home_footer(p[21]));
+    }
     /* p[22]: the remote's navigation keys. RF_NAV_KEYS_LEGACY is the old Physical Button Nav switch
      * on (an older remote's own setting, or a remote that has not had its keys from this Hub yet):
      * with no navigation keys in the map, every activity gets the switch's keys */
@@ -182,13 +187,15 @@ void save_remote_config_backup(uint8_t slot, const uint8_t *p) {
                                             "debugLogging", "debug_logging", "fontSize", "font_size",
                                             "numpadEnabled", "keyAckEnabled",
                                             "longPressMs", "doublePressMs",
-                                            "btnBacklightLevel", "btn_backlight_level", NULL };
+                                            "btnBacklightLevel", "btn_backlight_level",
+                                            "gridSize", "homeFooter", "tileStyle", NULL };
         for (int k = 0; old && keep[k]; k++) {
             if (k >= 2 && k <= 5 && (p[18] == 1 || p[18] == 2)) continue; /* the frame carried power debug */
             if (k >= 6 && k <= 8 && has_ui_opts) continue; /* the frame carried fontSize + numpadEnabled */
             if (k == 9 && has_key_ack) continue; /* the frame carried keyAckEnabled */
             if (has_key_bl && (strcmp(keep[k], "btnBacklightLevel") == 0 ||
                                strcmp(keep[k], "btn_backlight_level") == 0)) continue; /* the frame carried btnBacklightLevel */
+            if (cJSON_GetObjectItem(root, keep[k])) continue; /* the frame carried it */
             cJSON *ov = cJSON_GetObjectItem(old, keep[k]);
             if (ov) cJSON_AddItemToObject(root, keep[k], cJSON_Duplicate(ov, 1));
         }
@@ -238,6 +245,29 @@ void save_remote_config_backup(uint8_t slot, const uint8_t *p) {
         free(txt);
         rf_pending_settings_sent(slot);
     }
+}
+
+void save_remote_tile_style(uint8_t slot, int style) {
+    if (slot < 1 || slot > MAX_PAIRED_REMOTES) return;
+    char path[64], text[4096];
+    snprintf(path, sizeof(path), "/data/harmony/remote_slot%d_config.json", slot);
+    FILE *f = fopen(path, "r");
+    if (!f) return; /* the backup before it makes the file */
+    size_t n = fread(text, 1, sizeof(text) - 1, f);
+    fclose(f);
+    text[n] = '\0';
+    cJSON *root = cJSON_Parse(text);
+    if (!root) return;
+    const cJSON *old = cJSON_GetObjectItem(root, "tileStyle");
+    if ((cJSON_IsNumber(old) ? old->valueint : 0) != style) {
+        cJSON_DeleteItemFromObject(root, "tileStyle");
+        cJSON_AddNumberToObject(root, "tileStyle", style);
+        char *out = cJSON_Print(root);
+        if (out && atomic_file_write_str(path, out) != 0)
+            fprintf(stderr, "[-] Could not save %s (flash full?)\n", path);
+        free(out);
+    }
+    cJSON_Delete(root);
 }
 
 void rf_build_settings_push_ex(rf_frame_t *f, uint8_t slot, int bright, int timeout, int touch, int gyro,

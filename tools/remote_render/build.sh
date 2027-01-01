@@ -23,7 +23,7 @@ if [ "${1:-}" = "--wasm" ]; then
     [ -z "${2:-}" ] && cp "$HERE/web/index.html" "$OUT/"
     emcc "${FLAGS[@]}" -I"$HERE/wasm_compat" "$HERE/remote_render_wasm.c" "${FIRMWARE[@]}" \
         -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createRemoteRenderer -sENVIRONMENT=web \
-        -sALLOW_MEMORY_GROWTH=1 -sEXPORTED_FUNCTIONS=_main,_er_render,_er_assets_changed,_er_icon_keyword,_er_stock_icon_id,_er_activity_icon,_er_device_icon,_er_hit,_er_list_top,_er_home_page_size \
+        -sALLOW_MEMORY_GROWTH=1 -sEXPORTED_FUNCTIONS=_main,_er_render,_er_assets_changed,_er_icon_keyword,_er_stock_icon_id,_er_activity_icon,_er_device_icon,_er_hit,_er_list_top,_er_home_page_size,_er_footer_visible \
         -sEXPORTED_RUNTIME_METHODS=ccall,FS,HEAPU8 \
         -o "$OUT/remote_render.js"
     cp "$HERE/web/remote_preview.js" "$OUT/"

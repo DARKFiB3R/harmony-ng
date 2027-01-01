@@ -1,3 +1,4 @@
+#include "remote_state.h"
 /* WebAssembly build of the Harmony remote screen renderer, for previews in a browser.
  *
  * The page writes the remote's files into the module's filesystem under a root directory
@@ -21,12 +22,13 @@ EMSCRIPTEN_KEEPALIVE
 uint8_t *er_render(const char *root, const char *view, int select, const char *active, const char *icons,
                    int battery, int usb, int charging, int no_hub, int minutes, const char *theme,
                    const char *layout, int list_top,
-                   const char *font_size, const char *language) {
+                   const char *font_size, const char *language, int grid_size, int home_footer, int tile_style) {
+    g_tile_style = tile_style & 0x7fffffff;
     render_options_t o = {
         .root = root, .view = view, .select = select, .active = active, .icons = icons, .theme = theme, .layout = layout,
         .battery = battery, .usb = usb != 0, .charging = charging != 0, .no_hub = no_hub != 0, .minutes = minutes,
         .list_top = list_top, .has_list_top = list_top >= 0,
-        .font_size = font_size, .language = language,
+        .font_size = font_size, .language = language, .grid_size = grid_size, .home_footer = home_footer,
     };
     render_load(&o);
     render_frame();
@@ -39,6 +41,11 @@ EMSCRIPTEN_KEEPALIVE
 int er_list_top(void) {
     list_geom_t g;
     return list_geometry(&g) ? list_scroll_offset() : 0;
+}
+
+EMSCRIPTEN_KEEPALIVE
+int er_footer_visible(void) {
+    return ui_footer_visible();
 }
 
 /* Activities on a home page in the layout er_render() last drew */

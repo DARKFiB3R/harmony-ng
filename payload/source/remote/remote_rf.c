@@ -914,7 +914,7 @@ void send_remote_config_backup_rf(void) {
     payload[18] = 0;
     payload[19] = (uint8_t)(g_language & 0xFF);
     payload[20] = rf_theme_id(g_theme_auto ? g_theme_manual : g_theme.name); /* 0 for a theme the Hub has no id for */
-    payload[21] = (uint8_t)(g_home_layout + 1); /* rf_layout_name() order */
+    payload[21] = rf_home_options(g_home_layout + 1, g_home_grid, g_home_footer);
     payload[22] = (uint8_t)(g_physical_nav_enabled ? RF_NAV_KEYS_LEGACY
                             : g_nav_keys_per_activity ? RF_NAV_KEYS_PER_ACTIVITY : RF_NAV_KEYS_NONE);
     int key_bl = (g_btn_backlight_level >= 1 && g_btn_backlight_level <= 5) ? g_btn_backlight_level : 5;
@@ -922,6 +922,11 @@ void send_remote_config_backup_rf(void) {
                             (g_key_ack_enabled ? RF_SET_KEY_ACK_ENABLED : 0) |
                             ((key_bl << RF_SET_KEY_BL_SHIFT) & RF_SET_KEY_BL_MASK));
     rf_build_frame(&f, g_remote_slot, RF_MSG_REMOTE_CONFIG_BACKUP, ++g_tx_seq, 0, payload, 24);
+    rf_send_frame(&f);
+    /* After the backup, which makes the settings file of a remote new to the Hub */
+    uint8_t style[RF_TILE_STYLE_LEN];
+    rf_tile_style_put(style, g_tile_style);
+    rf_build_frame(&f, g_remote_slot, RF_MSG_TILE_STYLE, ++g_tx_seq, 0, style, sizeof(style));
     rf_send_frame(&f);
     printf("[*] Sent remote config backup over RF to Hub (slot %d): bright=%d touch=%d cap=%d gyro=%d timeout=%d lang=%d\n",
            g_remote_slot, g_brightness_val, g_touch_enabled, g_cap_buttons_enabled, g_gyro_enabled, g_timeout_seconds, (int)g_language);
@@ -1020,7 +1025,8 @@ void send_version_report_rf(void) {
     payload[10] = remote_plugin_api_version();
     payload[11] = remote_theme_api_version();
     payload[12] = (uint8_t)(MAX_RF_ACTIVITIES <= 255 ? MAX_RF_ACTIVITIES : 255);
-    payload[13] = RF_CAP13_OPEN_PAGE | RF_CAP13_TOUCH_KEYS | RF_CAP13_DEV_GROUPS | RF_CAP13_ACT_SWIPE_ORDER;
+    payload[13] = RF_CAP13_OPEN_PAGE | RF_CAP13_TOUCH_KEYS | RF_CAP13_DEV_GROUPS | RF_CAP13_ACT_SWIPE_ORDER |
+                  RF_CAP13_HOME_TILES;
     rf_build_frame(&f, g_remote_slot, RF_MSG_VERSION_REPORT, ++g_tx_seq, 0, payload, 14);
     rf_send_frame(&f);
     printf("[*] Sent 24h version report over RF: v%u.%u.%u (cfg=%u, libc %u, caps9=0x%02X, caps13=0x%02X, max_acts=%u)\n", maj, min, pat,

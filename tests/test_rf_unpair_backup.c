@@ -208,6 +208,29 @@ int main(void) {
     CHECK(t && t->valueint == 20, "control: the backup's own values are stored (timeout %d)", t ? t->valueint : -1);
     cJSON_Delete(o);
 
+    uint8_t tiles[25];
+    memcpy(tiles, backup, sizeof(tiles));
+    tiles[21] = rf_home_options(rf_layout_id("grid"), RF_GRID_1X3, RF_FOOTER_HIDE);
+    tiles[22] = RF_NAV_KEYS_PER_ACTIVITY;
+    tiles[23] = RF_SET_KEY_ACK_ENABLED | RF_SET_NUMPAD_DISABLED | RF_FONT_XLARGE;
+    g_remote_versions[0].caps = RF_CAP_ACT_UI_OPTS | RF_CAP_KEY_ACK;
+    frame(1, RF_MSG_REMOTE_CONFIG_BACKUP, tiles, sizeof(tiles));
+    uint8_t style[RF_TILE_STYLE_LEN];
+    rf_tile_style_put(style, 0x7fffffff);
+    frame(1, RF_MSG_TILE_STYLE, style, sizeof(style));
+    cf = fopen("/data/harmony/remote_slot1_config.json", "r");
+    if (cf) { size_t n = fread(txt, 1, sizeof(txt) - 1, cf); txt[n] = '\0'; fclose(cf); }
+    o = cJSON_Parse(txt);
+    CHECK(o && cJSON_GetNumberValue(cJSON_GetObjectItem(o, "gridSize")) == RF_GRID_1X3 &&
+          cJSON_GetNumberValue(cJSON_GetObjectItem(o, "homeFooter")) == RF_FOOTER_HIDE,
+          "a handset backup stores the preset and footer: %s", txt);
+    CHECK(o && cJSON_GetNumberValue(cJSON_GetObjectItem(o, "tileStyle")) == 0x7fffffff &&
+          cJSON_GetNumberValue(cJSON_GetObjectItem(o, "font_size")) == RF_FONT_XLARGE &&
+          cJSON_IsTrue(cJSON_GetObjectItem(o, "keyAckEnabled")) &&
+          cJSON_IsFalse(cJSON_GetObjectItem(o, "numpadEnabled")),
+          "the tile adjustments are kept with the font, key ACK and number pad: %s", txt);
+    cJSON_Delete(o);
+
     /* 3. Backup byte 23 (font size, number pad off): read only from a remote that reports
      * RF_CAP_ACT_UI_OPTS; an older remote sends 0 there, and the stored values stay */
     {

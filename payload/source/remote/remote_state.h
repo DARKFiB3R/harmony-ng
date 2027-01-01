@@ -489,6 +489,9 @@ extern int g_night_end_hour;
 extern int g_timeout_seconds;
 extern int g_brightness_val;
 extern bool g_confirm_activity;
+extern int g_home_grid;
+extern int g_home_footer;
+extern int g_tile_style;
 extern int g_home_layout;            /* HOME_LAYOUT_*: the theme's, or the user's choice */
 extern char g_app_page[17];         /* the id of the app that is a main page, "" none */
 extern bool g_activity_pages;        /* pages instead of one activity list: the Hub's, else Watch and Music */

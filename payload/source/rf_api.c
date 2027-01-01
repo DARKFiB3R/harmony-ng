@@ -1354,6 +1354,21 @@ void *api_server_worker(void *arg) {
                             cJSON_AddNumberToObject(norm, "language_id", lang_id);
                             if (theme) cJSON_AddStringToObject(norm, "theme", rf_theme_name((uint8_t)theme));
                             if (layout) cJSON_AddStringToObject(norm, "layout", rf_layout_name((uint8_t)layout));
+                            cJSON *grid = cJSON_GetObjectItem(root, "gridSize");
+                            cJSON *footer = cJSON_GetObjectItem(root, "homeFooter");
+                            const cJSON *style = cJSON_GetObjectItem(root, "tileStyle");
+                            int tile_style = cJSON_IsNumber(style) && style->valueint >= 0 && style->valueint <= 0x7fffffff
+                                           ? style->valueint : 0;
+                            if (style) cJSON_AddNumberToObject(norm, "tileStyle", tile_style);
+                            if (grid || footer) {
+                                int size = cJSON_IsNumber(grid) && grid->valueint >= 0 && grid->valueint < RF_GRID_COUNT
+                                         ? grid->valueint : RF_GRID_DEFAULT;
+                                int nav = cJSON_IsNumber(footer) && footer->valueint >= 0 && footer->valueint < RF_FOOTER_COUNT
+                                        ? footer->valueint : RF_FOOTER_THEME;
+                                cJSON_AddNumberToObject(norm, "gridSize", size);
+                                cJSON_AddNumberToObject(norm, "homeFooter", nav);
+                            }
+                            layout = rf_remote_home_options((uint8_t)slot, layout, norm);
                             cJSON_AddStringToObject(norm, "fontSize", font_str);
                             cJSON_AddNumberToObject(norm, "font_size", font_size);
                             cJSON_AddBoolToObject(norm, "numpadEnabled", numpad_enabled != 0);
@@ -1375,12 +1390,21 @@ void *api_server_worker(void *arg) {
                                 free(norm_str);
                             }
 
+                            int sent_style = rf_remote_tile_style((uint8_t)slot, norm);
+                            int style_res = 0;
+                            if (sent_style >= 0 && g_rf_fd >= 0) {
+                                rf_frame_t sf;
+                                uint8_t sp[RF_TILE_STYLE_LEN];
+                                rf_tile_style_put(sp, sent_style);
+                                rf_build_frame(&sf, (uint8_t)slot, RF_MSG_TILE_STYLE, ++g_tx_seq, RF_FLAG_ACK_REQ, sp, sizeof(sp));
+                                style_res = rf_send_frame_acked(&sf, 300);
+                            }
                             int push_res = rf_send_settings_push_slot_ex((uint8_t)slot, bright, timeout, touch, gyro, nav_key, nav_mode,
                                                        confirm_act, touch_sens, remote_mode,
                                                        btn_backlight, night_start, night_end, usbeth, no_screen,
                                                        cap_buttons, power_debug, lang_id, theme, layout, physical_nav,
                                                        font_size, numpad_enabled, btn_backlight_level);
-                            if (push_res == 0) {
+                            if (push_res == 0 && style_res == 0) {
                                 /* ACKed by the remote: a notice for this slot goes, unless its buttons wait too */
                                 rf_pending_settings_sent((uint8_t)slot);
                                 if (access("/data/harmony/rf_sync_pending_details.json", F_OK) != 0 ||

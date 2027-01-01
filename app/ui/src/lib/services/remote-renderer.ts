@@ -12,6 +12,7 @@ export type RemoteScreenView = 'activities' | 'commands' | 'devices' | 'device';
 
 /** What `assets/remote_preview.js` exports (tools/remote_render/web/remote_preview.js). */
 export interface RemotePreviewModule {
+  loadSlotAssets?(slot: number): Promise<{ theme: string; module: unknown } | null>;
   loadHubRenderer(hubBaseUrl: string): Promise<unknown>;
   writeRemoteConfig(
     module: unknown,
@@ -37,12 +38,15 @@ export interface RemotePreviewModule {
       active: string;
       theme: string;
       layout: string;
+      gridSize?: number;
+      tileStyle?: number;
+      homeFooter?: number;
       fontSize: string;
       language: string;
       battery: number;
       minutes: number;
     },
-  ): unknown;
+  ): { footerVisible?: boolean } | undefined;
 }
 
 export interface RemoteRenderer {

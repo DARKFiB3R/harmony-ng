@@ -334,8 +334,44 @@ bool home_scrolls_continuously(void) {
     return g_theme.footer_navigation && !home_layout_is_carousel();
 }
 
+/* Indexed by the stable RF preset ID. */
+static const uint8_t grid_dims[RF_GRID_COUNT][2] = {
+    {ACT_GRID_COLS, ACT_GRID_ROWS}, {1,2}, {1,3}, {2,3}, {3,5}, {1,1}, {2,2}, {2,4},
+    {1,4}, {1,5}, {2,1}, {2,5}, {3,1}, {3,2}, {3,3}, {3,4}
+};
+
 int home_row_items(void) {
-    return home_layout_is_grid() ? ACT_GRID_COLS : 1;
+    return home_layout_is_grid() ? grid_dims[g_home_grid][0] : 1;
+}
+
+int home_grid_rows(void) {
+    return grid_dims[g_home_grid][1];
+}
+
+static bool compact_grid(void) {
+    return home_grid_rows() >= 4 && home_row_items() > 1;
+}
+
+static bool side_grid(void) {
+    return home_row_items() == 1 && home_grid_rows() >= 3;
+}
+
+static int grid_icon_size(int height) {
+    if (compact_grid()) return 36;
+    if (side_grid()) return home_grid_rows() == 5 ? 36 : 46;
+    if (g_home_grid == RF_GRID_1X1) return height * 3 / 5;
+    return home_row_items() == 3 ? 44 : 64;
+}
+
+static int grid_icon_y(int height, int size) {
+    if (compact_grid() || side_grid()) return (height - size) / 2;
+    return g_home_grid == RF_GRID_1X1 ? height / 12 : 6;
+}
+
+/* Use the same pitch for paged drawing, continuous scrolling, snapping and taps. */
+int home_grid_pitch(void) {
+    int space = g_theme.footer_navigation ? STOCK_FOOTER_Y - UI_CONTENT_Y + ACT_CARD_GAP : HOME_PAGE_PITCH;
+    return space / home_grid_rows();
 }
 
 int home_page_bottom(void) {
@@ -343,7 +379,7 @@ int home_page_bottom(void) {
 }
 
 int activity_page_size(void) {
-    return home_layout_is_carousel() ? 1 : home_layout_is_grid() ? ACT_GRID_COLS * ACT_GRID_ROWS : ACT_PAGE_SIZE;
+    return home_layout_is_carousel() ? 1 : home_layout_is_grid() ? home_row_items() * home_grid_rows() : ACT_PAGE_SIZE;
 }
 
 static int running_activity_index(void) {
@@ -404,10 +440,11 @@ void activity_slot_rect(int slot, int *x, int *y, int *w, int *h) {
         *w = FB_WIDTH;
         *h = HOME_PAGE_PITCH - ACT_CARD_GAP;
     } else if (home_layout_is_grid()) {
-        *w = (FB_WIDTH - 12 - ACT_CARD_GAP) / ACT_GRID_COLS;
-        *h = ACT_TILE_H;
-        *x = 6 + (slot % ACT_GRID_COLS) * (*w + ACT_CARD_GAP);
-        *y = UI_CONTENT_Y + (slot / ACT_GRID_COLS) * (ACT_TILE_H + ACT_CARD_GAP);
+        int cols = home_row_items(), pitch = home_grid_pitch();
+        *w = (FB_WIDTH - 12 - (cols - 1) * ACT_CARD_GAP) / cols;
+        *h = pitch - ACT_CARD_GAP;
+        *x = 6 + (slot % cols) * (*w + ACT_CARD_GAP);
+        *y = UI_CONTENT_Y + (slot / cols) * pitch;
     } else {
         *x = 6;
         *w = FB_WIDTH - 12;
@@ -463,6 +500,13 @@ bool home_icon_origin(const char *id, int *cx, int *cy, int *size) {
         int x, y, w, h;
         activity_slot_rect(i - first, &x, &y, &w, &h);
         bool grid = home_layout_is_grid();
+        if (grid && g_home_grid && g_home_grid != RF_GRID_2X3) {
+            bool side = side_grid();
+            *size = grid_icon_size(h);
+            *cx = side ? x + 14 + *size/2 : x + w/2;
+            *cy = y + grid_icon_y(h, *size) + *size/2;
+            return true;
+        }
         *size = grid ? GRID_MARK : LIST_MARK;
         *cx = grid ? x + w/2 : LIST_MARK_X;
         *cy = y + (grid ? GRID_MARK_Y + GRID_MARK/2 : h/2);
@@ -566,7 +610,7 @@ static void draw_tile_outline(int x, int y, int w, int h, uint16_t colour) {
 }
 
 /* Compose directly over the current background so transparent corners work while scrolling. */
-static bool render_textured_grid_activity(int idx, int x, int y, int w, int h,
+static bool draw_tile_background(int x, int y, int w, int h,
                                           bool active, bool selected, bool confirm) {
     char tile_path[96];
     snprintf(tile_path, sizeof(tile_path), "%s/grid/tile.png", g_theme.dir);
@@ -582,17 +626,187 @@ static bool render_textured_grid_activity(int idx, int x, int y, int w, int h,
     } else if (selected && !active) {
         draw_tile_outline(x - 2, y - 2, w + 4, h + 4, RGB_TEAL);
     }
+    return true;
+}
+
+static bool render_textured_grid_activity(int idx, int x, int y, int w, int h,
+                                          bool active, bool selected, bool confirm) {
+    if (!draw_tile_background(x, y, w, h, active, selected, confirm)) return false;
     render_grid_tile_content(idx, x, y, w, h, confirm);
     return true;
+}
+
+/* The theme supplies one scalable background and an optional active overlay.
+ * Both are resampled by the cached PNG loader to the current tile rectangle. */
+enum { TILE_AUTO, TILE_TOP, TILE_BOTTOM, TILE_LEFT, TILE_RIGHT, TILE_CENTRE, TILE_HIDDEN };
+
+typedef struct { int ix, iy, size, tx, ty, tw, th; } tile_box_t;
+
+static int opposite_edge(int edge) {
+    if (edge == TILE_TOP) return TILE_BOTTOM;
+    if (edge == TILE_BOTTOM) return TILE_TOP;
+    if (edge == TILE_RIGHT) return TILE_LEFT;
+    return TILE_RIGHT;
+}
+
+/* 0x8000: size, icon X/Y and label X/Y in five 3-bit fields.
+ * Bits 16..21 refine icon X and Y. Zero still follows the grid. */
+static int tile_axis(int origin, int span, int size, int shift, int fallback) {
+    int level = (g_tile_style >> shift) & 7;
+    if (!level) return fallback;
+    int steps = shift < 9 ? 8 : 4;
+    int fine_shift = shift == 3 ? 16 : shift == 6 ? 19 : shift == 9 ? 22 : 24;
+    int offset = (level - 4) * steps + ((g_tile_style >> fine_shift) & (steps - 1));
+    int pos = fallback + offset;
+    if (pos < origin) return origin;
+    if (pos > origin + span - size) return origin + span - size;
+    return pos;
+}
+
+static tile_box_t adjusted_tile(int x, int y, int w, int h, int line, const char *label, const font_aa_t *font) {
+    bool side = side_grid();
+    int pad = w / 12;
+    int width = w - 2 * pad;
+    int height = h - 6;
+    int limit = side ? height - 6 : height - line - 3;
+    if (limit > width) limit = width;
+    if (g_home_grid == RF_GRID_1X1 && limit > width * 10 / 13) limit = width * 10 / 13;
+    int scale = g_tile_style & 7;
+    int oversize = (g_tile_style >> 29) & 3;
+    int size = scale ? limit * (30 + (scale + oversize)*10) / 100 : limit * 9 / 10;
+    if (size > width) size = width;
+    if (size > height) size = height;
+    if (size < 8) size = 8;
+
+    /* Centre the pair together. Manual offsets are framebuffer pixels, so a
+     * label's length and the space left around an icon never change the step. */
+    int ix = side ? x + pad : x + (w-size)/2;
+    int iy = side ? y + (h-size)/2 : y + (h-size-line-3)/2;
+    int tx = side ? ix + size + 8 : x + pad;
+    int ty = side ? y + (h-line)/2 : iy + size + 3;
+    int room = x + w - pad - tx;
+    /* Reserve equal room for manual travel even on full-width labels. */
+    if (!side && (g_tile_style & (7 << 9)) && room > w-28) room = w-28;
+    int tw = fb_text_width_aa(label, font);
+    if (!side && tw < room) tx += (room-tw)/2;
+    if (tw > room) tw = room;
+    tile_box_t b = {0};
+    b.size = size;
+    /* Oversized artwork can pan under the edge of its own tile. */
+    b.ix = tile_axis(x-size+6, w+2*size-12, size, 3, ix);
+    b.iy = tile_axis(y-size+6, h+2*size-12, size, 6, iy);
+    b.tx = tile_axis(x+2, w-4, tw, 9, tx);
+    b.ty = tile_axis(y+2, h-4, line, 12, ty);
+    b.tw = tw;
+    b.th = line;
+    return b;
+}
+
+static tile_box_t tile_box(int x, int y, int w, int h, int line) {
+    int icon = (g_tile_style >> 2) & 7, text = (g_tile_style >> 5) & 7;
+    if (icon > TILE_HIDDEN) icon = TILE_AUTO;
+    if (text > TILE_HIDDEN) text = TILE_AUTO;
+
+    if (icon == TILE_AUTO) icon = text == TILE_HIDDEN ? TILE_CENTRE :
+        text ? opposite_edge(text) : side_grid() ? TILE_LEFT : TILE_TOP;
+    if (!text) text = icon == TILE_HIDDEN ? TILE_CENTRE : opposite_edge(icon);
+    tile_box_t b = {0, 0, 0, x+4, y+3, w-8, h-6};
+    if (icon == TILE_HIDDEN) return b;
+    bool horizontal = text == TILE_LEFT || text == TILE_RIGHT;
+    int room = text == TILE_HIDDEN ? h-8 : horizontal ? h-8 : h-line-10;
+    int limit = horizontal ? (w-12)/2 : w-10;
+    if (room > limit) room = limit;
+    if (room < 14) return b;
+    static const int pct[] = {0, 50, 75, 100};
+    int scale = pct[g_tile_style & 3];
+    b.size = scale ? room * scale / 100 : grid_icon_size(h);
+    if (b.size > room) b.size = room;
+    if (b.size < 14) b.size = 14;
+    int left = x+4, top = y+4, width = w-8, height = h-8;
+    if (text == TILE_HIDDEN) b.th = 0;
+    else if (horizontal) {
+        b.tw -= b.size+4;
+        if (text == TILE_RIGHT) b.tx += b.size+4;
+        else left += b.tw+4;
+        width = b.size;
+    } else {
+        int label = h-b.size-10;
+        if (label > line*2 && icon != TILE_CENTRE) label = line*2;
+        b.th = label;
+        if (text == TILE_TOP) top += label+2;
+        else b.ty = y+h-3-label;
+        height -= label+2;
+    }
+    b.ix = left + (width-b.size)/2;
+    b.iy = top + (height-b.size)/2;
+    if (icon == TILE_LEFT) b.ix = left;
+    if (icon == TILE_RIGHT) b.ix = left+width-b.size;
+    if (icon == TILE_TOP) b.iy = top;
+    if (icon == TILE_BOTTOM) b.iy = top+height-b.size;
+    return b;
 }
 
 /* Draw a single activity tile in the grid (textured theme tile or standard #742 cell); sel: the
    selection of its page. */
 static void render_grid_tile(int idx, int sel, int x, int y, int w, int h, const font_aa_t *detail) {
     bool focused = ui_key_focus() && idx == sel;
+    const font_aa_t *tile_font = g_font_size == RF_FONT_XLARGE ? ui_display_font() :
+                                 g_font_size == RF_FONT_LARGE ? &g_font_title : &g_font_main;
     bool pressed = ui_pressed(x, y, w + ACT_CARD_GAP, h + ACT_CARD_GAP);
     bool active = !strcmp(g_activities[idx].id, g_active_activity_id);
     bool confirm = g_confirm_pending_idx == idx;
+    if (g_tile_style || g_home_grid) {
+        bool art = g_theme.textured_grid && !confirm &&
+                   draw_tile_background(x, y, w, h, active, focused || pressed, false);
+        if (confirm) ui_confirm_key(x, y, w, h);
+        else if (!art) ui_cell(x, y, w, h, focused, pressed);
+        if (active && !confirm && !art) draw_tile_outline(x, y, w, h, RGB_GREEN);
+        const char *label = theme_grid_label(g_activities[idx].id, g_activities[idx].name);
+        if (!confirm) {
+            int extra = ((g_tile_style >> 26) & 7) * 2;
+            int normal = h < 55 ? 12 : h < 75 ? 14 : w < 120 ? 16 : 18;
+            int target = normal + 2 * g_font_size + extra;
+            const font_aa_t *face = theme_tile_face(detail, target - detail->height);
+            tile_box_t b = (!g_tile_style || (g_tile_style & 0x8000))
+                ? adjusted_tile(x, y, w, h, face->height, label, face)
+                : tile_box(x, y, w, h, face->height);
+            const char *path = g_activities[idx].icon_path;
+            bool drawn = b.size && path[0] && blit_tile_logo(x, y, w, h, b.ix, b.iy, b.size, path, g_theme.grid_art_outline);
+            if (!b.th && !drawn) ui_label(x+3, y+2, w-6, h-4, label, face, RGB_WHITE, true);
+            else if (b.th) {
+                char fitted[128];
+                fb_fit_text_aa(fitted, sizeof(fitted), label, face, b.tw);
+                int left = b.tx + (b.tw - fb_text_width_aa(fitted, face))/2;
+                fb_draw_text_aa(left, b.ty, fitted, RGB_WHITE, face);
+            }
+            return;
+        }
+        bool side = side_grid();
+        int size = grid_icon_size(h);
+
+        int ix = side ? x + 14 : x + (w-size)/2;
+        int iy = y + grid_icon_y(h, size);
+        draw_activity_icon(idx, ix, iy, size);
+        int left = side ? ix + size + 10 : x + 6;
+        int top = side ? y + 4 : iy + size + 2;
+        int height = side ? h - 8 : y + h - top - 2;
+        int prompt = confirm ? detail->height : 0;
+        int room = x + w - left - 6;
+        if (g_home_grid == RF_GRID_1X1) {
+            const font_aa_t *face = g_font_size == RF_FONT_NORMAL ? g_theme.font_main_base : &g_font_main;
+            if (!face) face = &g_font_main;
+            if (g_font_size == RF_FONT_XLARGE && 2 * fb_text_width_aa(label, &g_font_title) <= room &&
+                2 * g_font_title.height <= height - prompt) face = &g_font_title;
+            int tw = 2 * fb_text_width_aa(label, face);
+            if (tw <= room && 2 * face->height <= height - prompt) {
+                fb_draw_text_double(left + (room - tw)/2, top + (height - prompt)/2 - face->height,
+                                    label, RGB_WHITE, face);
+            } else ui_label(left, top, room, height - prompt, label, tile_font, RGB_WHITE, true);
+        } else ui_label(left, top, room, height - prompt, label, tile_font, RGB_WHITE, !side);
+        if (confirm) ui_label(left, top + height - prompt, x + w - left - 6, prompt,
+                              activity_confirm_prompt(), detail, RGB_YELLOW, !side);
+        return;
+    }
     if (g_theme.textured_grid &&
         render_textured_grid_activity(idx, x, y, w, h, active,
                                       idx == sel && ui_key_focus(),
@@ -677,9 +891,8 @@ static void render_continuous_grid(int first, int count, int sel, int offset) {
     const font_aa_t *detail = g_theme.font_main_base;
     for (int i = 0; i < count; i++) {
         int x, y, w, h;
-        activity_slot_rect(i % ACT_GRID_COLS, &x, &y, &w, &h);
-        h = ACT_FOOTER_TILE_H;
-        y += (i / ACT_GRID_COLS) * ACT_FOOTER_GRID_PITCH - offset;
+        activity_slot_rect(i, &x, &y, &w, &h);
+        y -= offset;
         if (y + h + 2 <= UI_CONTENT_Y || y - 2 >= STOCK_FOOTER_Y) continue;
         render_grid_tile(first + i, sel, x, y, w, h, detail);
     }

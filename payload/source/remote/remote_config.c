@@ -1266,6 +1266,32 @@ void record_activity_start(const char *id) {
     pthread_mutex_unlock(&g_render_mutex);
 }
 
+/* Keep the manual theme's navigation across scheduled palette changes. */
+static bool theme_footer;
+static bool theme_help;
+
+static void resolve_footer(void) {
+    g_theme.footer_navigation = g_home_footer == RF_FOOTER_THEME ? theme_footer : g_home_footer == RF_FOOTER_SHOW;
+    g_theme.footer_help = g_theme.footer_navigation && theme_help;
+}
+
+static void remember_theme_footer(void) {
+    theme_footer = g_theme.footer_navigation;
+    theme_help = g_theme.footer_help;
+    resolve_footer();
+}
+
+void apply_home_footer(int choice) {
+    pthread_mutex_lock(&g_render_mutex);
+    g_home_footer = choice;
+    resolve_footer();
+    g_numpad_sel = 0;
+    home_scroll_cancel();
+    list_scroll_cancel();
+    pthread_mutex_unlock(&g_render_mutex);
+    g_screen_dirty = true;
+}
+
 static void apply_theme_visual(const char *name, bool scheduled) {
     /* A scheduled palette can have the requested name but still use manual navigation. */
     if (name && !strcmp(name, g_theme.name) && (scheduled || !strcmp(name, g_theme_manual))) return;
@@ -1275,6 +1301,7 @@ static void apply_theme_visual(const char *name, bool scheduled) {
     bool help = g_theme.footer_help;
     bool telephone = g_theme.telephone_keypad;
     theme_load(name);
+    if (!scheduled) remember_theme_footer();
     /* Day/night changes must never remap navigation during use. */
     if (scheduled) {
         g_theme.layout = manual_layout;
@@ -1348,6 +1375,9 @@ void load_settings_conf(void) {
     g_theme_auto = false;
     g_prefer_theme_icons = false;
     g_snap_rows = false;
+    g_home_grid = RF_GRID_DEFAULT;
+    g_home_footer = RF_FOOTER_THEME;
+    g_tile_style = 0;
     g_ha_group_by_area = false;
     /* Light and Dark when they are there (an older update installed them, or the plugin);
      * the firmware no longer ships them, so otherwise Colourful by day and Classic by night */
@@ -1356,6 +1386,7 @@ void load_settings_conf(void) {
     FILE *f = fopen(SETTINGS_CONFIG_FILE, "r");
     if (!f) {
         theme_load(DEFAULT_THEME);
+        remember_theme_footer();
         snprintf(g_theme_manual, sizeof(g_theme_manual), "%s", g_theme.name);
         return;
     }
@@ -1413,6 +1444,9 @@ void load_settings_conf(void) {
                 theme_load(sval);
                 theme_set = true;
             }
+            else if (strcmp(key, "tile_style") == 0 && val >= 0 && val <= 0x7fffffff) g_tile_style = val;
+            else if (strcmp(key, "grid_size") == 0 && val >= 0 && val < RF_GRID_COUNT) g_home_grid = val;
+            else if (strcmp(key, "home_footer") == 0 && val >= 0 && val < RF_FOOTER_COUNT) g_home_footer = val;
             else if (strcmp(key, "layout") == 0) {
                 g_home_layout = strcmp(sval, "grid") == 0 ? HOME_LAYOUT_GRID
                               : strcmp(sval, "list") == 0 ? HOME_LAYOUT_LIST
@@ -1452,6 +1486,7 @@ void load_settings_conf(void) {
     }
     fclose(f);
     if (!theme_set) theme_load(DEFAULT_THEME);
+    remember_theme_footer();
     snprintf(g_theme_manual, sizeof(g_theme_manual), "%s", g_theme.name);
     theme_apply_font_size(g_font_size);
     /* 0 kept the screen on, and the remote awake, until the battery was empty */
@@ -1504,6 +1539,9 @@ void save_settings_conf(void) {
         "ha_group_by=%s\n"
         "theme_day=%s\n"
         "theme_night=%s\n"
+        "grid_size=%d\n"
+        "home_footer=%d\n"
+        "tile_style=%d\n"
         "layout=%s\n"
         "order=%s\n"
         "activity_pages=%d\n"
@@ -1546,6 +1584,7 @@ void save_settings_conf(void) {
         g_ha_group_by_area ? "area" : "domain",
         g_theme_day,
         g_theme_night,
+        g_home_grid, g_home_footer, g_tile_style,
         g_home_layout == HOME_LAYOUT_GRID ? "grid" : g_home_layout == HOME_LAYOUT_LIST ? "list"
                                  : g_home_layout == HOME_LAYOUT_CAROUSEL ? "carousel" : "theme",
         g_activity_order == ACTIVITY_ORDER_MOST_USED ? "used" : "yours",

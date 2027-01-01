@@ -10,6 +10,8 @@ typedef struct {
     const char *root;    /* directory laid out like the remote's filesystem */
     const char *view;    /* activities|menu|hint|link|commands|devices|device (the device at select)|ha-groups|ha-areas (the Home Assistant groups, by domain or area)|ha-group (the group at select)|ha-slider (a Home Assistant device, its slider held at 60 %)|ha-options (the options of its first select)|ha-device (one with the sample states)|settings|pairing|unpair|unpair-asking|unpair-no-answer|unpair-anyway|not-paired|switching|switching-step|switching-failed|switching-ask|power-off|ota|sync|help-loading|help-list|help-list-sent|help-list-silent|help-no-list|help-wait|help-question|help-done|sleep|sleep-on */
     const char *theme;   /* theme name (a directory under /data/themes), or "classic" */
+    int grid_size;
+    int home_footer;
     const char *layout;  /* home layout: list, grid or carousel; the theme's when unset or "theme" */
     const char *icons;   /* activity icon directory on the remote's filesystem, or "classic" */
     const char *active;  /* running activity ID */

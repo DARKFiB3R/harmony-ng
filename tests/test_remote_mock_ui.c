@@ -1690,6 +1690,44 @@ int main(void) {
         assert(home_activity_at(60, STOCK_FOOTER_Y - 1) == 4);
         assert(home_activity_at(60, STOCK_FOOTER_Y) == -1);
         assert(home_activity_at(2, UI_CONTENT_Y + 5) == -1);
+        for (int preset = 0; preset < RF_GRID_COUNT; preset++) {
+            static const int capacities[] = {6, 2, 3, 6, 15, 1, 4, 8, 4, 5, 2, 10, 3, 6, 9, 12};
+            for (int footer = 0; footer <= 1; footer++) {
+                g_theme.footer_navigation = footer;
+                g_home_grid = preset;
+                g_selected_activity = 0;
+                list_scroll_cancel();
+                list_scroll_to(0);
+                int slots = activity_page_size();
+                assert(slots == capacities[preset]);
+                int bottom = footer ? STOCK_FOOTER_Y : UI_CONTENT_Y + HOME_PAGE_PITCH;
+                for (int slot = 0; slot < slots; slot++) {
+                    int x, y, w, h;
+                    activity_slot_rect(slot, &x, &y, &w, &h);
+                    assert(x >= 0 && x + w <= FB_WIDTH && y >= UI_CONTENT_Y && y + h <= bottom);
+                    if (slot < activity_list_count()) assert(home_activity_at(x + w/2, y + h/2) == slot);
+                }
+                render_frame();
+            }
+        }
+        /* The 1 x 1 artwork used to fill the width at 100%, making 110-130% identical. */
+        g_home_grid = RF_GRID_1X1;
+        activity_item_t *first = &g_activities[0];
+        char previous_icon[sizeof(first->icon_path)];
+        memcpy(previous_icon, first->icon_path, sizeof(previous_icon));
+        snprintf(first->icon_path, sizeof(first->icon_path), "/data/assets/custom/tint-1.png");
+        uint16_t row[FB_WIDTH];
+        for (int step = 0; step <= 3; step++) {
+            g_tile_style = 0x8007 | (step << 29);
+            render_frame();
+            const uint16_t *art = g_backbuffer + 120 * FB_WIDTH;
+            if (step) assert(memcmp(row, art, sizeof(row)) != 0);
+            memcpy(row, art, sizeof(row));
+        }
+        memcpy(first->icon_path, previous_icon, sizeof(previous_icon));
+        g_tile_style = 0;
+        g_home_grid = RF_GRID_DEFAULT;
+        list_scroll_to(0);
         /* Three whole rows fill the space: the third ends exactly at the footer */
         memset(g_backbuffer, 0, sizeof(g_backbuffer));
         render_activities_screen();

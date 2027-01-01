@@ -51,6 +51,9 @@ export interface RemoteSettings {
   nightEnd: number;
   theme: RemoteTheme | '';
   layout: HomeLayout;
+  gridSize: number;
+  homeFooter: number;
+  tileStyle: number;
   fontSize: FontSize;
   touchEnabled: boolean;
   capButtonsEnabled: boolean;
@@ -81,6 +84,9 @@ export const DEFAULT_REMOTE_SETTINGS: RemoteSettings = {
   // No RF theme id means keep the handset's theme until explicitly selected.
   theme: '',
   layout: 'theme',
+  gridSize: 0,
+  homeFooter: 0,
+  tileStyle: 0,
   fontSize: 'normal',
   touchEnabled: true,
   capButtonsEnabled: true,
@@ -140,6 +146,9 @@ const CODECS: { [K in RemoteSettingName]: Codec<RemoteSettings[K]> } = {
   nightEnd: number(0, 23, 'night_end'),
   theme: word(REMOTE_THEMES),
   layout: word(HOME_LAYOUTS),
+  gridSize: number(0, 15),
+  homeFooter: number(0, 2),
+  tileStyle: number(0, 0x7fffffff),
   fontSize: word(FONT_SIZES, 'font_size'),
   touchEnabled: flag('touch'),
   capButtonsEnabled: flag('cap_buttons'),
@@ -205,8 +214,18 @@ export function remoteConfigBody(
   // would give every activity the old keys, and the Hub's read-only state stay out.
   for (const key of LEGACY_NAV_FIELDS) delete body[key];
   for (const name of SETTING_NAMES) {
+    if (name === 'tileStyle' && !edited.tileStyle && config.tileStyle === undefined) continue;
     const codec = CODECS[name] as Codec<unknown>;
     const value = edited[name];
+    // A Hub without tile settings must keep sending the original layout byte until opted in.
+    if (
+      (name === 'gridSize' || name === 'homeFooter') &&
+      !edited.gridSize &&
+      !edited.homeFooter &&
+      config.gridSize === undefined &&
+      config.homeFooter === undefined
+    )
+      continue;
     if (name === 'theme' && value === '') {
       delete body.theme;
       continue;

@@ -122,6 +122,26 @@ size_t fb_text_visual(const char *text, uint32_t *out, size_t cap) {
 
 static const glyph_aa_t *text_glyph(uint32_t cp, const font_aa_t **font) {
     if (cp >= 32 && cp <= 126) return &(*font)->glyphs[cp - 32];
+    if (cp == 0x00d7 || cp == 0x00b7) {
+        static const uint8_t symbols[] = {
+            255, 0, 0, 0, 255,
+            0, 255, 0, 255, 0,
+            0, 0, 255, 0, 0,
+            0, 255, 0, 255, 0,
+            255, 0, 0, 0, 255,
+            255, 255, 255, 255
+        };
+        static const font_aa_t symbol_font = {0, 0, NULL, symbols};
+        const unsigned h = (*font)->height;
+        static const glyph_aa_t multiply[] = {
+            {5, 5, 1, 2, 7, 0}, {5, 5, 1, 5, 7, 0}, {5, 5, 1, 8, 7, 0}
+        };
+        static const glyph_aa_t middle_dot[] = {
+            {2, 2, 1, 4, 4, 25}, {2, 2, 1, 7, 4, 25}, {2, 2, 1, 10, 4, 25}
+        };
+        *font = &symbol_font;
+        return &(cp == 0x00d7 ? multiply : middle_dot)[h <= 12 ? 0 : h <= 19 ? 1 : 2];
+    }
 #ifdef HARMONY_EXTERNAL_TEXT
     return text_external_glyph(cp, font);
 #else

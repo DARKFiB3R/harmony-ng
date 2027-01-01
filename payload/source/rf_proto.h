@@ -400,6 +400,18 @@ static inline int rf_ha_icon_index(const char *group) {
 #define RF_ACT_PAGE_FAVORITES      2
 #define RF_ACT_SWIPE_ORDER_DEFAULT 0x24 /* commands, number pad, favourites */
 
+/* The home grid's tile adjustments (g_tile_style, "tileStyle"), 31 bits, little-endian in payload[0..3].
+ * Hub -> Remote, ACK'd, before a SETTINGS_PUSH, which saves it; only to a remote that reports
+ * RF_CAP13_HOME_TILES. Remote -> Hub after each REMOTE_CONFIG_BACKUP, no ACK. */
+#define RF_MSG_TILE_STYLE          0x54
+#define RF_TILE_STYLE_LEN          4
+static inline void rf_tile_style_put(uint8_t *p, int style) {
+    for (int i = 0; i < RF_TILE_STYLE_LEN; i++) p[i] = (uint8_t)((unsigned)style >> (8 * i));
+}
+static inline int rf_tile_style_get(const uint8_t *p) {
+    return (int)((p[0] | (unsigned)p[1] << 8 | (unsigned)p[2] << 16 | (unsigned)p[3] << 24) & 0x7fffffffu);
+}
+
 static inline unsigned rf_act_swipe_page(unsigned order, unsigned position) {
     return (order >> (2 * position)) & 3;
 }
@@ -874,6 +886,7 @@ static inline const char *rf_nav_legacy_key_name(int role) {
 #define RF_CAP13_TOUCH_KEYS        0x02  /* takes RF_MSG_TOUCH_KEY_BIND (0x50), sends RF_KEY_STAR / RF_KEY_HOME */
 #define RF_CAP13_DEV_GROUPS        0x04  /* takes RF_MSG_DEV_GROUP and RF_ACT_FLAG_HIDDEN; an update to it brings a push */
 #define RF_CAP13_ACT_SWIPE_ORDER   0x08  /* accepts RF_MSG_ACT_SWIPE_ORDER */
+#define RF_CAP13_HOME_TILES        0x10  /* takes RF_MSG_TILE_STYLE and rf_home_options() in SETTINGS_PUSH[22] */
 
 /* The keys of the touch remotes' gesture screen (RF_MSG_BUTTON_PRESS), named by the Hub as the stock
  * remote named them (rf_keymap.c map_button_code()): a key map binds them like any other key */
@@ -942,8 +955,8 @@ static inline uint8_t rf_key_counter_next(uint8_t c) {
 
 /* Helper: validate received frame. A new message type must be added here (the last ones are
    RF_MSG_STEP_STATE, RF_MSG_FIX_REQUEST, RF_MSG_FIX_STATUS, RF_MSG_ACT_PAGE, RF_MSG_ACT_APP,
-   RF_MSG_OPEN_PAGE, RF_MSG_TOUCH_KEY_BIND, RF_MSG_DEV_GROUP and
-   RF_MSG_ACT_SWIPE_ORDER), or the remote drops it before any handler sees it. */
+   RF_MSG_OPEN_PAGE, RF_MSG_TOUCH_KEY_BIND, RF_MSG_DEV_GROUP,
+   RF_MSG_ACT_SWIPE_ORDER and RF_MSG_TILE_STYLE), or the remote drops it before any handler sees it. */
 static inline int rf_is_valid_frame(const uint8_t *raw, size_t len) {
     if (len >= 32 && raw[0] == RF_REPORT_ID && RF_IS_HUB_SUBID(raw[2])) {
         if ((raw[4] & 0xE0) == 0x40 || (raw[4] & 0xE0) == 0x60) {
@@ -954,7 +967,7 @@ static inline int rf_is_valid_frame(const uint8_t *raw, size_t len) {
                    (t >= RF_MSG_BLOB_START && t <= RF_MSG_PLUGIN_DATA) || /* blobs, IR_PLAY (0x43), plugins */
                    (t == RF_MSG_DEVICE_CMD_ICONS) || (t == RF_MSG_KEY_FEEDBACK) || (t == RF_MSG_MEDIA_CONTROL) || (t == RF_MSG_RECEIVER_INFO) ||
                    (t >= RF_MSG_STEP_STATE && t <= RF_MSG_TOUCH_KEY_BIND) || (t == RF_MSG_DEV_GROUP) ||
-                   (t == RF_MSG_ACT_SWIPE_ORDER) ||
+                   (t == RF_MSG_ACT_SWIPE_ORDER) || (t == RF_MSG_TILE_STYLE) ||
                    (t >= RF_MSG_HA_DEVICE && t <= RF_MSG_NOW_PLAYING) ||
                    (t == RF_MSG_ACK || t == RF_MSG_PING);
         }
@@ -969,7 +982,7 @@ static inline int rf_is_valid_frame(const uint8_t *raw, size_t len) {
                    (t >= RF_MSG_BLOB_START && t <= RF_MSG_PLUGIN_DATA) || /* blobs, IR_PLAY (0x43), plugins */
                    (t == RF_MSG_DEVICE_CMD_ICONS) || (t == RF_MSG_KEY_FEEDBACK) || (t == RF_MSG_MEDIA_CONTROL) || (t == RF_MSG_RECEIVER_INFO) ||
                    (t >= RF_MSG_STEP_STATE && t <= RF_MSG_TOUCH_KEY_BIND) || (t == RF_MSG_DEV_GROUP) ||
-                   (t == RF_MSG_ACT_SWIPE_ORDER) ||
+                   (t == RF_MSG_ACT_SWIPE_ORDER) || (t == RF_MSG_TILE_STYLE) ||
                    (t >= RF_MSG_HA_DEVICE && t <= RF_MSG_NOW_PLAYING) ||
                    (t == RF_MSG_ACK || t == RF_MSG_PING);
         }
@@ -1125,6 +1138,37 @@ static inline uint8_t rf_layout_id(const char *name) {
         if (strcmp(name, rf_layout_name(id)) == 0) return id;
     }
     return 0;
+}
+
+/* SETTINGS_PUSH[22] and REMOTE_CONFIG_BACKUP[21]. Keep 1..4 for the original
+ * layouts, all that a remote without RF_CAP13_HOME_TILES gets. A complete display choice uses
+ * another block of four IDs per grid/footer pair. 0 still means no change. */
+enum { RF_GRID_DEFAULT, RF_GRID_1X2, RF_GRID_1X3, RF_GRID_2X3, RF_GRID_3X5, RF_GRID_1X1, RF_GRID_2X2, RF_GRID_2X4,
+       RF_GRID_1X4, RF_GRID_1X5, RF_GRID_2X1, RF_GRID_2X5, RF_GRID_3X1, RF_GRID_3X2, RF_GRID_3X3, RF_GRID_3X4, RF_GRID_COUNT };
+enum { RF_FOOTER_THEME, RF_FOOTER_SHOW, RF_FOOTER_HIDE, RF_FOOTER_COUNT };
+
+static inline uint8_t rf_home_options(int layout, int grid, int footer) {
+    if (layout < 1 || layout > 4 || grid < 0 || grid >= RF_GRID_COUNT ||
+        footer < 0 || footer >= RF_FOOTER_COUNT) return 0;
+    /* Preserve the first five presets' wire codes for all three footer choices. */
+    int pair = grid < 5 ? grid + 5 * footer :
+               grid < 8 ? 15 + grid - 5 + 3 * footer : 24 + grid - 8 + 8 * footer;
+    return layout + 4 * (1 + pair);
+}
+
+static inline int rf_home_layout(int code) {
+    return code >= 1 && code <= 4 * (1 + RF_GRID_COUNT * RF_FOOTER_COUNT)
+         ? (code - 1) % 4 + 1 : 0;
+}
+
+static inline int rf_home_grid(int code) {
+    int pair = (code - 5) / 4;
+    return pair < 15 ? pair % 5 : pair < 24 ? 5 + (pair - 15) % 3 : 8 + (pair - 24) % 8;
+}
+
+static inline int rf_home_footer(int code) {
+    int pair = (code - 5) / 4;
+    return pair < 15 ? pair / 5 : pair < 24 ? (pair - 15) / 3 : (pair - 24) / 8;
 }
 
 /* True if word occurs in s with no letter directly before or after it, so "ps" matches

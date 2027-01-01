@@ -9,6 +9,31 @@ extern "C" {
 
 void record_config_diff(int slot, const char *old_json_str, cJSON *norm);
 void save_remote_config_backup(uint8_t slot, const uint8_t *p);
+/* The tile adjustments a remote reported, kept with its settings */
+void save_remote_tile_style(uint8_t slot, int style);
+static inline int rf_settings_number(const cJSON *settings, const char *key, int count) {
+    const cJSON *v = cJSON_GetObjectItem(settings, key);
+    return cJSON_IsNumber(v) && v->valueint >= 0 && v->valueint < count ? v->valueint : 0;
+}
+
+static inline bool rf_remote_takes_tiles(uint8_t slot) {
+    return slot >= 1 && slot <= MAX_PAIRED_REMOTES && (g_remote_versions[slot - 1].caps13 & RF_CAP13_HOME_TILES);
+}
+
+/* The layout byte of a settings push: with the grid size and footer for a remote that takes them */
+static inline int rf_remote_home_options(uint8_t slot, int layout, const cJSON *settings) {
+    if (!rf_remote_takes_tiles(slot) ||
+        (!cJSON_GetObjectItem(settings, "gridSize") && !cJSON_GetObjectItem(settings, "homeFooter"))) return layout;
+    return rf_home_options(layout ? layout : rf_layout_id("theme"),
+                           rf_settings_number(settings, "gridSize", RF_GRID_COUNT),
+                           rf_settings_number(settings, "homeFooter", RF_FOOTER_COUNT));
+}
+
+/* The stored tile adjustments to send before a settings push, -1 for none (an older remote) */
+static inline int rf_remote_tile_style(uint8_t slot, const cJSON *settings) {
+    const cJSON *v = cJSON_GetObjectItem(settings, "tileStyle");
+    return rf_remote_takes_tiles(slot) && cJSON_IsNumber(v) && v->valueint >= 0 ? v->valueint : -1;
+}
 void rf_build_settings_push(rf_frame_t *f, uint8_t slot, int bright, int timeout, int touch, int gyro,
                             int nav_key, int nav_mode, int confirm_act, int touch_sens,
                             int remote_mode, int btn_backlight,

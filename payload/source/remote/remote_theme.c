@@ -34,7 +34,7 @@ static font_aa_t *s_scaled_main = NULL;
 static font_aa_t *s_scaled_title = NULL;
 
 static font_aa_t *scale_font_aa(const font_aa_t *src, int num, int den) {
-    if (!src || num <= den || den <= 0) return NULL;
+    if (!src || num <= 0 || num == den || den <= 0) return NULL;
     size_t total_px = 0;
     for (int i = 0; i < 95; i++) {
         const glyph_aa_t *sg = &src->glyphs[i];
@@ -107,7 +107,25 @@ const font_aa_t *theme_keypad_font(void) {
     return digits ? digits : &g_font_title_classic;
 }
 
+/* One scaled face shared by all tiles. Invalidate it when the theme changes. */
+static font_aa_t *tile_scaled;
+static const font_aa_t *tile_base;
+static int tile_extra;
+const font_aa_t *theme_tile_face(const font_aa_t *base, int extra) {
+    if (!extra || !base || !base->height) return base;
+    if (tile_base != base || tile_extra != extra) {
+        free(tile_scaled);
+        tile_scaled = scale_font_aa(base, base->height + extra, base->height);
+        tile_base = base;
+        tile_extra = extra;
+    }
+    return tile_scaled ? tile_scaled : base;
+}
+
 void theme_apply_font_size(int font_size) {
+    free(tile_scaled);
+    tile_scaled = NULL;
+    tile_base = NULL;
     if (!g_theme.font_main_base) g_theme.font_main_base = &g_font_main_classic;
     if (!g_theme.font_title_base) g_theme.font_title_base = &g_font_title_classic;
     free(s_scaled_main); s_scaled_main = NULL;
@@ -240,6 +258,8 @@ void theme_select_fonts(unsigned view, bool inside_device) {
     bool large = view < FONT_VIEW_COUNT && (s_large_views & (1u << view));
     const font_aa_t *sized_main = s_sized_main ? s_sized_main : g_theme.font_main_base;
     const font_aa_t *sized_title = s_sized_title ? s_sized_title : g_theme.font_title_base;
+    /* With a grid of the user's own, a larger Font Size takes precedence over the theme's fixed faces. */
+    if (view == VIEW_ACTIVITIES && g_font_size != RF_FONT_NORMAL && (g_home_grid || g_tile_style)) large = false;
     if (large) {   /* the theme's own large fonts, or its base fonts when it names none */
         g_theme.font_main = s_screen_main ? s_screen_main : g_theme.font_main_base;
         g_theme.font_title = s_screen_title ? s_screen_title : g_theme.font_title_base;

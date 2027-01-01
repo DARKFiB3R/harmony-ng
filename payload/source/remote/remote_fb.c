@@ -114,6 +114,7 @@ static const uint8_t g_font_8x8[95][8] = {
 
 /* Rows drawing may write: [g_clip_y0, g_clip_y1) */
 static int g_clip_y0 = 0, g_clip_y1 = FB_HEIGHT;
+static int logo_left = 0, logo_right = FB_WIDTH;
 
 void fb_clip_rows(int y0, int y1) {
     g_clip_y0 = y0 < 0 ? 0 : y0;
@@ -437,15 +438,16 @@ int fb_split_text(char *first, char *second, size_t size, const char *text,
 
 /* The glyph with its left edge at x and its first drawn row at y */
 static void draw_glyph(int x, int y, const glyph_aa_t *g, const font_aa_t *font, uint16_t fg_color,
-                       int skip, bool mirror) {
+                       int skip, bool mirror, int scale) {
     const uint8_t *src = &font->alpha_data[g->offset];
-    for (int r = skip; r < g->h; r++) {
-        int py = y + r - skip;
+    for (int r = scale * skip; r < scale * g->h; r++) {
+        int py = y + r - scale * skip;
         if (py < g_clip_y0 || py >= g_clip_y1) continue;
-        for (int col = 0; col < g->w; col++) {
+        for (int col = 0; col < scale * g->w; col++) {
             int px = x + col;
             if (px < 0 || px >= FB_WIDTH) continue;
-            uint8_t alpha = src[r * g->w + (mirror ? g->w - 1 - col : col)];
+            int from = col / scale;
+            uint8_t alpha = src[(r / scale) * g->w + (mirror ? g->w - 1 - from : from)];
             if (alpha == 0) continue;
             if (alpha == 255) {
                 g_backbuffer[py * FB_WIDTH + px] = fg_color;
@@ -469,7 +471,7 @@ static void draw_glyph(int x, int y, const glyph_aa_t *g, const font_aa_t *font,
     }
 }
 
-void fb_draw_text_aa(int x, int y, const char *text, uint16_t fg_color, const font_aa_t *font) {
+static void draw_text_scaled(int x, int y, const char *text, uint16_t fg_color, const font_aa_t *font, int scale) {
     if (!text || !font) return;
     int pen_x = x;
     uint32_t visual[FB_TEXT_MAX];
@@ -478,21 +480,29 @@ void fb_draw_text_aa(int x, int y, const char *text, uint16_t fg_color, const fo
         if (text_control(visual[i])) continue;
         text_accented_t a;
         if (text_accented(visual[i], font, &a)) {
-            int left = pen_x + a.letter->ox, top = y + a.letter->oy + a.skip;
-            draw_glyph(left, top, a.letter, font, fg_color, a.skip, false);
-            int gap = a.marks == 2 ? TEXT_DOTS_GAP : 0;
-            int mark_x = left + (a.letter->w - a.marks * a.mark->w - gap) / 2;
-            int mark_y = top - 1 - a.mark->h;
+            int left = pen_x + scale * a.letter->ox, top = y + scale * (a.letter->oy + a.skip);
+            draw_glyph(left, top, a.letter, font, fg_color, a.skip, false, scale);
+            int gap = a.marks == 2 ? scale * TEXT_DOTS_GAP : 0;
+            int mark_x = left + (scale * (a.letter->w - a.marks * a.mark->w) - gap) / 2;
+            int mark_y = top - scale * (1 + a.mark->h);
             for (int m = 0; m < a.marks; m++)
-                draw_glyph(mark_x + m * (a.mark->w + gap), mark_y, a.mark, font, fg_color, 0, a.mirror);
-            pen_x += a.letter->adv;
+                draw_glyph(mark_x + m * (scale * a.mark->w + gap), mark_y, a.mark, font, fg_color, 0, a.mirror, scale);
+            pen_x += scale * a.letter->adv;
             continue;
         }
         const font_aa_t *selected_font = font;
         const glyph_aa_t *g = text_glyph(visual[i], &selected_font);
-        draw_glyph(pen_x + g->ox, y + g->oy, g, selected_font, fg_color, 0, false);
-        pen_x += g->adv;
+        draw_glyph(pen_x + scale * g->ox, y + scale * g->oy, g, selected_font, fg_color, 0, false, scale);
+        pen_x += scale * g->adv;
     }
+}
+
+void fb_draw_text_aa(int x, int y, const char *text, uint16_t fg_color, const font_aa_t *font) {
+    draw_text_scaled(x, y, text, fg_color, font, 1);
+}
+
+void fb_draw_text_double(int x, int y, const char *text, uint16_t fg_color, const font_aa_t *font) {
+    draw_text_scaled(x, y, text, fg_color, font, 2);
 }
 
 /* Cached PNG asset loader and blitter. An image drawn at another size is scaled once and
@@ -677,8 +687,8 @@ static void blit_rgba(int dst_x, int dst_y, const unsigned char *data, int w, in
     /* Clip once: the rows and columns on screen */
     int y0 = g_clip_y0 - dst_y > 0 ? g_clip_y0 - dst_y : 0;
     int y1 = g_clip_y1 - dst_y < h ? g_clip_y1 - dst_y : h;
-    int x0 = -dst_x > 0 ? -dst_x : 0;
-    int x1 = FB_WIDTH - dst_x < w ? FB_WIDTH - dst_x : w;
+    int x0 = logo_left > dst_x ? logo_left - dst_x : 0;
+    int x1 = logo_right - dst_x < w ? logo_right - dst_x : w;
     if (x0 >= x1 || y0 >= y1) return;
     if (!recolor && !silhouette) {
         /* The common case (tile artwork, colour icons): the same blend as below, without the
@@ -887,6 +897,18 @@ bool blit_png_file(int x, int y, int w, int h, const char *path) {
 
 bool fb_activity_icon(int x, int y, int size, const char *path, bool hero) {
     return blit_icon(x, y, size, size, path, hero ? ICON_HERO : ICON_LIST);
+}
+
+bool blit_tile_logo(int x, int y, int w, int h, int ix, int iy, int size, const char *path, bool outline) {
+    int top = g_clip_y0, bottom = g_clip_y1;
+    logo_left = x;
+    logo_right = x + w;
+    fb_clip_rows(y > top ? y : top, y+h < bottom ? y+h : bottom);
+    bool drawn = blit_png_logo(ix, iy, size, size, path, true, outline);
+    fb_clip_rows(top, bottom);
+    logo_left = 0;
+    logo_right = FB_WIDTH;
+    return drawn;
 }
 
 bool blit_png_logo(int x, int y, int w, int h, const char *path, bool fit, bool outline) {

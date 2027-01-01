@@ -154,6 +154,15 @@ int main(void) {
     snprintf(theme_dir, sizeof(theme_dir), "%s/data/themes/colourful", s_mock);
     mkdir(theme_dir, 0755);
     write_mock("themes/colourful/theme.json", "{\"name\": \"Colourful\"}");
+    g_home_grid = RF_GRID_3X5;
+    apply_home_footer(RF_FOOTER_SHOW);
+    save_settings_conf();
+    g_home_grid = RF_GRID_DEFAULT;
+    apply_home_footer(RF_FOOTER_THEME);
+    load_settings_conf();
+    CHECK(g_home_grid == RF_GRID_3X5 && g_home_footer == RF_FOOTER_SHOW && g_theme.footer_navigation,
+          "grid and footer survive a restart");
+
     write_mock("remote_settings.conf", "brightness=2\n");
     load_settings_conf();
     CHECK(strcmp(g_theme.name, "colourful") == 0, "settings without a theme load Colourful");
@@ -184,6 +193,35 @@ int main(void) {
     handle_hub_frame_remote(&f);
     CHECK(g_timeout_seconds == 30, "a settings push with the old accelerometer rate byte is still applied");
     write_mock("themes/aurora/theme.json", "{\"name\":\"Aurora\",\"assets\":\"colourful\"}");
+    for (int grid = 0; grid < RF_GRID_COUNT; grid++) {
+        for (int footer = 0; footer < RF_FOOTER_COUNT; footer++) {
+            f.payload[22] = rf_home_options(rf_layout_id("grid"), grid, footer);
+            handle_hub_frame_remote(&f);
+            CHECK(g_home_layout == HOME_LAYOUT_GRID && g_home_grid == grid && g_home_footer == footer,
+                  "the settings push decodes the layout, grid and footer");
+        }
+    }
+    /* All tile adjustment bits, in their own message before the push that saves them */
+    rf_frame_t tiles;
+    uint8_t style[RF_TILE_STYLE_LEN];
+    rf_tile_style_put(style, 0x7fffffff);
+    rf_build_frame(&tiles, g_remote_slot, RF_MSG_TILE_STYLE, 9, RF_FLAG_ACK_REQ, style, sizeof(style));
+    handle_hub_frame_remote(&tiles);
+    f.payload[18] = 2;
+    f.payload[23] = RF_NAV_KEYS_PER_ACTIVITY;
+    f.payload[24] = RF_SET_UI_OPTS_VALID | RF_SET_KEY_ACK_ENABLED | RF_SET_NUMPAD_DISABLED | RF_FONT_XLARGE;
+    handle_hub_frame_remote(&f);
+    g_tile_style = 0;
+    load_settings_conf();
+    CHECK(g_tile_style == 0x7fffffff && !g_physical_nav_enabled && g_nav_keys_per_activity &&
+          !g_cap_buttons_enabled && g_key_ack_enabled && !g_numpad_enabled && g_font_size == RF_FONT_XLARGE,
+          "fine tile settings and button options survive a reload together");
+    f.payload[23] = f.payload[24] = 0;
+    f.payload[22] = rf_layout_id("list");
+    handle_hub_frame_remote(&f);
+    CHECK(g_home_layout == HOME_LAYOUT_LIST && g_home_grid == RF_GRID_3X4 &&
+          g_home_footer == RF_FOOTER_HIDE && g_tile_style == 0x7fffffff, "an older Hub only changes the layout");
+    f.payload[22] = 0;
     f.payload[21] = 5;
     handle_hub_frame_remote(&f);
     CHECK(!strcmp(g_theme.name, "aurora") && !strcmp(g_theme.dir, THEME_DIR "/colourful"),

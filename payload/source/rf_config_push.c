@@ -2022,6 +2022,14 @@ static void *config_push_once(void *arg) {
                 /* the navigation keys are the map's (navKeys), sent only for a remote that reports
                  * RF_CAP_NAV_KEYS: rf_remote_nav_mode() */
                 int physical_nav = rf_remote_nav_mode(target_slot);
+                layout = rf_remote_home_options(target_slot, layout, sroot);
+                int tile_style = rf_remote_tile_style(target_slot, sroot);
+                if (tile_style >= 0) {
+                    uint8_t style[RF_TILE_STYLE_LEN];
+                    rf_tile_style_put(style, tile_style);
+                    rf_build_frame(&f, target_slot, RF_MSG_TILE_STYLE, ++g_tx_seq, RF_FLAG_ACK_REQ, style, sizeof(style));
+                    push_queue_add(&queue[t], &f);
+                }
                 int font_size = RF_FONT_NORMAL;
                 cJSON *jfs = cJSON_GetObjectItem(sroot, "fontSize");
                 if (!jfs) jfs = cJSON_GetObjectItem(sroot, "font_size");

@@ -1,3 +1,7 @@
+import type {
+  RemotePreviewModule,
+  loadRemoteRenderer,
+} from '../../../lib/services/remote-renderer';
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { flushSync } from 'svelte';
@@ -15,6 +19,7 @@ import RemoteButtonsScreen from './RemoteButtonsScreen.svelte';
 
 function setup({
   slot = '1',
+  loadRenderer = undefined as typeof loadRemoteRenderer | undefined,
   answers = [remoteConfigFixture] as (RfRemoteConfig | Error)[],
   refuse = null as HubError | null,
   rfStatus = rfStatusFixture as RfStatusEvent | null,
@@ -47,6 +52,7 @@ function setup({
   render(RemoteButtonsScreen, {
     props: {
       params,
+      loadRenderer,
       http: http as unknown as HubHttpClient,
       // The test's own object, whose RF status it may push again.
       hub: {
@@ -182,7 +188,8 @@ describe('RemoteSettings, on the remotes’ page', () => {
 
     await choose(/Language/, 'עברית');
     await choose(/Night ends/, '06:00');
-    await choose(/Text size/, 'Extra large');
+    await userEvent.click(form().getByRole('button', { name: 'Text size +' }));
+    await userEvent.click(form().getByRole('button', { name: 'Text size +' }));
     await choose(/Touch sensitivity/, 'High');
     for (const name of [
       /Confirm activity switch/,
@@ -195,7 +202,7 @@ describe('RemoteSettings, on the remotes’ page', () => {
     }
     expect(row(/Language/)).toHaveTextContent('עברית');
     expect(row(/Night ends/)).toHaveTextContent('06:00');
-    expect(row(/Text size/)).toHaveTextContent('Extra large');
+    expect(form().getByRole('group', { name: 'Text size' })).toHaveTextContent('Extra large');
     await userEvent.click(save());
 
     expect(posts[0]?.body).toEqual({
@@ -332,6 +339,41 @@ describe('RemoteSettings, on the remotes’ page', () => {
     expect(row(/Home layout/)).toBeEnabled();
     // The switch is gone: the keys are set per activity in the button map.
     expect(form().queryByRole('switch', { name: /Physical button navigation/ })).toBeNull();
+  });
+
+  it('saves the tile preset and footer together', async () => {
+    const preview: RemotePreviewModule = {
+      loadHubRenderer: vi.fn(),
+      writeRemoteConfig: vi.fn(),
+      loadTheme: vi.fn(async () => true),
+      remoteActivityId: (id) => id,
+      render: vi.fn(),
+    };
+    const { posts } = setup({ loadRenderer: async () => ({ preview, module: 'wasm' }) });
+    await ready();
+    const height = within(form().getByRole('group', { name: 'Height (rows)' }));
+    await userEvent.click(height.getAllByRole('button')[0]!);
+    await waitFor(() =>
+      expect(preview.render).toHaveBeenLastCalledWith(
+        'wasm',
+        expect.any(HTMLCanvasElement),
+        expect.objectContaining({ gridSize: 6 }),
+      ),
+    );
+    const width = within(form().getByRole('group', { name: 'Width (columns)' }));
+    await userEvent.click(width.getAllByRole('button')[1]!);
+    for (let i = 0; i < 3; i++) await userEvent.click(height.getAllByRole('button')[1]!);
+    await userEvent.click(form().getByRole('switch', { name: /Show footer/ }));
+    await waitFor(() =>
+      expect(preview.render).toHaveBeenLastCalledWith(
+        'wasm',
+        expect.any(HTMLCanvasElement),
+        expect.objectContaining({ view: 'activities', layout: 'grid', gridSize: 4, homeFooter: 1 }),
+      ),
+    );
+    expect(posts).toHaveLength(0);
+    await userEvent.click(save());
+    expect(posts[0]?.body).toMatchObject({ layout: 'grid', gridSize: 4, homeFooter: 1 });
   });
 
   it('shows the chosen layout without navigation keys', async () => {

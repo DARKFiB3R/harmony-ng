@@ -37,6 +37,7 @@ bool resolve_button_icon(const char *icon_key, const char *label, char *out_path
 bool resolve_button_icon_id(uint16_t icon_id, char *out_path, size_t max_len);
 /* Switches to a theme and redraws: icon paths and the wallpaper depend on it */
 void apply_theme(const char *name);
+void apply_home_footer(int choice);
 /* Loads a theme in use again from its files (a plugin theme was replaced) */
 void theme_reload(const char *name);
 bool theme_schedule_is_night(int hour, int start, int end);

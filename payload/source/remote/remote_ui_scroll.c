@@ -265,15 +265,15 @@ static bool page_geometry(ui_view_t page, list_geom_t *g) {
         return true;
     }
     if (home_scrolls_continuously() && home_page_index(page) >= 0) {
-        /* Rows of the home layout: one activity per list row, a pair of tiles per grid row.
-           Grid rows sit flush with the header and the footer, three whole rows to a screen. */
+        /* Rows of the home layout: one activity per list row, one to three tiles per grid row.
+           Grid rows sit flush with the header and the footer, whole rows to a screen. */
         bool grid = home_layout_is_grid();
         int first, count;
         home_page_range(page, &first, &count);
         int per = home_row_items(), rows = (count + per - 1) / per;
         int selected = page == ui_current_page() ? g_selected_activity : home_page_selection(page);
         int key = KEY_HOME_PAGES + 2 * home_page_index(page) + grid;
-        int pitch = grid ? ACT_FOOTER_GRID_PITCH : STOCK_ROW_PITCH;
+        int pitch = grid ? home_grid_pitch() : STOCK_ROW_PITCH;
         *g = (list_geom_t){ key, UI_CONTENT_Y, 4, rows, (selected - first) / per,
                             ui_content_bottom() - UI_CONTENT_Y, pitch,
                             grid ? (rows > 0 ? rows * pitch - ACT_CARD_GAP : 0) : rows * pitch };
@@ -325,8 +325,8 @@ static int clamp_scroll(const list_geom_t *g, int px) {
 static int initial_offset(const list_geom_t *g) {
     int top = 0;
     if (is_home_grid(g->key)) {
-        /* The screen of three whole grid rows holding the selection */
-        int screen = FOOTER_GRID_ROWS * g->row_pitch;
+        /* The screen of whole grid rows holding the selection */
+        int screen = home_grid_rows() * g->row_pitch;
         return clamp_scroll(g, g->sel * g->row_pitch / screen * screen);
     }
     if (g->key == 1) screen_btns_item_y(g->sel, &top, NULL, NULL);
