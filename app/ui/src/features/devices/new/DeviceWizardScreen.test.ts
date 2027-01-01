@@ -297,6 +297,29 @@ describe('DeviceWizardScreen', () => {
     expect(stepNames()).toEqual(['Type', 'Template', 'Setup']);
   });
 
+  it('creates the device of a file with its commands in one save, and says what is no such file', async () => {
+    const hub = open();
+    await click(/^From a template/);
+    const input = screen.getByLabelText('Open a device file', { selector: 'input' });
+    await userEvent.upload(input, new File(['{}'], 'a.json', { type: 'application/json' }));
+    expect(await screen.findByText('This is not a device file of Harmony-NG.')).toBeVisible();
+    expect(hub.saves).toHaveLength(0);
+
+    const commands = [{ id: 'c_1', name: 'PowerOn', keyCode: '0000 006d', raw: '0000 006d' }];
+    const file = {
+      schema: 1,
+      kind: 'harmony-ng-device',
+      device: { name: 'Lamp', type: 'IR', controlPort: 2, commands },
+    };
+    await userEvent.upload(
+      input,
+      new File([JSON.stringify(file)], 'lamp.device.json', { type: 'application/json' }),
+    );
+    await waitFor(() => expect(hub.saves).toHaveLength(1));
+    expect(hub.saves[0]).toMatchObject({ name: 'Lamp', type: 'IR', controlPort: 2, commands });
+    await waitFor(() => expect(hub.navigate).toHaveBeenCalled());
+  });
+
   it('stores an icon picked among all the icons by its file name', async () => {
     const hub = open();
     await click(/^Infrared/);

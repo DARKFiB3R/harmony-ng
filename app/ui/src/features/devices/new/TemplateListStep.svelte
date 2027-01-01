@@ -2,6 +2,7 @@
   import searchIcon from '@phosphor-icons/core/assets/regular/magnifying-glass.svg?raw';
   import { onMount } from 'svelte';
   import Banner from '../../../lib/components/Banner.svelte';
+  import Button from '../../../lib/components/Button.svelte';
   import EmptyState from '../../../lib/components/EmptyState.svelte';
   import Icon from '../../../lib/components/Icon.svelte';
   import ListGroup from '../../../lib/components/ListGroup.svelte';
@@ -24,9 +25,21 @@
     /** The template being opened. */
     opening: string | null;
     onpick: (entry: TemplateEntry) => void;
+    /** A device file was chosen (device-json.ts). */
+    onfile: (file: File) => void;
+    /** The device of a file is being created. */
+    busy: boolean;
   }
 
-  let { catalog, picked, opening, onpick }: Props = $props();
+  let { catalog, picked, opening, onpick, onfile, busy }: Props = $props();
+
+  let fileInput = $state<HTMLInputElement>();
+
+  function chooseFile(): void {
+    const file = fileInput?.files?.[0];
+    if (fileInput) fileInput.value = '';
+    if (file) onfile(file);
+  }
 
   let entries = $state.raw<TemplateEntry[] | null>(null);
   let failure = $state('');
@@ -65,6 +78,21 @@
     (entry.transports ?? []).map((key) => key.toUpperCase()).join(' · ');
 </script>
 
+<div class="file">
+  <p class="note">{t('device_file.import_help')}</p>
+  <input
+    bind:this={fileInput}
+    type="file"
+    accept="application/json,.json"
+    aria-label={t('device_file.import')}
+    hidden
+    onchange={chooseFile}
+  />
+  <Button variant="tonal" loading={busy} onclick={() => fileInput?.click()}>
+    {t('device_file.import')}
+  </Button>
+</div>
+
 {#if failure}
   <Banner
     tone="error"
@@ -101,6 +129,14 @@
 {/if}
 
 <style>
+  .file {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+
   .note {
     margin: 0;
     color: var(--text-variant);
