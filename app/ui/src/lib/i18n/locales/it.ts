@@ -1,6 +1,27 @@
 import type { Catalog } from './en';
 
 const it: Catalog = {
+  remote_diag: {
+    title: 'Diagnostica del telecomando',
+    hint: 'I registri grandi richiedono minuti. Controlla i dati privati prima di condividerli.',
+    source: 'Origine registro',
+    flight: 'Registratore di volo (se attivo)',
+    ui: 'Interfaccia telecomando',
+    kernel: 'Kernel',
+    crash: 'Registro arresti anomali',
+    size: 'Dimensione massima',
+    collect: 'Raccogli',
+    download: 'Scarica ultimo registro',
+    refresh: 'Aggiorna diagnostica',
+    version: 'In attesa della versione di un telecomando compatibile.',
+    waiting: 'In attesa del telecomando.',
+    sent: 'Richiesta inviata…',
+    received: 'Byte ricevuti',
+    bytes: 'byte',
+    ready: 'Verificato. Disponibile per cinque minuti.',
+    failed: 'Trasferimento non riuscito. Prova un registro più piccolo.',
+    error: 'Diagnostica non disponibile. Riprova.',
+  },
   terms: {
     activity: 'Attività',
     device: 'Dispositivo',

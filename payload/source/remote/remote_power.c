@@ -1,5 +1,6 @@
 #include "remote_ir.h"
 #include "remote_power.h"
+#include "remote_blob.h"
 #include "remote_input.h"
 #include "remote_transition.h"
 #include "remote_fb.h"
@@ -679,7 +680,7 @@ bool remote_suspend_blocked(void) {
 bool remote_should_suspend(uint64_t standby_s, uint64_t now_ms) {
     if (is_remote_docked()) return false;
     if (strcmp(g_battery_info.powersource, "battery") != 0) return false;
-    if (remote_suspend_blocked()) return false;
+    if (remote_diag_busy() || remote_suspend_blocked()) return false;
     if (now_ms < g_suspend_hold_until_ms) return false;
     return remote_deep_standby_due(standby_s);
 }
@@ -707,6 +708,7 @@ void remote_flightlog_context(char *buf, size_t buf_sz) {
 }
 
 void enter_kernel_suspend(void) {
+    if (remote_diag_busy()) return;
     flush_activity_usage();
     read_remote_battery();
     if (strcmp(g_battery_info.powersource, "battery") != 0) {
@@ -800,7 +802,7 @@ void remote_power_resumed(uint64_t suspended_ms) {
 }
 
 void trigger_manual_suspend_to_ram(void) {
-    if (remote_suspend_blocked()) {
+    if (remote_diag_busy() || remote_suspend_blocked()) {
         show_notice(tr(STR_DETAIL_BUSY_SUSPEND_AFTER_THE_TRANSFER), 2500);
         render_screen();
         return;
@@ -833,7 +835,7 @@ void sig_deep_sleep_handler(int sig) {
 }
 
 static void forced_deep_standby(void) {
-    if (remote_suspend_blocked()) {
+    if (remote_diag_busy() || remote_suspend_blocked()) {
         printf("[*] Deep standby (SIGUSR2) not started: a pairing, switch, sync or update is running, or a key is held\n");
         return;
     }

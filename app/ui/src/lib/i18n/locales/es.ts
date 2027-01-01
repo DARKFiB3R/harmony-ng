@@ -1,6 +1,27 @@
 import type { Catalog } from './en';
 
 const es: Catalog = {
+  remote_diag: {
+    title: 'Diagnóstico del mando',
+    hint: 'Los registros grandes tardan minutos. Revisa los datos privados antes de compartirlos.',
+    source: 'Origen del registro',
+    flight: 'Registrador de vuelo (si está activo)',
+    ui: 'Interfaz del mando',
+    kernel: 'Núcleo',
+    crash: 'Registro de fallos',
+    size: 'Tamaño máximo',
+    collect: 'Recopilar',
+    download: 'Descargar el último registro',
+    refresh: 'Actualizar diagnóstico',
+    version: 'Esperando la versión de un mando compatible.',
+    waiting: 'Esperando al mando.',
+    sent: 'Solicitud enviada…',
+    received: 'Bytes recibidos',
+    bytes: 'bytes',
+    ready: 'Verificado. Disponible durante cinco minutos.',
+    failed: 'Error de transferencia. Prueba con un registro menor.',
+    error: 'Diagnóstico no disponible. Inténtalo de nuevo.',
+  },
   terms: {
     activity: 'Actividad',
     device: 'Dispositivo',

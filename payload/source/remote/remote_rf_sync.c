@@ -134,6 +134,10 @@ static bool blob_frame_route(const rf_frame_t *f) {
 }
 
 void handle_hub_frame_remote(const rf_frame_t *f) {
+    if (f->msg_type == RF_MSG_DIAG_CONTROL) {
+        if (g_remote_slot && (f->dev_slot & 0x0f) == g_remote_slot) remote_diag_request(f->payload);
+        return;
+    }
     if (f->dev_slot & 0x0F) g_remote_slot = f->dev_slot & 0x0F;
 
     /* Handle OTA and custom Icon streaming frames via modular handler */
@@ -1464,7 +1468,7 @@ static void handle_hub_frame_body(const rf_frame_t *f) {
             rf_send_frame(&ack);
             /* Not in the middle of a config sync or an update (the transfer would be lost), a
              * pairing or an activity switch: the same gates as every other suspend */
-            if (remote_suspend_blocked()) {
+            if (remote_diag_busy() || remote_suspend_blocked()) {
                 printf("[*] Remote: SLEEP_REQ from Hub ignored: a sync, update, pairing or switch is running, or a key is held\n");
                 break;
             }
@@ -1843,7 +1847,7 @@ void *rf_rx_worker(void *arg) {
                     f.msg_type == RF_MSG_RECEIVER_INFO ||
                     f.msg_type == RF_MSG_NOW_PLAYING ||
                     (f.msg_type >= RF_MSG_BLOB_START && f.msg_type <= RF_MSG_PLUGIN_DATA) ||
-                    f.msg_type == RF_MSG_ACK || f.msg_type == RF_MSG_PING) {
+                    f.msg_type == RF_MSG_DIAG_CONTROL || f.msg_type == RF_MSG_ACK || f.msg_type == RF_MSG_PING) {
                     g_last_hub_frame_ms = get_monotonic_ms();
                     if (!g_rf_link_connected) {
                         g_rf_link_connected = true;
