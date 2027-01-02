@@ -450,15 +450,16 @@ static void check_breadcrumbs(void) {
     ui_local_key_used();
     expect_eq("focus over the trail", lit_row(), 3);
 
-    /* 4. The trail is written as one number per page and read back */
-    char saved[SETTINGS_VIEW_COUNT * 4 + 1];
-    settings_crumbs_format(saved, sizeof(saved));
-    memset(g_settings_crumbs, 0, sizeof(g_settings_crumbs));
-    settings_crumbs_parse(saved);
-    expect_eq("Touch after reading back", settings_crumb(SETTINGS_VIEW_TOUCH), 1);
-    expect_eq("Categories after reading back", settings_crumb(SETTINGS_VIEW_CATEGORIES), 3);
-    settings_crumbs_parse("x,9999,-3");
-    expect_eq("a damaged line is ignored", settings_crumb(SETTINGS_VIEW_CATEGORIES), -1);
+    /* 4. Going from page to page saves nothing: a save writes the file and goes to the Hub */
+    bool dirty = g_settings_dirty;
+    g_settings_dirty = false;
+    g_settings_subview = SETTINGS_VIEW_CATEGORIES;
+    s_pass_actions = true;
+    execute_settings_action(1);
+    s_pass_actions = false;
+    expect_eq("the chosen category is remembered", settings_crumb(SETTINGS_VIEW_CATEGORIES), 1);
+    expect_eq("settings saved by opening a category", g_settings_dirty, false);
+    g_settings_dirty = dirty;
 
     g_breadcrumbs = false;
     memset(g_settings_crumbs, 0, sizeof(g_settings_crumbs));

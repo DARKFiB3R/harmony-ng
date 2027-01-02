@@ -465,7 +465,7 @@ static inline bool home_opens_activities(void) {
 }
 extern int g_haptic_ms;
 /* Touch > Breadcrumbs: the row last chosen on each Settings page stays lit after a touch.
- * g_settings_crumbs holds that row + 1 per page (0: none chosen yet). */
+ * g_settings_crumbs holds that row + 1 per page (0: none chosen yet), until remote_ui restarts. */
 extern bool g_breadcrumbs;
 extern signed char g_settings_crumbs[SETTINGS_VIEW_COUNT];
 extern int g_touch_sensitivity;

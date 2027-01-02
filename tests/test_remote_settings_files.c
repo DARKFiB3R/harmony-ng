@@ -249,35 +249,20 @@ int main(void) {
     }
     CHECK(modes_ok, "the settings file keeps the navigation key mode (physical_nav 0, 1 or 2)");
 
-    /* 6. Breadcrumbs: off with no trail when the file says nothing (every file written before
-     *    it); saved and read back; a damaged, short or longer trail, or keys this version
-     *    doesn't know, change nothing else */
+    /* 6. Breadcrumbs: off when the file says nothing (every file written before it) or anything
+     *    but 1; saved and read back. The rows themselves are not in the file. */
     g_breadcrumbs = true;
-    g_settings_crumbs[SETTINGS_VIEW_DISPLAY] = 3;
     write_mock("remote_settings.conf", "brightness=2\nhaptic=40\n");
     load_settings_conf();
-    CHECK(!g_breadcrumbs && g_settings_crumbs[SETTINGS_VIEW_DISPLAY] == 0,
-          "a settings file without breadcrumbs= loads Breadcrumbs off, with no trail");
+    CHECK(!g_breadcrumbs, "a settings file without breadcrumbs= loads Breadcrumbs off");
     g_breadcrumbs = true;
-    g_settings_crumbs[SETTINGS_VIEW_CATEGORIES] = 2;
-    g_settings_crumbs[SETTINGS_VIEW_TOUCH] = 6;
     save_settings_conf();
     g_breadcrumbs = false;
-    memset(g_settings_crumbs, 0, sizeof(g_settings_crumbs));
     load_settings_conf();
-    CHECK(g_breadcrumbs && g_settings_crumbs[SETTINGS_VIEW_CATEGORIES] == 2 && g_settings_crumbs[SETTINGS_VIEW_TOUCH] == 6,
-          "breadcrumbs=1 and the trail are saved and read back");
-    write_mock("remote_settings.conf",
-               "breadcrumbs=1\nsettings_crumbs=3,x,9999\nsome_future_key=7\nhaptic=40\n");
+    CHECK(g_breadcrumbs, "breadcrumbs=1 is saved and read back");
+    write_mock("remote_settings.conf", "breadcrumbs=2\n");
     load_settings_conf();
-    CHECK(g_breadcrumbs && g_settings_crumbs[SETTINGS_VIEW_CATEGORIES] == 3 &&
-          g_settings_crumbs[SETTINGS_VIEW_ACTIVITIES] == 0 && g_haptic_ms == 40,
-          "a damaged trail keeps what it can read; an unknown key changes nothing");
-    write_mock("remote_settings.conf",
-               "breadcrumbs=2\nsettings_crumbs=1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1\n");
-    load_settings_conf();
-    CHECK(!g_breadcrumbs && g_settings_crumbs[SETTINGS_VIEW_REBOOT] == 0 && g_settings_crumbs[SETTINGS_VIEW_TOUCH] == 1,
-          "breadcrumbs= other than 1 is off; a longer trail is cut and keeps none for confirmation pages");
+    CHECK(!g_breadcrumbs, "breadcrumbs= other than 1 is off");
 
     if (s_fail) {
         printf("[-] test_remote_settings_files: FAILED\n");
