@@ -386,7 +386,7 @@ int main(void) {
     CHECK(menu != 0 && out[5] == RF_KEY_FEEDBACK_LONG && out[6] == (menu & 0xFF) && out[7] == (menu >> 8),
           "long press feedback payload %02X %02X %02X", out[5], out[6], out[7]);
     CHECK(rf_is_valid_frame(out, (size_t)fl), "a remote drops the long press feedback as an unknown type");
-    out[3] = 0x55; /* unused type (0x48 is RF_MSG_MEDIA_CONTROL, 0x52 to 0x54 are DEV_GROUP/ACT_SWIPE_ORDER/TILE_STYLE) */
+    out[3] = 0x54; /* unused type (0x48 is RF_MSG_MEDIA_CONTROL, 0x52/0x53 are DEV_GROUP/ACT_SWIPE_ORDER) */
     CHECK(!rf_is_valid_frame(out, (size_t)fl), "control: an unknown type passes as a valid frame");
     rf_send_long_press_feedback(1, NULL);
     fl = recv(s_radio, out, sizeof(out), MSG_DONTWAIT);

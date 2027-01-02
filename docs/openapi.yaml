@@ -5415,6 +5415,9 @@ paths:
                 language: {type: string, default: en, description: "en, de, fr, nl, es, it or he (or 0..6)"}
                 theme: {type: string, description: "classic, dark, light, colourful, aurora, dusk or tide. Omit to keep the remote's choice."}
                 layout: {type: string, description: "theme, list, grid or carousel; left out keeps the remote's own choice"}
+                gridSize: {type: integer, minimum: 0, maximum: 15, description: "The home grid, columns x rows: 0 the theme's, 1 1x2, 2 1x3, 3 2x3, 4 3x5, 5 1x1, 6 2x2, 7 2x4, 8 1x4, 9 1x5, 10 2x1, 11 2x5, 12 3x1, 13 3x2, 14 3x3, 15 3x4. Send it with layout; used by remotes that report RF_CAP13_HOME_TILES"}
+                homeFooter: {type: integer, minimum: 0, maximum: 2, description: "0 the theme's, 1 show, 2 hide. Send it with layout; used by remotes that report RF_CAP13_HOME_TILES"}
+                tileStyle: {type: integer, minimum: 0, maximum: 2147483647, description: "The home grid's tile adjustments; used by remotes that report RF_CAP13_HOME_TILES"}
                 fontSize: {type: string, enum: [normal, large, xlarge], default: normal, description: "Also font_size, or 0..2; used by remotes that report RF_CAP_ACT_UI_OPTS"}
                 numpadEnabled: {type: boolean, default: true, description: "The number pad of every activity; remotes that report RF_CAP_ACT_UI_OPTS"}
             example:

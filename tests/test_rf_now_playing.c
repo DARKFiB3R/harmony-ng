@@ -148,8 +148,8 @@ int main(void) {
     CHECK(rf_is_valid_frame(raw, sizeof(raw)) == 1, "rf_is_valid_frame accepts 0x3F");
     raw[5] = RF_MSG_MEDIA_CONTROL;
     CHECK(rf_is_valid_frame(raw, sizeof(raw)) == 1, "rf_is_valid_frame accepts 0x48");
-    raw[5] = 0x55;
-    CHECK(rf_is_valid_frame(raw, sizeof(raw)) == 0, "rf_is_valid_frame rejects 0x55");
+    raw[5] = 0x54;
+    CHECK(rf_is_valid_frame(raw, sizeof(raw)) == 0, "rf_is_valid_frame rejects 0x54");
 
     /* 2. UTF-8 boundary cutting. */
     const char *utf8 = "aaaaaaaaaaaaaaaaaaaaa\xc5\x82"; /* 21 'a' + 2-byte 'ł' (23 bytes) */

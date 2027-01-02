@@ -403,7 +403,7 @@ static inline int rf_ha_icon_index(const char *group) {
 /* The home grid's tile adjustments (g_tile_style, "tileStyle"), 31 bits, little-endian in payload[0..3].
  * Hub -> Remote, ACK'd, before a SETTINGS_PUSH, which saves it; only to a remote that reports
  * RF_CAP13_HOME_TILES. Remote -> Hub after each REMOTE_CONFIG_BACKUP, no ACK. */
-#define RF_MSG_TILE_STYLE          0x54
+#define RF_MSG_TILE_STYLE          0x55
 #define RF_TILE_STYLE_LEN          4
 static inline void rf_tile_style_put(uint8_t *p, int style) {
     for (int i = 0; i < RF_TILE_STYLE_LEN; i++) p[i] = (uint8_t)((unsigned)style >> (8 * i));
@@ -889,7 +889,7 @@ static inline const char *rf_nav_legacy_key_name(int role) {
 #define RF_CAP13_TOUCH_KEYS        0x02  /* takes RF_MSG_TOUCH_KEY_BIND (0x50), sends RF_KEY_STAR / RF_KEY_HOME */
 #define RF_CAP13_DEV_GROUPS        0x04  /* takes RF_MSG_DEV_GROUP and RF_ACT_FLAG_HIDDEN; an update to it brings a push */
 #define RF_CAP13_ACT_SWIPE_ORDER   0x08  /* accepts RF_MSG_ACT_SWIPE_ORDER */
-#define RF_CAP13_HOME_TILES        0x10  /* takes RF_MSG_TILE_STYLE and rf_home_options() in SETTINGS_PUSH[22] */
+#define RF_CAP13_HOME_TILES        0x20  /* takes RF_MSG_TILE_STYLE and rf_home_options() in SETTINGS_PUSH[22] */
 #define RF_CAP13_DIAG              0x80  /* accepts a diagnostic request */
 
 /* The keys of the touch remotes' gesture screen (RF_MSG_BUTTON_PRESS), named by the Hub as the stock
