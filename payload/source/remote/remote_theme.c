@@ -33,15 +33,40 @@ static const font_aa_t *s_sized_title;
 static font_aa_t *s_scaled_main = NULL;
 static font_aa_t *s_scaled_title = NULL;
 
+/* Whole pixels that cover [from, from + len) of a glyph once scaled: the first one, and how many */
+static int scaled_start(int from, int num, int den) {
+    int v = from * num;
+    return v >= 0 ? v / den : -((-v + den - 1) / den);
+}
+
+static int scaled_len(int from, int len, int num, int den) {
+    return len ? -scaled_start(-(from + len), num, den) - scaled_start(from, num, den) : 0;
+}
+
+/* One scaled pixel along one axis: the two source pixels to blend and the weight of the second.
+ * Returns the part of the pixel the glyph covers. */
+static float scaled_pixel(int at, int from, int len, int num, int den, int *p0, int *p1, float *w) {
+    float scale = (float)num / (float)den;
+    float top = at > from * scale ? at : from * scale;
+    float end = at + 1 < (from + len) * scale ? at + 1 : (from + len) * scale;
+    float f = (at + 0.5f) / scale - 0.5f - from;
+    if (f < 0) f = 0;
+    *p0 = (int)f < len ? (int)f : len - 1;
+    *p1 = *p0 + 1 < len ? *p0 + 1 : len - 1;
+    *w = f - *p0;
+    return end > top ? end - top : 0;
+}
+
+/* Every glyph is sampled on one grid, the scaled line: rounding each glyph's own top and height
+ * put the letters of a word up to a pixel above or below each other. */
 static font_aa_t *scale_font_aa(const font_aa_t *src, int num, int den) {
     if (!src || num <= den || den <= 0) return NULL;
     size_t total_px = 0;
     for (int i = 0; i < 95; i++) {
         const glyph_aa_t *sg = &src->glyphs[i];
-        int dw = sg->w ? (sg->w * num + den - 1) / den : 0;
-        int dh = sg->h ? (sg->h * num + den - 1) / den : 0;
-        if (total_px + (size_t)dw * (size_t)dh > 65000u) continue;
-        total_px += (size_t)dw * (size_t)dh;
+        size_t px = (size_t)scaled_len(sg->ox, sg->w, num, den) * (size_t)scaled_len(sg->oy, sg->h, num, den);
+        if (total_px + px > 65000u) continue;
+        total_px += px;
     }
     font_aa_t *dst = malloc(sizeof(font_aa_t) + 95 * sizeof(glyph_aa_t) + (total_px ? total_px : 1));
     if (!dst) return NULL;
@@ -50,10 +75,11 @@ static font_aa_t *scale_font_aa(const font_aa_t *src, int num, int den) {
     size_t off = 0;
     for (int i = 0; i < 95; i++) {
         const glyph_aa_t *sg = &src->glyphs[i];
-        int dw = sg->w ? (sg->w * num + den - 1) / den : 0;
-        int dh = sg->h ? (sg->h * num + den - 1) / den : 0;
-        dg[i].ox = (int8_t)((sg->ox * num) / den);
-        dg[i].oy = (int8_t)((sg->oy * num) / den);
+        int dw = scaled_len(sg->ox, sg->w, num, den);
+        int dh = scaled_len(sg->oy, sg->h, num, den);
+        int left = scaled_start(sg->ox, num, den), top = scaled_start(sg->oy, num, den);
+        dg[i].ox = (int8_t)left;
+        dg[i].oy = (int8_t)top;
         dg[i].adv = (uint8_t)((sg->adv * num + den / 2) / den);
         if (!dw || !dh || off + (size_t)dw * (size_t)dh > total_px) {
             dg[i].w = 0;
@@ -67,26 +93,18 @@ static font_aa_t *scale_font_aa(const font_aa_t *src, int num, int den) {
         const uint8_t *sa = src->alpha_data + sg->offset;
         uint8_t *da = alpha + off;
         for (int y = 0; y < dh; y++) {
-            float fy = ((y + 0.5f) * sg->h) / (float)dh - 0.5f;
-            int y0 = (int)fy;
-            if (fy < 0) y0 = 0;
-            int y1 = y0 + 1 < sg->h ? y0 + 1 : sg->h - 1;
-            float wy = fy - y0;
-            if (wy < 0) wy = 0;
+            int y0, y1;
+            float wy, cy = scaled_pixel(top + y, sg->oy, sg->h, num, den, &y0, &y1, &wy);
             for (int x = 0; x < dw; x++) {
-                float fx = ((x + 0.5f) * sg->w) / (float)dw - 0.5f;
-                int x0 = (int)fx;
-                if (fx < 0) x0 = 0;
-                int x1 = x0 + 1 < sg->w ? x0 + 1 : sg->w - 1;
-                float wx = fx - x0;
-                if (wx < 0) wx = 0;
+                int x0, x1;
+                float wx, cx = scaled_pixel(left + x, sg->ox, sg->w, num, den, &x0, &x1, &wx);
                 float a00 = sa[y0 * sg->w + x0];
                 float a10 = sa[y0 * sg->w + x1];
                 float a01 = sa[y1 * sg->w + x0];
                 float a11 = sa[y1 * sg->w + x1];
                 float val = a00 * (1 - wx) * (1 - wy) + a10 * wx * (1 - wy) +
                             a01 * (1 - wx) * wy + a11 * wx * wy;
-                int iv = (int)(val + 0.5f);
+                int iv = (int)(val * cx * cy + 0.5f);
                 da[y * dw + x] = (uint8_t)(iv < 0 ? 0 : (iv > 255 ? 255 : iv));
             }
         }

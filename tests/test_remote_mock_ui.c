@@ -907,6 +907,33 @@ int main(void) {
         printf("[+] Transitions: slides deeper and back, crossfades across\n");
     }
 
+    /* A scaled face keeps the letters of a word on one line: glyphs that end on the same row of the
+     * source end on the same row of the copy, and likewise at the top */
+    {
+        const theme_t kept = g_theme;
+        g_theme.font_main_base = &g_font_main_classic;
+        g_theme.font_title_base = &g_font_title_classic;
+        g_theme.font_main_large = g_theme.font_main_xlarge = NULL;
+        g_theme.font_title_large = g_theme.font_title_xlarge = NULL;
+        for (int i = 0; i < 4; i++) {
+            theme_apply_font_size(i < 2 ? RF_FONT_LARGE : RF_FONT_XLARGE);
+            const font_aa_t *src = i % 2 ? &g_font_title_classic : &g_font_main_classic;
+            const font_aa_t *face = i % 2 ? g_theme.font_title : g_theme.font_main;
+            assert(face != src);
+            for (int a = 1; a < 95; a++) {
+                for (int b = a + 1; b < 95; b++) {
+                    const glyph_aa_t *sa = &src->glyphs[a], *sb = &src->glyphs[b], *da = &face->glyphs[a], *db = &face->glyphs[b];
+                    if (!da->h || !db->h) continue;
+                    assert(sa->oy != sb->oy || da->oy == db->oy);
+                    assert(sa->oy + sa->h != sb->oy + sb->h || da->oy + da->h == db->oy + db->h);
+                }
+            }
+        }
+        g_theme = kept;
+        theme_apply_font_size(g_font_size);
+        printf("[+] Scaled fonts: the letters of a word share one baseline\n");
+    }
+
     /* 14. Going back without Back rows */
     {
         /* Back goes up one level; Settings pages have no Back rows */
