@@ -1613,7 +1613,8 @@ paths:
         - Updates & Maintenance
       summary: Execute system maintenance action
       description: |
-        Reboot the hub, run factory reset, configure authentication, or send raw MQTT messages. Also available under /system.
+        Reboot the hub, run factory reset, reset the configuration (reset_config: the Hub restarts without devices,
+        activities, maps, accounts and settings, and stays on Harmony-NG), configure authentication, or send raw MQTT messages. Also available under /system.
         mqtt_publish sends payload on topic as it is (an empty payload is sent as "cmd") and
         answers {"ok": true}; there is no retain option. The auth action answers
         {"ok": true, "auth_enabled": <bool>, "username": "<admin>", "message": "Authentication settings updated"}; a
@@ -1631,10 +1632,14 @@ paths:
               properties:
                 action:
                   type: string
-                  enum: [reboot, factory_reset, mqtt_publish, auth, log_level, debug_logging]
+                  enum: [reboot, factory_reset, reset_config, mqtt_publish, auth, log_level, debug_logging]
                 confirm:
                   type: string
-                  description: Required confirmation string ('RESET') for factory_reset
+                  description: Required confirmation string ('RESET') for factory_reset and reset_config
+                keepNetwork:
+                  type: boolean
+                  default: true
+                  description: false also deletes the Wi-Fi and Ethernet settings (reset_config action)
                 topic:
                   type: string
                   description: MQTT topic for mqtt_publish action

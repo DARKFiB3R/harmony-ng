@@ -3364,6 +3364,23 @@ const nl: Catalog = {
       'De Hub herstart met de firmware van Logitech en deze app antwoordt niet meer. Stel hem opnieuw in met de app van Logitech.',
     failed: 'De Hub is niet teruggezet naar de originele firmware: {error}',
   },
+  reset_config: {
+    title: 'Configuratie herstellen',
+    removed:
+      'Maakt de Hub als net geïnstalleerd, nog steeds met Harmony-NG. Verwijdert apparaten, activiteiten, reeksen, knopindelingen, instellingen, MQTT, accounts en tokens, eigen pictogrammen, plugin-gegevens en Bluetooth-koppelingen.',
+    kept: 'Geïnstalleerde plugins en gekoppelde afstandsbedieningen blijven. Zonder accounts kan iedereen in je netwerk deze app openen.',
+    keep_network: 'Netwerkinstellingen bewaren',
+    keep_network_hint: 'Uit: ook het wifi-netwerk en de Ethernet-instellingen worden verwijderd.',
+    start: 'Configuratie herstellen',
+    confirm_title: 'Configuratie herstellen?',
+    confirm_message:
+      'De Hub start opnieuw zonder zijn configuratie. Dit kan niet ongedaan worden gemaakt: bewaar eerst een back-up.',
+    confirm_message_network:
+      'De Hub start opnieuw zonder zijn configuratie en verlaat het netwerk: je moet zijn netwerk opnieuw instellen. Dit kan niet ongedaan worden gemaakt: bewaar eerst een back-up.',
+    confirm: 'Herstellen en opnieuw starten',
+    started: 'De Hub start opnieuw en herstelt zijn configuratie.',
+    failed: 'De configuratie is niet hersteld: {error}',
+  },
   discovery: {
     title: 'Detectie',
     label: 'De Hub vinden op het netwerk (mDNS)',

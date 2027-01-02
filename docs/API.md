@@ -778,6 +778,19 @@ Executes system maintenance operations.
   {"action": "factory_reset", "confirm": "RESET"}
   ```
   Answers `500` when the reset script is not installed where the Hub runs it.
+- **Reset the configuration** (stays on Harmony-NG):
+  ```json
+  {"action": "reset_config", "confirm": "RESET", "keepNetwork": true}
+  ```
+  The Hub restarts, and `init.sh` deletes the configuration before any service starts: devices, activities,
+  sequences, button maps of every remote, web remote layouts, settings, MQTT settings, accounts and tokens (the web
+  app is then open, as after an installation), the gist backup's settings, custom icons, learned codes, the data
+  of plugins, and Bluetooth pairings and settings. Kept: the programs with the installed plugins, `hub_id`, the
+  paired remotes (they get the empty lists), SSH access and the update channel. `keepNetwork` `false` (left out:
+  `true`) also deletes the Wi-Fi network and the Ethernet settings; the Hub is then set up as a new one.
+  A reset cut by a power loss is done again at the next start. Save a backup first.
+  `200`: `{"ok": true, "keepNetwork": true, "message": "..."}`. `400` without `confirm` `RESET`. `409` while an update runs
+  or after a kernel write that failed, `500` when the request could not be stored; nothing is changed then.
 - **MQTT Direct Publish**:
   ```json
   {

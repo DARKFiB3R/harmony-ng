@@ -26,6 +26,8 @@ python3 "$SCRIPT_DIR/test_update_api_revision.py"
 python3 "$SCRIPT_DIR/test_factory_reset_sh.py"
 # init.sh: profile files, dropbear wrapper and links rewritten only when they change
 python3 "$SCRIPT_DIR/test_init_flash_writes.py"
+# the configuration reset of init.sh: what goes, what stays, the network, the mark
+python3 "$SCRIPT_DIR/test_init_reset_config.py"
 python3 "$SCRIPT_DIR/test_start_usb_eth_kernel6.py"
 # the 6.18 system's modprobe (also the kernel's on-demand loader: a slow miss stalled Wi-Fi)
 python3 "$SCRIPT_DIR/test_modprobe_sh.py"

@@ -3336,6 +3336,24 @@ const es: Catalog = {
       'El Hub se reinicia con el firmware de Logitech y esta app deja de responder. Configúralo de nuevo con la app de Logitech.',
     failed: 'El Hub no volvió al firmware original: {error}',
   },
+  reset_config: {
+    title: 'Restablecer la configuración',
+    removed:
+      'Deja el Hub como recién instalado, todavía con Harmony-NG. Elimina dispositivos, actividades, secuencias, asignaciones de botones, ajustes, MQTT, cuentas y tokens, iconos propios, datos de plugins y emparejamientos Bluetooth.',
+    kept: 'Los plugins instalados y los mandos emparejados se quedan. Sin cuentas, cualquiera en tu red puede abrir esta app.',
+    keep_network: 'Conservar los ajustes de red',
+    keep_network_hint:
+      'Si está desactivado, también se eliminan la red Wi-Fi y los ajustes de Ethernet.',
+    start: 'Restablecer la configuración',
+    confirm_title: '¿Restablecer la configuración?',
+    confirm_message:
+      'El Hub se reinicia sin su configuración. No se puede deshacer: guarda antes una copia de seguridad.',
+    confirm_message_network:
+      'El Hub se reinicia sin su configuración y sale de la red: tendrás que configurar su red de nuevo. No se puede deshacer: guarda antes una copia de seguridad.',
+    confirm: 'Restablecer y reiniciar',
+    started: 'El Hub se reinicia y restablece su configuración.',
+    failed: 'No se restableció la configuración: {error}',
+  },
   discovery: {
     title: 'Detección',
     label: 'Encontrar el Hub en la red (mDNS)',

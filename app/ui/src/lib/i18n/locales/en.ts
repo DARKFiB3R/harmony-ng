@@ -3276,6 +3276,23 @@ const en = {
       'The Hub restarts on Logitech’s firmware and this app stops answering. Set it up again with the Logitech app.',
     failed: 'The Hub did not revert to the stock firmware: {error}',
   },
+  reset_config: {
+    title: 'Reset configuration',
+    removed:
+      'Makes the Hub as just installed, still on Harmony-NG. Deletes devices, activities, sequences, button maps, settings, MQTT, accounts and tokens, custom icons, plugin data and Bluetooth pairings.',
+    kept: 'Installed plugins and paired remotes stay. Without accounts, everyone on your network can open this app.',
+    keep_network: 'Keep the network settings',
+    keep_network_hint: 'When off, the Wi-Fi network and the Ethernet settings are deleted too.',
+    start: 'Reset configuration',
+    confirm_title: 'Reset the configuration?',
+    confirm_message:
+      'The Hub restarts without its configuration. This cannot be undone: save a backup first.',
+    confirm_message_network:
+      'The Hub restarts without its configuration and leaves the network: you must set up its network again. This cannot be undone: save a backup first.',
+    confirm: 'Reset and restart',
+    started: 'The Hub restarts and resets its configuration.',
+    failed: 'The configuration was not reset: {error}',
+  },
   discovery: {
     title: 'Discovery',
     label: 'Find the Hub on the network (mDNS)',
