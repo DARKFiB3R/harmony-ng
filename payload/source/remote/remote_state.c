@@ -131,6 +131,8 @@ uint16_t g_off_nav_keys[RF_NAV_ROLE_COUNT];
 bool g_cap_buttons_enabled = true;
 bool g_original_home_activities = true;
 bool g_home_key_activities = false;
+bool g_breadcrumbs = false;
+signed char g_settings_crumbs[SETTINGS_VIEW_COUNT];
 int g_haptic_ms = 0;   /* the Vibration setting: pulse length in ms (0 off, 20, 40 or 80) */
 int g_touch_sensitivity = 2;   /* 1 = Low, 2 = Normal, 3 = High */
 uint64_t g_last_switch_completed_ms = 0;

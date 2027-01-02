@@ -135,7 +135,8 @@ typedef enum {
     SETTINGS_VIEW_THEME_SCHEDULE,
     SETTINGS_VIEW_THEME_PICKER,
     SETTINGS_VIEW_IR_LEARN,      /* System > Learn infrared (remote_ui_ir_learn.c) */
-    SETTINGS_VIEW_RADIO          /* System > Faster radio (remote_radio.h) */
+    SETTINGS_VIEW_RADIO,         /* System > Faster radio (remote_radio.h) */
+    SETTINGS_VIEW_COUNT
 } settings_subview_t;
 
 
@@ -463,6 +464,10 @@ static inline bool home_opens_activities(void) {
     return g_theme.footer_navigation ? g_original_home_activities : g_home_key_activities;
 }
 extern int g_haptic_ms;
+/* Touch > Breadcrumbs: the row last chosen on each Settings page stays lit after a touch.
+ * g_settings_crumbs holds that row + 1 per page (0: none chosen yet). */
+extern bool g_breadcrumbs;
+extern signed char g_settings_crumbs[SETTINGS_VIEW_COUNT];
 extern int g_touch_sensitivity;
 extern uint64_t g_last_switch_completed_ms;
 extern char g_last_switch_target_id[16];

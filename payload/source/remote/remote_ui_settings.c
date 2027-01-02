@@ -57,7 +57,7 @@ int get_settings_sub_count(void) {
         case SETTINGS_VIEW_DISPLAY:    return SETTINGS_DISPLAY_COUNT;
         case SETTINGS_VIEW_THEME_SCHEDULE: return SETTINGS_THEME_COUNT;
         case SETTINGS_VIEW_THEME_PICKER: return s_preview_count;
-        case SETTINGS_VIEW_TOUCH:      return 5;
+        case SETTINGS_VIEW_TOUCH:      return 6;
         case SETTINGS_VIEW_POWER:      return SETTINGS_POWER_COUNT;
         case SETTINGS_VIEW_SYSTEM:     return SETTINGS_SYSTEM_COUNT;
         case SETTINGS_VIEW_UPDATE:     return 2;
@@ -157,9 +157,16 @@ int settings_item_at(int x, int y) {
 
 /* A thin selection edge leaves the full width for names and values.
  * The row rectangle is also the tap target, including for physical navigation. */
-static void setting_row(int y, int h, bool selected, bool last) {
+static void setting_row(int y, int h, bool lit, bool last) {
     bool down = ui_pressed(0, y, FB_WIDTH, h);
-    ui_row(8, y, FB_WIDTH - 16, h, selected && ui_local_focus(), down, !last);
+    ui_row(8, y, FB_WIDTH - 16, h, lit, down, !last);
+}
+
+/* A row is lit by the keys' or swipes' focus while it shows, else with Breadcrumbs
+ * when it is the row last chosen on its page. A touch hides the focus, not the trail. */
+static bool settings_row_lit(settings_subview_t page, int i, bool selected) {
+    if (ui_local_focus()) return selected;
+    return g_breadcrumbs && i == settings_crumb(page);
 }
 
 /* Theme symbols describe the setting (language, order, haptics, etc.).
@@ -218,7 +225,8 @@ void render_settings_categories(void) {
     bool ota = g_update_ota_available && harmony_version_compare(g_hub_ota_version, HARMONY_REMOTE_VERSION) > 0;
     for (int i = 0; i < n; i++) {
         int y = SETTINGS_CAT_Y + i * (card_h + SETTINGS_CAT_GAP);
-        setting_row(y, card_h, i == g_selected_category, i == n - 1 || g_theme.glass_controls);
+        setting_row(y, card_h, settings_row_lit(SETTINGS_VIEW_CATEGORIES, i, i == g_selected_category),
+                    i == n - 1 || g_theme.glass_controls);
         bool large = g_theme.glass_controls &&
                      setting_icon(rtl ? FB_WIDTH - 40 : 12, y + (card_h - 28)/2, 28,
                                   (setting_icon_t){art[i], NULL});
@@ -357,7 +365,7 @@ static void render_settings_items(settings_subview_t page, int selected, const c
         int cy = y + card_h / 2;
         if (i && settings_group(page, i) != settings_group(page, i - 1))
             fb_fill_rect(14, y - SETTINGS_GROUP_GAP / 2 - 1, FB_WIDTH - 28, 1, RGB_DIVIDER);
-        setting_row(y, card_h, i == selected, true);
+        setting_row(y, card_h, settings_row_lit(page, i, i == selected), true);
         bool icon = icons && setting_icon(rtl ? FB_WIDTH - 34 : 14, y + (card_h - 20)/2, 20, icons[i]);
         int inset = icon ? (glass ? 42 : 38) : 14;
         int end = 14;
@@ -407,7 +415,7 @@ static void setting_action(int y, int h, int i) {
     if (g_theme.glass_controls) {
         ui_key(8, y, FB_WIDTH - 16, h, i == g_selected_sub_item && ui_local_focus(),
                ui_pressed(0, y, FB_WIDTH, h));
-    } else setting_row(y, h, i == g_selected_sub_item, i == 1);
+    } else setting_row(y, h, i == g_selected_sub_item && ui_local_focus(), i == 1);
 }
 
 /* Keep a warning to four short lines. Use the largest face that fits the
@@ -702,10 +710,11 @@ static void render_settings_view(settings_subview_t page, int selected) {
         }
         case SETTINGS_VIEW_TOUCH: {
             /* The navigation keys are set per activity in the Hub's remote map, not here */
-            const char *labels[5] = { tr(STR_TOUCHSCREEN), tr(STR_CAP_BUTTONS), tr(STR_TOUCH_SENSITIVITY),
+            const char *labels[6] = { tr(STR_TOUCHSCREEN), tr(STR_CAP_BUTTONS), tr(STR_TOUCH_SENSITIVITY),
                                       tr(STR_HAPTIC_FEEDBACK),
-                                      tr(remote_keys_activities_devices() ? STR_DEVICES_KEY : STR_HOME_KEY) };
-            char values[5][32];
+                                      tr(remote_keys_activities_devices() ? STR_DEVICES_KEY : STR_HOME_KEY),
+                                      tr(STR_BREADCRUMBS) };
+            char values[6][32];
             snprintf(values[0], sizeof(values[0]), "%s", g_touch_enabled ? tr(STR_DETAIL_ON) : tr(STR_DETAIL_OFF));
             snprintf(values[1], sizeof(values[1]), "%s", g_cap_buttons_enabled ? tr(STR_DETAIL_ON) : tr(STR_DETAIL_OFF));
             const char *sens_names[] = { "", tr(STR_DETAIL_LOW), tr(STR_DETAIL_NORMAL), tr(STR_DETAIL_HIGH) };
@@ -714,25 +723,28 @@ static void render_settings_view(settings_subview_t page, int selected) {
             if (g_haptic_ms > 0) snprintf(values[3], sizeof(values[3]), "%d ms", g_haptic_ms);
             else snprintf(values[3], sizeof(values[3]), "%s", tr(STR_DETAIL_FORMAT_OFF));
             snprintf(values[4], sizeof(values[4]), "%s", tr(home_opens_activities() ? STR_ACTIVITIES : STR_DEVICES));
-            uint16_t cols[5] = {
+            snprintf(values[5], sizeof(values[5]), "%s", g_breadcrumbs ? tr(STR_DETAIL_ON) : tr(STR_DETAIL_OFF));
+            uint16_t cols[6] = {
                 g_touch_enabled ? RGB_GREEN : RGB_RED,
                 g_cap_buttons_enabled ? RGB_GREEN : RGB_RED,
                 RGB_TEAL,
-                g_haptic_ms > 0 ? RGB_GREEN : RGB_RED, RGB_TEAL
+                g_haptic_ms > 0 ? RGB_GREEN : RGB_RED, RGB_TEAL,
+                g_breadcrumbs ? RGB_GREEN : RGB_RED
             };
             /* The last row shows the key as printed: the Devices footer icon, or a house */
-            const setting_icon_t icons[5] = {
+            const setting_icon_t icons[6] = {
                 { NULL, "gesture/hint" },
                 { "settings/softkeys", "footer/devices" },
                 { NULL, "gesture/gesturehand" },
                 { "settings/vibration", "footer/gesture_cue" },
                 remote_keys_activities_devices() ? (setting_icon_t){ NULL, "footer/devices" }
                                                  : (setting_icon_t){ "controls/home", "footer/wiihome" },
+                { NULL, "settings/checkmark" },
             };
-            const setting_control_t controls[5] = {
-                [0] = toggle(g_touch_enabled), [1] = toggle(g_cap_buttons_enabled)
+            const setting_control_t controls[6] = {
+                [0] = toggle(g_touch_enabled), [1] = toggle(g_cap_buttons_enabled), [5] = toggle(g_breadcrumbs)
             };
-            render_settings_items(page, selected, tr(STR_CAT_TOUCH), 5, labels, values, cols, icons, controls);
+            render_settings_items(page, selected, tr(STR_CAT_TOUCH), 6, labels, values, cols, icons, controls);
             break;
         }
         case SETTINGS_VIEW_POWER: {

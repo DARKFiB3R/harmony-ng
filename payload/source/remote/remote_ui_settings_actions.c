@@ -115,7 +115,51 @@ bool settings_go_back(void) {
     return true;
 }
 
+/* Pages whose rows are remembered: not the pages of choices, which light the one in use, Learn
+ * infrared or the two-button confirmation pages */
+static bool crumb_page(settings_subview_t page) {
+    return (int)page < SETTINGS_VIEW_COUNT && page != SETTINGS_VIEW_THEME_PICKER &&
+           page != SETTINGS_VIEW_IR_LEARN && page != SETTINGS_VIEW_UPDATE &&
+           page != SETTINGS_VIEW_FACTORY_RESET && page != SETTINGS_VIEW_REBOOT && page != SETTINGS_VIEW_SUSPEND &&
+           page != SETTINGS_VIEW_RADIO;
+}
+
+/* The row last chosen on a page, or -1 */
+int settings_crumb(settings_subview_t page) {
+    return crumb_page(page) ? g_settings_crumbs[page] - 1 : -1;
+}
+
+/* Remembers the chosen row. With Breadcrumbs on the trail survives a restart, so a
+ * different row is saved; choosing the same row again writes nothing. */
+static void settings_crumb_chosen(settings_subview_t page, int idx) {
+    if (!crumb_page(page) || idx < 0 || idx > 100 || g_settings_crumbs[page] == idx + 1) return;
+    g_settings_crumbs[page] = (signed char)(idx + 1);
+    if (g_breadcrumbs) save_settings_conf();
+}
+
+/* settings_crumbs=a,b,... one number per page, the row + 1 */
+void settings_crumbs_format(char *buf, size_t size) {
+    size_t n = 0;
+    if (size) buf[0] = 0;
+    for (int i = 0; i < SETTINGS_VIEW_COUNT && n < size; i++)
+        n += (size_t)snprintf(buf + n, size - n, i ? ",%d" : "%d", g_settings_crumbs[i]);
+}
+
+/* Reads what settings_crumbs_format() wrote. NULL, a short list (an older file with fewer
+ * pages) or a damaged entry leaves the pages it doesn't cover with no trail. */
+void settings_crumbs_parse(const char *s) {
+    memset(g_settings_crumbs, 0, sizeof(g_settings_crumbs));
+    for (int i = 0; i < SETTINGS_VIEW_COUNT && s && *s; i++) {
+        char *end;
+        long v = strtol(s, &end, 10);
+        if (end == s) break;
+        if (v >= 0 && v <= 100 && crumb_page((settings_subview_t)i)) g_settings_crumbs[i] = (signed char)v;
+        s = *end == ',' ? end + 1 : end;
+    }
+}
+
 void execute_settings_action(int idx) {
+    settings_crumb_chosen(g_settings_subview, idx);
     if (g_settings_subview == SETTINGS_VIEW_CATEGORIES) {
         if (idx == SETTINGS_CATEGORY_APPS && idx < settings_category_count()) {
             g_selected_category = idx;
@@ -306,6 +350,10 @@ void execute_settings_action(int idx) {
             case 4:
                 if (g_theme.footer_navigation) g_original_home_activities = !g_original_home_activities;
                 else g_home_key_activities = !g_home_key_activities;
+                save_settings_conf();
+                break;
+            case 5:
+                g_breadcrumbs = !g_breadcrumbs;
                 save_settings_conf();
                 break;
             default: break;

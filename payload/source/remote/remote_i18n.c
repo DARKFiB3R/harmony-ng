@@ -201,6 +201,8 @@ static const char * const g_remote_strings[STR_COUNT][REMOTE_LANG_COUNT] = {
     { "Sensitivity", "Touch-Empfindlichkeit", "Sensibilite tactile", "Aanraakgevoeligheid", "Sensibilidad tactil", "Sensibilità tocco", "רגישות מגע" },
     /* STR_HAPTIC_FEEDBACK */
     { "Vibration", "Vibration", "Vibration", "Trillen", "Vibracion", "Vibrazione", "רטט" },
+    /* STR_BREADCRUMBS */
+    { "Breadcrumbs", "Brotkrumen", "Fil d'Ariane", "Kruimelpad", "Migas de pan", "Briciole", "פירורי לחם" },
 
     /* STR_TILT_WAKE */
     { "Raise to wake", "Beim Anheben wecken", "Reveil au mouvement", "Ontwaken bij optillen", "Encender al mover", "Risveglio al movimento", "התעוררות בהרמה" },

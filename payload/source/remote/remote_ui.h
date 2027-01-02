@@ -438,6 +438,7 @@ bool ui_open_running_activity(void);
 void execute_active_dev_cmd(int idx);
 void execute_settings_action(int idx);
 bool settings_go_back(void);
+int settings_crumb(settings_subview_t page);
 #define PAIR_ACTION_H SETTINGS_ACTION_H
 int pair_opt_y(int idx);
 int pair_opt_count(void);

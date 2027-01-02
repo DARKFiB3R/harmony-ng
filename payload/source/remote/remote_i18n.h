@@ -132,6 +132,7 @@ typedef enum {
     STR_CAP_BUTTONS,
     STR_TOUCH_SENSITIVITY,
     STR_HAPTIC_FEEDBACK,
+    STR_BREADCRUMBS,
 
     /* Settings POWER subview */
     STR_TILT_WAKE,

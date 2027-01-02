@@ -12,6 +12,7 @@
  *     so does every other text that goes to show_notice(), in its buffer too.
  *  5. The Restart remote page says on battery that the restart is not a full one, on external power
  *     (a wall charger too) that it takes a few seconds; both fit in every language.
+ *  6. With Breadcrumbs on, the row last chosen on each page stays lit after a touch.
  *
  * Linked with --wrap for text, row and key drawing and settings actions.
  */
@@ -27,6 +28,7 @@
 #include "remote/remote_fb.h"
 #include "remote/remote_input.h"
 #include "remote/remote_i18n.h"
+#include "remote/remote_config.h"
 
 static int s_fail;
 
@@ -50,24 +52,25 @@ void __wrap_fb_draw_text_aa(int x, int y, const char *text, uint16_t fg, const f
 
 /* ---- cards ---- */
 #define MAX_CARDS 32
-static struct { int y, h; } s_card[MAX_CARDS];
+static struct { int y, h; bool lit; } s_card[MAX_CARDS];
 static int s_cards;
 
-static void record_target(int x, int y, int w, int h) {
+static void record_target(int x, int y, int w, int h, bool lit) {
     if (x == 8 && w == FB_WIDTH - 16 && s_cards < MAX_CARDS) {
         s_card[s_cards].y = y;
         s_card[s_cards].h = h;
+        s_card[s_cards].lit = lit;
         s_cards++;
     }
 }
 void __real_ui_key(int x, int y, int w, int h, bool focus, bool press);
 void __wrap_ui_key(int x, int y, int w, int h, bool focus, bool press) {
-    record_target(x, y, w, h);
+    record_target(x, y, w, h, focus);
     __real_ui_key(x, y, w, h, focus, press);
 }
 void __real_ui_row(int x, int y, int w, int h, bool focus, bool press, bool rule);
 void __wrap_ui_row(int x, int y, int w, int h, bool focus, bool press, bool rule) {
-    record_target(x, y, w, h);
+    record_target(x, y, w, h, focus);
     __real_ui_row(x, y, w, h, focus, press, rule);
 }
 
@@ -386,6 +389,82 @@ static void check_restart_page(void) {
     if (s_fail == failed) printf("[+] Restart remote page: says on battery that it is no full restart, on every other source not\n");
 }
 
+/* ---- Breadcrumbs ---- */
+static void hide_focus(void) {   /* a touch hides the keys' focus */
+    ui_press_begin();
+    ui_press_cancel();
+}
+
+/* The one lit row on the drawn page, -1 for none, -2 for more than one */
+static int lit_row(void) {
+    s_cards = 0;
+    render_settings_screen();
+    int lit = -1;
+    for (int i = 0; i < s_cards; i++)
+        if (s_card[i].lit) lit = lit == -1 ? i : -2;
+    return lit;
+}
+
+static void expect_eq(const char *what, int got, int want) {
+    if (got != want) {
+        printf("[-] %s: %d, expected %d\n", what, got, want);
+        s_fail = 1;
+    }
+}
+
+static void check_breadcrumbs(void) {
+    int failed = s_fail;
+    g_touch_enabled = true;   /* with the touchscreen off the keys' focus always shows */
+    g_current_view = VIEW_SETTINGS;
+    g_settings_subview = SETTINGS_VIEW_TOUCH;
+    memset(g_settings_crumbs, 0, sizeof(g_settings_crumbs));
+    g_breadcrumbs = false;
+
+    /* 1. Choosing a row remembers it, whether Breadcrumbs is on or not */
+    bool cap = g_cap_buttons_enabled;
+    s_pass_actions = true;
+    execute_settings_action(1);
+    execute_settings_action(1);
+    s_pass_actions = false;
+    expect_eq("touch keys toggled twice", g_cap_buttons_enabled, cap);
+    expect_eq("remembered row", settings_crumb(SETTINGS_VIEW_TOUCH), 1);
+
+    /* 2. Off, a touch leaves nothing lit; on, the chosen row stays lit, on every page */
+    hide_focus();
+    expect_eq("lit row after a touch, Breadcrumbs off", lit_row(), -1);
+    g_breadcrumbs = true;
+    expect_eq("lit row after a touch, Breadcrumbs on", lit_row(), 1);
+    g_settings_crumbs[SETTINGS_VIEW_CATEGORIES] = 3 + 1;
+    g_settings_subview = SETTINGS_VIEW_CATEGORIES;
+    expect_eq("Categories trail", lit_row(), 3);
+    g_settings_subview = SETTINGS_VIEW_POWER;
+    expect_eq("a page with no chosen row", lit_row(), -1);
+    g_settings_subview = SETTINGS_VIEW_REBOOT;
+    g_settings_crumbs[SETTINGS_VIEW_REBOOT] = 1;
+    expect_eq("confirmation pages keep no trail", lit_row(), -1);
+    g_settings_crumbs[SETTINGS_VIEW_REBOOT] = 0;
+
+    /* 3. The keys' focus wins over the trail while it shows */
+    g_settings_subview = SETTINGS_VIEW_TOUCH;
+    g_selected_sub_item = 3;
+    ui_local_key_used();
+    expect_eq("focus over the trail", lit_row(), 3);
+
+    /* 4. The trail is written as one number per page and read back */
+    char saved[SETTINGS_VIEW_COUNT * 4 + 1];
+    settings_crumbs_format(saved, sizeof(saved));
+    memset(g_settings_crumbs, 0, sizeof(g_settings_crumbs));
+    settings_crumbs_parse(saved);
+    expect_eq("Touch after reading back", settings_crumb(SETTINGS_VIEW_TOUCH), 1);
+    expect_eq("Categories after reading back", settings_crumb(SETTINGS_VIEW_CATEGORIES), 3);
+    settings_crumbs_parse("x,9999,-3");
+    expect_eq("a damaged line is ignored", settings_crumb(SETTINGS_VIEW_CATEGORIES), -1);
+
+    g_breadcrumbs = false;
+    memset(g_settings_crumbs, 0, sizeof(g_settings_crumbs));
+    if (s_fail == failed) printf("[+] Breadcrumbs: the row last chosen on each page stays lit after a touch\n");
+}
+
 int main(void) {
     g_fb_size = FB_SIZE;
     g_fb_mem = (uint16_t *)calloc(1, FB_SIZE);
@@ -499,7 +578,7 @@ int main(void) {
     }
     g_current_view = VIEW_SETTINGS;
     g_settings_subview = SETTINGS_VIEW_TOUCH;
-    bool rows_ok = get_settings_sub_count() == 5;
+    bool rows_ok = get_settings_sub_count() == 6;
     if (keys_fit && rows_ok) {
         printf("[+] Navigation keys: no switch on the TOUCH page, the Select key prompt fits in every language\n");
     } else {
@@ -509,6 +588,9 @@ int main(void) {
 
     /* 5. The Restart remote page follows the power source */
     check_restart_page();
+
+    /* 6. Breadcrumbs */
+    check_breadcrumbs();
 
     if (s_fail) {
         printf("[-] test_remote_settings_screens: FAILED\n");
