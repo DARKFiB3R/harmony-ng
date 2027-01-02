@@ -361,6 +361,11 @@ static bool side_grid(void) {
     return home_row_items() == 1 && home_grid_rows() >= 3;
 }
 
+/* A theme's tile with the label beside its icon: low tiles have no room below it */
+static bool side_tile(void) {
+    return side_grid() || (home_row_items() == 2 && home_grid_rows() == 5);
+}
+
 static int grid_icon_size(int height) {
     if (compact_grid()) return 36;
     if (side_grid()) return home_grid_rows() == 5 ? 36 : 46;
@@ -371,6 +376,20 @@ static int grid_icon_size(int height) {
 static int grid_icon_y(int height, int size) {
     if (compact_grid() || side_grid()) return (height - size) / 2;
     return g_home_grid == RF_GRID_1X1 ? height / 12 : 6;
+}
+
+/* True if no word of a label is wider than w: a line break then never splits one */
+static bool words_fit(const char *label, const font_aa_t *face, int w) {
+    char word[128];
+    while (*label) {
+        size_t n = strcspn(label, " ");
+        if (n >= sizeof(word)) return false;
+        memcpy(word, label, n);
+        word[n] = 0;
+        if (fb_text_width_aa(word, face) > w) return false;
+        label += n + strspn(label + n, " ");
+    }
+    return true;
 }
 
 /* The theme's own icon and label placement for this grid size */
@@ -509,7 +528,7 @@ static tile_box_t theme_tile_box(const theme_tile_t *t, int x, int y, int w, int
     tile_box_t b = { .size = t->icon, .tx = x + 6, .tw = w - 12, .th = line };
     if (b.size > w - 4) b.size = w - 4;
     if (b.size > h - 4) b.size = h - 4;
-    if (line && side_grid()) {
+    if (line && side_tile()) {
         b.ix = x + t->pad;
         b.iy = y + (h - b.size) / 2;
         b.tx = b.ix + b.size + t->gap;
@@ -812,10 +831,13 @@ static void render_grid_tile(int idx, int sel, int x, int y, int w, int h, const
             const char *path = g_activities[idx].icon_path;
             tile_box_t b = theme_tile_box(tile, x, y, w, h, tile->label ? face->height : 0);
             bool drawn = path[0] && blit_png_file(b.ix, b.iy, b.size, b.size, path);
-            if (b.th) {
+            if (b.th && side_tile() && home_row_items() == 2 && fb_text_width_aa(label, face) > b.tw &&
+                words_fit(label, face, b.tw))
+                ui_label(b.tx, y + 2, b.tw, h - 4, label, face, RGB_WHITE, false); /* on two lines */
+            else if (b.th) {
                 char fitted[128];
                 fb_fit_text_aa(fitted, sizeof(fitted), label, face, b.tw);
-                int left = b.tx + (side_grid() ? 0 : (b.tw - fb_text_width_aa(fitted, face)) / 2);
+                int left = b.tx + (side_tile() ? 0 : (b.tw - fb_text_width_aa(fitted, face)) / 2);
                 fb_draw_text_aa(left, b.ty, fitted, RGB_WHITE, face);
             } else if (!drawn) ui_label(x + 3, y + 2, w - 6, h - 4, label, face, RGB_WHITE, true);
             return;

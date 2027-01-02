@@ -1387,10 +1387,12 @@ void load_settings_conf(void) {
     g_prefer_theme_icons = false;
     g_snap_rows = false;
     g_home_grid = RF_GRID_DEFAULT;
-    g_activity_grid = RF_GRID_DEFAULT;
+    g_activity_grid = ACTIVITY_GRID_THEME;
     g_home_footer = RF_FOOTER_THEME;
     g_tile_style = 0;
     g_ha_group_by_area = false;
+    g_breadcrumbs = false;   /* off, with no trail, unless the file says otherwise */
+    settings_crumbs_parse(NULL);
     /* Light and Dark when they are there (an older update installed them, or the plugin);
      * the firmware no longer ships them, so otherwise Colourful by day and Classic by night */
     snprintf(g_theme_day, sizeof(g_theme_day), "%s", theme_available("light") ? "light" : "colourful");
@@ -1418,6 +1420,8 @@ void load_settings_conf(void) {
             }
             else if (strcmp(key, "cap_buttons") == 0 || strcmp(key, "capacitive_buttons") == 0) g_cap_buttons_enabled = (val != 0);
             else if (strcmp(key, "haptic") == 0) g_haptic_ms = (val == 20 || val == 40 || val == 80) ? val : 0;
+            else if (strcmp(key, "breadcrumbs") == 0) g_breadcrumbs = (val == 1);
+            else if (strcmp(key, "settings_crumbs") == 0) settings_crumbs_parse(sval);
             else if (strcmp(key, "touch_sens") == 0) g_touch_sensitivity = (val >= 1 && val <= 3) ? val : 2;
             else if (strcmp(key, "gyro") == 0) g_gyro_enabled = (val != 0);
             else if (strcmp(key, "deep_standby") == 0 || strcmp(key, "deep_standby_min") == 0) {
@@ -1458,8 +1462,9 @@ void load_settings_conf(void) {
             }
             else if (strcmp(key, "tile_style") == 0 && val >= 0 && val <= 0x7fffffff) g_tile_style = val;
             else if (strcmp(key, "grid_size") == 0 && val >= 0 && val < RF_GRID_COUNT) g_home_grid = val;
-            else if (strcmp(key, "menu_font_size") == 0 && val >= -1 && val <= RF_FONT_XLARGE) g_menu_font_size = val;
-            else if (strcmp(key, "activity_grid_size") == 0 && activity_grid_known(val)) g_activity_grid = val;
+            else if (strcmp(key, "menu_font_size") == 0 && val >= -1 && val < MENU_FONT_COUNT) g_menu_font_size = val;
+            else if (strcmp(key, "activity_grid_size") == 0 &&
+                     (val == ACTIVITY_GRID_THEME || activity_grid_known(val))) g_activity_grid = val;
             else if (strcmp(key, "home_footer") == 0 && val >= 0 && val < RF_FOOTER_COUNT) g_home_footer = val;
             else if (strcmp(key, "layout") == 0) {
                 g_home_layout = strcmp(sval, "grid") == 0 ? HOME_LAYOUT_GRID
@@ -1518,6 +1523,8 @@ static pthread_mutex_t s_settings_save_lock = PTHREAD_MUTEX_INITIALIZER;
 void save_settings_conf(void) {
     pthread_mutex_lock(&s_settings_save_lock);
     char buf[2048];
+    char crumbs[SETTINGS_VIEW_COUNT * 4 + 1];
+    settings_crumbs_format(crumbs, sizeof(crumbs));
     int n = snprintf(buf, sizeof(buf),
         "touch=%d\n"
         "physical_nav=%d\n"
@@ -1566,7 +1573,9 @@ void save_settings_conf(void) {
         "row_size=%d\n"
         "numpad_enabled=%d\n"
         "key_ack_enabled=%d\n"
-        "tz=%s\n",
+        "tz=%s\n"
+        "breadcrumbs=%d\n"
+        "settings_crumbs=%s\n",
         g_touch_enabled ? 1 : 0,
         g_physical_nav_enabled ? RF_NAV_KEYS_LEGACY : g_nav_keys_per_activity ? RF_NAV_KEYS_PER_ACTIVITY : RF_NAV_KEYS_NONE,
         g_cap_buttons_enabled ? 1 : 0,
@@ -1610,7 +1619,9 @@ void save_settings_conf(void) {
         g_row_size,
         g_numpad_enabled ? 1 : 0,
         g_key_ack_enabled ? 1 : 0,
-        g_timezone_str);
+        g_timezone_str,
+        g_breadcrumbs ? 1 : 0,
+        crumbs);
 
     if (n > 0 && n < (int)sizeof(buf)) {
         char cur[2048] = {0};

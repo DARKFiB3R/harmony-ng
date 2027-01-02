@@ -57,14 +57,14 @@ int settings_item_count(settings_subview_t page) {
         case SETTINGS_VIEW_ACTIVITIES: return app_page_name() ? 8 : 7;
         case SETTINGS_VIEW_HOME_LAYOUT: return SETTINGS_HOME_COUNT;
         case SETTINGS_VIEW_HOME_STYLE: return HOME_LAYOUT_COUNT;
-        case SETTINGS_VIEW_HOME_GRID: return 4;
-        case SETTINGS_VIEW_ACTIVITY_GRID: return UI_ACTIVITY_GRID_COUNT + 1;
+        case SETTINGS_VIEW_HOME_GRID: return UI_GRID_CHOICES;
+        case SETTINGS_VIEW_ACTIVITY_GRID: return UI_GRID_CHOICES + 1;
         case SETTINGS_VIEW_ROW_HEIGHT: return ROW_SIZE_COUNT;
         case SETTINGS_VIEW_TEXT_SIZE: return 2;
         case SETTINGS_VIEW_DISPLAY:    return SETTINGS_DISPLAY_COUNT;
         case SETTINGS_VIEW_THEME_SCHEDULE: return SETTINGS_THEME_COUNT;
         case SETTINGS_VIEW_THEME_PICKER: return s_preview_count;
-        case SETTINGS_VIEW_TOUCH:      return 5;
+        case SETTINGS_VIEW_TOUCH:      return 6;
         case SETTINGS_VIEW_POWER:      return SETTINGS_POWER_COUNT;
         case SETTINGS_VIEW_SYSTEM:     return SETTINGS_SYSTEM_COUNT;
         case SETTINGS_VIEW_UPDATE:     return 2;
@@ -221,10 +221,10 @@ static picker_rect_t grid_picker_rect(settings_subview_t page, int i) {
     const int top = settings_top() + 4;
     int bottom = ui_content_bottom() - 5;
     bool commands = page == SETTINGS_VIEW_ACTIVITY_GRID;
-    int list_h = commands ? 31 : 0, across = commands ? 3 : 2;
+    int list_h = commands ? 31 : 0, across = 3;
     int w = (FB_WIDTH - 2 * margin - (across - 1) * gap) / across;
     int h = (bottom - top - gap - (list_h ? list_h + gap : 0)) / 2;
-    if (commands && i == UI_ACTIVITY_GRID_COUNT) return (picker_rect_t){margin, bottom - list_h, FB_WIDTH - 2 * margin, list_h};
+    if (commands && i == UI_GRID_CHOICES) return (picker_rect_t){margin, bottom - list_h, FB_WIDTH - 2 * margin, list_h};
     int column = remote_lang_is_rtl() ? across - 1 - i % across : i % across;
     return (picker_rect_t){margin + column * (w + gap), top + (i / across) * (h + gap), w, h};
 }
@@ -281,9 +281,16 @@ int settings_item_at(int x, int y) {
 
 /* A thin selection edge leaves the full width for names and values.
  * The row rectangle is also the tap target, including for physical navigation. */
-static void setting_row(int y, int h, bool selected, bool last) {
+static void setting_row(int y, int h, bool lit, bool last) {
     bool down = ui_pressed(0, y, FB_WIDTH, h);
-    ui_row(8, y, FB_WIDTH - 16, h, selected && ui_local_focus(), down, !last);
+    ui_row(8, y, FB_WIDTH - 16, h, lit, down, !last);
+}
+
+/* A row is lit by the keys' or swipes' focus while it shows, else with Breadcrumbs
+ * when it is the row last chosen on its page. A touch hides the focus, not the trail. */
+static bool settings_row_lit(settings_subview_t page, int i, bool selected) {
+    if (ui_local_focus()) return selected;
+    return g_breadcrumbs && i == settings_crumb(page);
 }
 
 /* Theme symbols describe the setting (language, order, haptics, etc.).
@@ -363,7 +370,8 @@ void render_settings_categories(void) {
     }
     for (int i = 0; i < n; i++) {
         int y = SETTINGS_CAT_Y + i * (card_h + SETTINGS_CAT_GAP);
-        setting_row(y, card_h, i == g_selected_category, i == n - 1 || g_theme.glass_controls);
+        setting_row(y, card_h, settings_row_lit(SETTINGS_VIEW_CATEGORIES, i, i == g_selected_category),
+                    i == n - 1 || g_theme.glass_controls);
         bool large = g_theme.glass_controls &&
                      setting_icon(rtl ? FB_WIDTH - 40 : 12, y + (card_h - 28)/2, 28,
                                   (setting_icon_t){art[i], NULL});
@@ -415,6 +423,15 @@ static const char *const grid_sizes[] = {
 static const remote_str_id_t grid_captions[] = {
     STR_GRID_LARGE_LABELS, STR_GRID_SIDE_LABEL, STR_GRID_BELOW_LABEL, STR_GRID_ICONS_ONLY
 };
+static const char *grid_caption(int grid, bool home) {
+    /* 2 x 4 draws like 2 x 3. 2 x 5 is too low for that, but the home keeps its label below the
+     * icon unless the theme places its tiles. */
+    bool side = !home || theme_grid_tile(2, 5);
+    return tr(grid == RF_GRID_2X4 || (grid == RF_GRID_2X5 && !side) ? STR_GRID_BELOW_LABEL :
+              grid == RF_GRID_2X5 ? STR_GRID_SIDE_LABEL :
+              grid_captions[grid - RF_GRID_1X2]);
+}
+
 static const remote_str_id_t home_styles[] = {
     STR_HOME_STYLE_THEME_DEFAULT, STR_DETAIL_LIST, STR_HOME_STYLE_GRAPHIC_TILES, STR_DETAIL_CAROUSEL
 };
@@ -473,7 +490,7 @@ static void render_cards(settings_subview_t page, int selected, int current, con
         if (group) layout_group(r.x + 4, r.y - CARD_HEADING, r.w - 8, CARD_HEADING, group, small);
         /* Only the part on screen takes a touch */
         int from = r.y < top ? top : r.y, to = r.y + r.h > bottom ? bottom : r.y + r.h;
-        draw_card(r, i == current || (i == selected && ui_local_focus()), from < to && ui_pressed(r.x, from, r.w, to - from));
+        draw_card(r, i == current || settings_row_lit(page, i, i == selected), from < to && ui_pressed(r.x, from, r.w, to - from));
         bool icon = icons && setting_icon(rtl ? r.x + r.w - 10 - icon_size : r.x + 10, r.y + (h - icon_size) / 2, icon_size, icons[i]);
         int inset = icon ? 41 : 10, end = arrows && arrows[i] ? 23 : 10;
         if (arrows && arrows[i]) fb_chevron(rtl ? r.x + 12 : r.x + r.w - 12, r.y + h / 2, rtl, RGB_TEAL);
@@ -535,19 +552,19 @@ static void render_layout(int selected) {
         "settings/layout_home", "settings/layout_grid", "settings/layout_buttons",
         "settings/layout_rows", "settings/layout_footer"
     };
-    char home_grid[96], activity_grid[96], row_height[96];
+    char home_grid[96], buttons_value[96], row_height[96];
     snprintf(home_grid, sizeof(home_grid), "%s", g_home_grid ? grid_sizes[g_home_grid] : tr(STR_DETAIL_THEME));
-    if (g_home_grid >= RF_GRID_1X2 && g_home_grid <= RF_GRID_3X5)
+    if (activity_grid_known(g_home_grid) && g_home_grid)
         snprintf(home_grid, sizeof(home_grid), "%s · %s",
-                 grid_sizes[g_home_grid], tr(grid_captions[g_home_grid - RF_GRID_1X2]));
-    snprintf(activity_grid, sizeof(activity_grid), "%s", tr(STR_DETAIL_LIST));
-    if (g_activity_grid)
-        snprintf(activity_grid, sizeof(activity_grid), "%s · %s",
-                 tr(STR_HOME_STYLE_GRAPHIC_TILES), grid_sizes[g_activity_grid]);
+                 grid_sizes[g_home_grid], grid_caption(g_home_grid, true));
+    snprintf(buttons_value, sizeof(buttons_value), "%s", tr(STR_DETAIL_LIST));
+    if (activity_grid())
+        snprintf(buttons_value, sizeof(buttons_value), "%s · %s",
+                 tr(STR_HOME_STYLE_GRAPHIC_TILES), grid_sizes[activity_grid()]);
     snprintf(row_height, sizeof(row_height), "%s · %s", tr(STR_DETAIL_LIST), tr(heights[g_row_size]));
     const char *const values[] = {
         tr(home_styles[g_home_layout]),
-        home_grid, activity_grid, row_height,
+        home_grid, buttons_value, row_height,
         tr(g_home_footer == RF_FOOTER_THEME ? STR_DETAIL_THEME :
            g_home_footer == RF_FOOTER_SHOW ? STR_DETAIL_ON : STR_DETAIL_OFF)
     };
@@ -565,7 +582,7 @@ static void render_layout(int selected) {
             if (g_theme.dir[0] && access(remote_fs_path(path, real, sizeof(real)), R_OK) == 0)
                 card_icons[i].symbol = row_art[i];
             snprintf(shorter[i], sizeof(shorter[i]), "%s", i == SETTINGS_HOME_GRID && g_home_grid ? grid_sizes[g_home_grid] :
-                     i == SETTINGS_ACTIVITY_GRID && g_activity_grid ? grid_sizes[g_activity_grid] :
+                     i == SETTINGS_ACTIVITY_GRID && activity_grid() ? grid_sizes[activity_grid()] :
                      i == SETTINGS_ROW_HEIGHT ? tr(heights[g_row_size]) : values[i]);
         }
         if (g_theme.menus == MENUS_CARDS) {
@@ -616,33 +633,27 @@ static void render_layout(int selected) {
     }
 }
 
-static const char *grid_caption(int grid) {
-    /* 2 x 4 draws like 2 x 3, 2 x 5 like 1 x 3 */
-    return tr(grid == RF_GRID_2X4 ? STR_GRID_BELOW_LABEL : grid == RF_GRID_2X5 ? STR_GRID_SIDE_LABEL :
-              grid_captions[grid - RF_GRID_1X2]);
-}
-
 static void render_grid_picker(settings_subview_t page, int selected) {
     const bool commands = page == SETTINGS_VIEW_ACTIVITY_GRID;
-    const int current = commands ? g_activity_grid : g_home_grid;
+    const int current = commands ? activity_grid() : g_home_grid ? g_home_grid : RF_GRID_2X3;
     setting_heading(commands ? tr(STR_ACTIVITY_BUTTON_LAYOUT) : tr(STR_GRID_SIZE));
     if (grid_rows(page)) {
-        const char *names[UI_ACTIVITY_GRID_COUNT + 1], *notes[UI_ACTIVITY_GRID_COUNT + 1];
-        int count = commands ? UI_ACTIVITY_GRID_COUNT + 1 : 4, applied = -1;
+        const char *names[UI_GRID_CHOICES + 1], *notes[UI_GRID_CHOICES + 1];
+        int count = commands ? UI_GRID_CHOICES + 1 : UI_GRID_CHOICES, applied = -1;
         for (int i = 0; i < count; i++) {
-            bool list = commands && i == UI_ACTIVITY_GRID_COUNT;
-            int grid = list ? RF_GRID_DEFAULT : commands ? ui_activity_grids[i] : RF_GRID_1X2 + i;
+            bool list = commands && i == UI_GRID_CHOICES;
+            int grid = list ? RF_GRID_DEFAULT : ui_grid_choices[i];
             names[i] = list ? tr(STR_DETAIL_LIST) : grid_sizes[grid];
-            notes[i] = list ? NULL : grid_caption(grid);
+            notes[i] = list ? NULL : grid_caption(grid, !commands);
             if (grid == current) applied = i;
         }
         render_choice_rows(page, count, applied, selected, names, notes);
         return;
     }
-    for (int i = 0; i < (commands ? UI_ACTIVITY_GRID_COUNT + 1 : 4); ++i) {
+    for (int i = 0; i < (commands ? UI_GRID_CHOICES + 1 : UI_GRID_CHOICES); ++i) {
         picker_rect_t r = grid_picker_rect(page, i);
-        bool list = commands && i == UI_ACTIVITY_GRID_COUNT;
-        int grid = list ? RF_GRID_DEFAULT : commands ? ui_activity_grids[i] : RF_GRID_1X2 + i;
+        bool list = commands && i == UI_GRID_CHOICES;
+        int grid = list ? RF_GRID_DEFAULT : ui_grid_choices[i];
         bool applied = current == grid;
         layout_card(r, applied || (ui_key_focus() && i == selected));
         if (list) {
@@ -652,7 +663,7 @@ static void render_grid_picker(settings_subview_t page, int selected) {
         const font_aa_t *small = g_theme.font_main_base ? g_theme.font_main_base : &g_font_main;
         int columns, rows;
         ui_grid_dims(grid, &columns, &rows);
-        const char *caption = grid_caption(grid);
+        const char *caption = grid_caption(grid, !commands);
         int caption_h = small->height * (fb_text_width_aa(caption, small) > r.w - 6 ? 2 : 1);
         int diagram_h = r.h - g_font_main.height - caption_h - 14;
         if (diagram_h > 53) diagram_h = 53;
@@ -742,7 +753,7 @@ static void draw_brightness(int x, int cy, bool rtl) {
 }
 
 static const char *text_size_name(int size) {
-    return tr(size == RF_FONT_LARGE ? STR_FONT_LARGE : size == RF_FONT_XLARGE ? STR_FONT_XLARGE : STR_FONT_NORMAL);
+    return tr(size == MENU_FONT_XXLARGE ? STR_FONT_XXLARGE : size == RF_FONT_LARGE ? STR_FONT_LARGE : size == RF_FONT_XLARGE ? STR_FONT_XLARGE : STR_FONT_NORMAL);
 }
 
 /* Keep custom theme IDs verbatim. The built-in labels fit at the base
@@ -786,7 +797,7 @@ static void render_settings_items(settings_subview_t page, int selected, const c
         if (i && settings_group(page, i) != settings_group(page, i - 1)) {
             fb_fill_rect(14, y - SETTINGS_GROUP_GAP / 2 - 1, FB_WIDTH - 28, 1, RGB_DIVIDER);
         }
-        setting_row(y, card_h, i == selected, true);
+        setting_row(y, card_h, settings_row_lit(page, i, i == selected), true);
         bool icon = icons && setting_icon(rtl ? FB_WIDTH - 34 : 14, y + (card_h - 20)/2, 20, icons[i]);
         int inset = icon ? (glass ? 42 : 38) : 14;
         int end = 14;
@@ -840,7 +851,7 @@ static void setting_action(int y, int h, int i) {
     if (g_theme.glass_controls) {
         ui_key(8, y, FB_WIDTH - 16, h, i == g_selected_sub_item && ui_local_focus(),
                ui_pressed(0, y, FB_WIDTH, h));
-    } else setting_row(y, h, i == g_selected_sub_item, i == 1);
+    } else setting_row(y, h, i == g_selected_sub_item && ui_local_focus(), i == 1);
 }
 
 /* Keep a warning to four short lines. Use the largest face that fits the
@@ -1192,10 +1203,11 @@ static void render_settings_view(settings_subview_t page, int selected) {
         }
         case SETTINGS_VIEW_TOUCH: {
             /* The navigation keys are set per activity in the Hub's remote map, not here */
-            const char *labels[5] = { tr(STR_TOUCHSCREEN), tr(STR_CAP_BUTTONS), tr(STR_TOUCH_SENSITIVITY),
+            const char *labels[6] = { tr(STR_TOUCHSCREEN), tr(STR_CAP_BUTTONS), tr(STR_TOUCH_SENSITIVITY),
                                       tr(STR_HAPTIC_FEEDBACK),
-                                      tr(remote_keys_activities_devices() ? STR_DEVICES_KEY : STR_HOME_KEY) };
-            char values[5][32];
+                                      tr(remote_keys_activities_devices() ? STR_DEVICES_KEY : STR_HOME_KEY),
+                                      tr(STR_BREADCRUMBS) };
+            char values[6][32];
             snprintf(values[0], sizeof(values[0]), "%s", g_touch_enabled ? tr(STR_DETAIL_ON) : tr(STR_DETAIL_OFF));
             snprintf(values[1], sizeof(values[1]), "%s", g_cap_buttons_enabled ? tr(STR_DETAIL_ON) : tr(STR_DETAIL_OFF));
             const char *sens_names[] = { "", tr(STR_DETAIL_LOW), tr(STR_DETAIL_NORMAL), tr(STR_DETAIL_HIGH) };
@@ -1204,25 +1216,28 @@ static void render_settings_view(settings_subview_t page, int selected) {
             if (g_haptic_ms > 0) snprintf(values[3], sizeof(values[3]), "%d ms", g_haptic_ms);
             else snprintf(values[3], sizeof(values[3]), "%s", tr(STR_DETAIL_FORMAT_OFF));
             snprintf(values[4], sizeof(values[4]), "%s", tr(home_opens_activities() ? STR_ACTIVITIES : STR_DEVICES));
-            uint16_t cols[5] = {
+            snprintf(values[5], sizeof(values[5]), "%s", g_breadcrumbs ? tr(STR_DETAIL_ON) : tr(STR_DETAIL_OFF));
+            uint16_t cols[6] = {
                 g_touch_enabled ? RGB_GREEN : RGB_RED,
                 g_cap_buttons_enabled ? RGB_GREEN : RGB_RED,
                 RGB_TEAL,
-                g_haptic_ms > 0 ? RGB_GREEN : RGB_RED, RGB_TEAL
+                g_haptic_ms > 0 ? RGB_GREEN : RGB_RED, RGB_TEAL,
+                g_breadcrumbs ? RGB_GREEN : RGB_RED
             };
             /* The last row shows the key as printed: the Devices footer icon, or a house */
-            const setting_icon_t icons[5] = {
+            const setting_icon_t icons[6] = {
                 { NULL, "gesture/hint" },
                 { "settings/softkeys", "footer/devices" },
                 { "settings/touch", "gesture/gesturehand" },
                 { "settings/vibration", "footer/gesture_cue" },
                 remote_keys_activities_devices() ? (setting_icon_t){ NULL, "footer/devices" }
                                                  : (setting_icon_t){ "controls/home", "footer/wiihome" },
+                { NULL, "settings/checkmark" },
             };
-            const setting_control_t controls[5] = {
-                [0] = toggle(g_touch_enabled), [1] = toggle(g_cap_buttons_enabled)
+            const setting_control_t controls[6] = {
+                [0] = toggle(g_touch_enabled), [1] = toggle(g_cap_buttons_enabled), [5] = toggle(g_breadcrumbs)
             };
-            render_settings_items(page, selected, tr(STR_CAT_TOUCH), 5, labels, values, cols, icons, controls);
+            render_settings_items(page, selected, tr(STR_CAT_TOUCH), 6, labels, values, cols, icons, controls);
             break;
         }
         case SETTINGS_VIEW_POWER: {

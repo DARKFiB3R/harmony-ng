@@ -232,8 +232,8 @@ int home_grid_pitch(void);
 /* Columns and rows of an RF_GRID_ size */
 void ui_grid_dims(int grid, int *columns, int *rows);
 /* The grids offered for an activity's buttons, in the picker's order; its last choice is the list */
-#define UI_ACTIVITY_GRID_COUNT 6
-extern const uint8_t ui_activity_grids[UI_ACTIVITY_GRID_COUNT];
+#define UI_GRID_CHOICES 6
+extern const uint8_t ui_grid_choices[UI_GRID_CHOICES];
 /* The bottom of the home page's content, above the page dots and any footer */
 int home_page_bottom(void);
 /* Shows the running activity's page in the carousel */
@@ -476,6 +476,7 @@ bool ui_open_running_activity(void);
 void execute_active_dev_cmd(int idx);
 void execute_settings_action(int idx);
 bool settings_go_back(void);
+int settings_crumb(settings_subview_t page);
 #define PAIR_ACTION_H SETTINGS_ACTION_H
 int pair_opt_y(int idx);
 int pair_opt_count(void);

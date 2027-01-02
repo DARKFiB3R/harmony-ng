@@ -946,7 +946,15 @@ int main(void) {
         assert(old_size == RF_FONT_XLARGE ? g_font_main.height < menu_h : g_font_main.height > menu_h);
         execute_settings_action(1);
         assert(menu_font_size() == g_font_size && g_menu_font_size == g_font_size);
-        for (int i = 0; i < 2; i++) { execute_settings_action(0); execute_settings_action(1); }
+        for (int i = 0; i < 2; i++) execute_settings_action(0);
+        /* The menus have one size more, above Extra large */
+        while (menu_font_size() != RF_FONT_XLARGE) execute_settings_action(1);
+        int xlarge_h = theme_menu_font()->height;
+        execute_settings_action(1);
+        assert(menu_font_size() == MENU_FONT_XXLARGE && theme_menu_font()->height > xlarge_h);
+        execute_settings_action(1);
+        assert(menu_font_size() == RF_FONT_NORMAL);
+        while (menu_font_size() != old_size) execute_settings_action(1);
         assert(g_font_size == old_size && menu_font_size() == old_size);
         g_menu_font_size = -1;
         theme_apply_font_size(g_font_size);

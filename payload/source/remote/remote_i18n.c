@@ -206,6 +206,8 @@ static const char * const g_remote_strings[STR_COUNT][REMOTE_LANG_COUNT] = {
     { "Large", "GROSS", "GRAND", "GROOT", "GRANDE", "GRANDE", "גדול" },
     /* STR_FONT_XLARGE */
     { "Extra large", "SEHR GROSS", "TRES GRAND", "EXTRA GROOT", "MUY GRANDE", "MOLTO GRANDE", "גדול מאוד" },
+    /* STR_FONT_XXLARGE */
+    { "XXL", "XXL", "XXL", "XXL", "XXL", "XXL", "XXL" },
     /* STR_ROW_SIZE */
     { "Row Height", "Zeilenhöhe", "Hauteur lignes", "Rijhoogte", "Altura filas", "Altezza righe", "גובה שורות" },
     /* STR_CLOCK_FORMAT */
@@ -223,6 +225,8 @@ static const char * const g_remote_strings[STR_COUNT][REMOTE_LANG_COUNT] = {
     { "Sensitivity", "Touch-Empfindlichkeit", "Sensibilite tactile", "Aanraakgevoeligheid", "Sensibilidad tactil", "Sensibilità tocco", "רגישות מגע" },
     /* STR_HAPTIC_FEEDBACK */
     { "Vibration", "Vibration", "Vibration", "Trillen", "Vibracion", "Vibrazione", "רטט" },
+    /* STR_BREADCRUMBS */
+    { "Breadcrumbs", "Brotkrumen", "Fil d'Ariane", "Kruimelpad", "Migas de pan", "Briciole", "פירורי לחם" },
 
     /* STR_TILT_WAKE */
     { "Raise to wake", "Beim Anheben wecken", "Reveil au mouvement", "Ontwaken bij optillen", "Encender al mover", "Risveglio al movimento", "התעוררות בהרמה" },

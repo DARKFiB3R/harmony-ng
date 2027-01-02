@@ -167,7 +167,19 @@ static const struct { const char *name; size_t offset; } TILE_FONTS[] = {
 const font_aa_t *theme_grid_tile_font(const theme_tile_t *tile) {
     const font_aa_t *face = *(const font_aa_t *const *)((const char *)&g_theme + TILE_FONTS[tile->font].offset);
     if (!face) face = g_theme.font_main_base;
-    return theme_tile_face(face, 2 * g_font_size);
+    if (!face || !g_font_size) return face;
+    /* A face of the theme near the wanted size is sharper than a scaled one */
+    const font_aa_t *const mains[] = { g_theme.font_main_large, g_theme.font_main_xlarge, g_theme.font_main_xxlarge };
+    const font_aa_t *const titles[] = { g_theme.font_title_large, g_theme.font_title_xlarge };
+    bool title = !strncmp(TILE_FONTS[tile->font].name, "title", 5);
+    const font_aa_t *const *own = title ? titles : mains, *best = NULL;
+    int want = face->height + 2 * g_font_size, off = 3;
+    for (int i = 0; i < (title ? 2 : 3) && strcmp(TILE_FONTS[tile->font].name, "display"); i++) {
+        if (!own[i] || own[i]->height <= face->height || abs(own[i]->height - want) >= off) continue;
+        best = own[i];
+        off = abs(best->height - want);
+    }
+    return best ? best : theme_tile_face(face, 2 * g_font_size);
 }
 
 bool theme_tile_art(int cols, int rows, bool active, char *out, size_t len) {
@@ -186,12 +198,13 @@ static void sized_fonts(int size, const font_aa_t **main_f, const font_aa_t **ti
     free(*scaled_title); *scaled_title = NULL;
     *main_f = g_theme.font_main_base;
     *title_f = g_theme.font_title_base;
-    if (size != RF_FONT_LARGE && size != RF_FONT_XLARGE) return;
-    const bool large = size == RF_FONT_LARGE;
+    if (size < RF_FONT_LARGE || size > MENU_FONT_XXLARGE) return;
+    const bool large = size == RF_FONT_LARGE, xxl = size == MENU_FONT_XXLARGE;
     const int mul = large ? 5 : 7, div = large ? 4 : 5;
-    const font_aa_t *main_own = large ? g_theme.font_main_large : g_theme.font_main_xlarge;
+    /* At XXL the titles, which are larger already, stay as they are at XL */
+    const font_aa_t *main_own = large ? g_theme.font_main_large : xxl ? g_theme.font_main_xxlarge : g_theme.font_main_xlarge;
     const font_aa_t *title_own = large ? g_theme.font_title_large : g_theme.font_title_xlarge;
-    if (!main_own) main_own = *scaled_main = scale_font_aa(g_theme.font_main_base, mul, div);
+    if (!main_own) main_own = *scaled_main = scale_font_aa(g_theme.font_main_base, xxl ? 5 : mul, xxl ? 3 : div);
     if (!title_own) title_own = *scaled_title = scale_font_aa(g_theme.font_title_base, mul, div);
     if (main_own) *main_f = main_own;
     if (title_own) *title_f = title_own;
@@ -340,7 +353,7 @@ static unsigned read_large_views(const cJSON *root) {
  * grid of an activity's buttons. */
 static bool card_page(unsigned view) {
     return g_theme.menus == MENUS_CARDS && home_page_index(view) < 0 && view != VIEW_SETTINGS && view != VIEW_PAIRING &&
-           view != VIEW_NOT_PAIRED && view != VIEW_APP && !(view == VIEW_DEVICES && g_activity_grid != RF_GRID_DEFAULT);
+           view != VIEW_NOT_PAIRED && view != VIEW_APP && !(view == VIEW_DEVICES && activity_grid() != RF_GRID_DEFAULT);
 }
 
 void theme_select_fonts(unsigned view, bool inside_device) {
@@ -534,6 +547,7 @@ void theme_load(const char *name) {
     set_font(&g_theme.font_title_base, &g_font_title_classic, fonts, "title");
     set_font(&g_theme.font_main_large, NULL, fonts, "main_large");
     set_font(&g_theme.font_main_xlarge, NULL, fonts, "main_xlarge");
+    set_font(&g_theme.font_main_xxlarge, NULL, fonts, "main_xxlarge");
     set_font(&g_theme.font_title_large, NULL, fonts, "title_large");
     set_font(&g_theme.font_title_xlarge, NULL, fonts, "title_xlarge");
     set_font(&g_theme.font_display, NULL, fonts, "display");
@@ -557,6 +571,14 @@ void theme_load(const char *name) {
     const cJSON *header = cJSON_GetObjectItemCaseSensitive(root, "header");
     g_theme.title_left = cJSON_IsString(header) && !strcmp(header->valuestring, "title_left");
     const cJSON *menus = cJSON_GetObjectItemCaseSensitive(root, "menus");
+    const cJSON *buttons = cJSON_GetObjectItem(root, "activity_grid");
+    static const struct { const char *name; uint8_t grid; } GRIDS[] = {
+        { "1x2", RF_GRID_1X2 }, { "1x3", RF_GRID_1X3 }, { "2x3", RF_GRID_2X3 },
+        { "2x4", RF_GRID_2X4 }, { "2x5", RF_GRID_2X5 }, { "3x5", RF_GRID_3X5 }
+    };
+    g_theme.activity_grid = RF_GRID_DEFAULT;
+    for (size_t i = 0; cJSON_IsString(buttons) && i < sizeof(GRIDS) / sizeof(GRIDS[0]); i++)
+        if (!strcmp(buttons->valuestring, GRIDS[i].name)) g_theme.activity_grid = GRIDS[i].grid;
     g_theme.menus = !cJSON_IsString(menus) ? MENUS_DEFAULT : !strcmp(menus->valuestring, "cards") ? MENUS_CARDS :
                     !strcmp(menus->valuestring, "rows") ? MENUS_ROWS : MENUS_DEFAULT;
     g_theme.spacious_list = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(root, "spacious_list"));

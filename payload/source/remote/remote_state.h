@@ -470,6 +470,10 @@ static inline bool home_opens_activities(void) {
     return g_theme.footer_navigation ? g_original_home_activities : g_home_key_activities;
 }
 extern int g_haptic_ms;
+/* Touch > Breadcrumbs: the row last chosen on each Settings page stays lit after a touch.
+ * g_settings_crumbs holds that row + 1 per page (0: none chosen yet). */
+extern bool g_breadcrumbs;
+extern signed char g_settings_crumbs[SETTINGS_VIEW_COUNT];
 extern int g_touch_sensitivity;
 extern uint64_t g_last_switch_completed_ms;
 extern char g_last_switch_target_id[16];
@@ -497,7 +501,9 @@ extern int g_timeout_seconds;
 extern int g_brightness_val;
 extern bool g_confirm_activity;
 extern int g_home_grid;
-extern int g_activity_grid;      /* RF_GRID_DEFAULT uses the mapped command widths */
+#define ACTIVITY_GRID_THEME (-1)
+extern int g_activity_grid;      /* RF_GRID_DEFAULT uses the mapped command widths; ACTIVITY_GRID_THEME until one is chosen */
+static inline int activity_grid(void) { return g_activity_grid == ACTIVITY_GRID_THEME ? g_theme.activity_grid : g_activity_grid; }
 /* The choices of ui_activity_grids (remote_ui_devices.c) and the list */
 static inline bool activity_grid_known(int grid) {
     return (grid >= RF_GRID_DEFAULT && grid <= RF_GRID_3X5) || grid == RF_GRID_2X4 || grid == RF_GRID_2X5;
@@ -512,6 +518,8 @@ extern int g_font_size;              /* RF_FONT_NORMAL / _LARGE / _XLARGE */
 /* The text size of Settings, pairing and the menu, kept on the remote only. Until the user sets one
  * (-1) it follows g_font_size. */
 extern int g_menu_font_size;
+/* The menus have one size more than the activities, whose size the Hub keeps too */
+enum { MENU_FONT_XXLARGE = RF_FONT_XLARGE + 1, MENU_FONT_COUNT };
 static inline int menu_font_size(void) { return g_menu_font_size < 0 ? g_font_size : g_menu_font_size; }
 enum { ROW_SIZE_NORMAL, ROW_SIZE_LARGE, ROW_SIZE_XLARGE, ROW_SIZE_COUNT };
 extern int g_row_size;               /* ROW_SIZE_*: height added to list rows and screen buttons */

@@ -47,7 +47,7 @@ static void usage(void) {
         "  --home-footer N   0 theme, 1 visible, 2 hidden\n"
         "  --layout L        home layout: list, grid or carousel (default: the theme's)\n"
         "  --font-size SIZE  normal|large|xlarge (default normal)\n"
-        "  --menu-size SIZE  the same for Settings and the menu (default: as --font-size)\n"
+        "  --menu-size SIZE  the same for Settings and the menu, or xxlarge (default: as --font-size)\n"
         "  --scroll PX       home pages or a list dragged PX pixels, as mid-drag (negative: towards the\n"
         "                    next page or rows; sideways in the carousel)\n"
         "  --icons DIR       activity icon directory on the remote's filesystem, or 'classic'\n"

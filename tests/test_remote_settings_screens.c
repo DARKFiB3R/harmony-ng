@@ -29,6 +29,7 @@
 #include "remote/remote_i18n.h"
 #include "remote/remote_ui_scroll.h"
 #include "remote/remote_plugin.h"
+#include "remote/remote_config.h"
 
 static int s_fail;
 
@@ -52,33 +53,34 @@ void __wrap_fb_draw_text_aa(int x, int y, const char *text, uint16_t fg, const f
 
 /* ---- cards ---- */
 #define MAX_CARDS 32
-static struct { int y, h; } s_card[MAX_CARDS];
+static struct { int y, h; bool lit; } s_card[MAX_CARDS];
 static int s_cards;
 
 static bool s_all_cards; /* "menus": "cards" */
 
-static void record_target(int x, int y, int w, int h) {
+static void record_target(int x, int y, int w, int h, bool lit) {
     int margin = s_all_cards || (g_settings_subview == SETTINGS_VIEW_HOME_LAYOUT && g_theme.menus != MENUS_ROWS) ? 6 : 8;
     if (x == margin && w == FB_WIDTH - 2 * margin && s_cards < MAX_CARDS) {
         s_card[s_cards].y = y;
         s_card[s_cards].h = h;
+        s_card[s_cards].lit = lit;
         s_cards++;
     }
 }
 void __real_ui_key(int x, int y, int w, int h, bool focus, bool press);
 void __wrap_ui_key(int x, int y, int w, int h, bool focus, bool press) {
-    record_target(x, y, w, h);
+    record_target(x, y, w, h, focus);
     __real_ui_key(x, y, w, h, focus, press);
 }
 void __real_ui_row(int x, int y, int w, int h, bool focus, bool press, bool rule);
 void __wrap_ui_row(int x, int y, int w, int h, bool focus, bool press, bool rule) {
-    record_target(x, y, w, h);
+    record_target(x, y, w, h, focus);
     __real_ui_row(x, y, w, h, focus, press, rule);
 }
 void __real_fb_round(int x, int y, int w, int h, int radius, uint16_t top, uint16_t bottom);
 void __wrap_fb_round(int x, int y, int w, int h, int radius, uint16_t top, uint16_t bottom) {
     if ((s_all_cards || g_settings_subview == SETTINGS_VIEW_HOME_LAYOUT) && radius == 5)
-        record_target(x, y, w, h);
+        record_target(x, y, w, h, top == RGB_TEAL); /* ui_card() */
     __real_fb_round(x, y, w, h, radius, top, bottom);
 }
 
@@ -409,7 +411,8 @@ static void check_card_rows(void) {
     const ui_view_t view = g_current_view;
     const int menu_size = g_menu_font_size, browse = g_browse_dev;
     g_theme.menus = MENUS_CARDS;
-    for (int i = 0; i < 2 * (RF_FONT_XLARGE + 1); i++) {
+    s_all_cards = true;
+    for (int i = 0; i < 2 * MENU_FONT_COUNT; i++) {
         g_theme.footer_navigation = i & 1;
         g_menu_font_size = i / 2;
         theme_apply_font_size(g_font_size);
@@ -600,13 +603,23 @@ static void check_grid_pickers(void) {
         int item, choice, grid;
         settings_subview_t view;
     } cases[] = {
-        {SETTINGS_HOME_GRID, 3, RF_GRID_3X5, SETTINGS_VIEW_HOME_GRID},
+        {SETTINGS_HOME_GRID, UI_GRID_CHOICES - 1, RF_GRID_3X5, SETTINGS_VIEW_HOME_GRID},
         {SETTINGS_ACTIVITY_GRID, 2, RF_GRID_2X3, SETTINGS_VIEW_ACTIVITY_GRID},
         {SETTINGS_ACTIVITY_GRID, 3, RF_GRID_2X4, SETTINGS_VIEW_ACTIVITY_GRID},
         {SETTINGS_ACTIVITY_GRID, 4, RF_GRID_2X5, SETTINGS_VIEW_ACTIVITY_GRID},
-        {SETTINGS_ACTIVITY_GRID, UI_ACTIVITY_GRID_COUNT, RF_GRID_DEFAULT, SETTINGS_VIEW_ACTIVITY_GRID}
+        {SETTINGS_ACTIVITY_GRID, UI_GRID_CHOICES, RF_GRID_DEFAULT, SETTINGS_VIEW_ACTIVITY_GRID}
     };
     g_current_view = VIEW_SETTINGS;
+    /* The theme's grid counts until one is picked, "List" included */
+    g_theme.activity_grid = RF_GRID_2X5;
+    g_activity_grid = ACTIVITY_GRID_THEME;
+    bool themed = activity_grid() == RF_GRID_2X5;
+    g_activity_grid = RF_GRID_DEFAULT;
+    if (!themed || activity_grid() != RF_GRID_DEFAULT) {
+        fprintf(stderr, "The theme's activity grid did not give way to the chosen one\n");
+        s_fail = 1;
+    }
+    g_theme.activity_grid = RF_GRID_DEFAULT;
     g_home_grid = g_activity_grid = RF_GRID_DEFAULT;
     for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
         g_settings_subview = SETTINGS_VIEW_HOME_LAYOUT;
@@ -617,8 +630,7 @@ static void check_grid_pickers(void) {
                 if (settings_item_at(x, y) == cases[i].choice) break;
             if (x < FB_WIDTH) break;
         }
-        if (g_settings_subview != cases[i].view || y == FB_HEIGHT ||
-            (cases[i].item == SETTINGS_HOME_GRID && settings_item_at(FB_WIDTH / 2 - 1, y) >= 0)) {
+        if (g_settings_subview != cases[i].view || y == FB_HEIGHT) {
             fprintf(stderr, "Grid picker did not expose separate preset targets\n");
             s_fail = 1;
             continue;
@@ -634,7 +646,7 @@ static void check_grid_pickers(void) {
 }
 
 static void check_command_grid_overflow(void) {
-    static const int page_sizes[UI_ACTIVITY_GRID_COUNT] = {2, 3, 6, 8, 10, 15};
+    static const int page_sizes[UI_GRID_CHOICES] = {2, 3, 6, 8, 10, 15};
     g_has_hub_config = true;
     g_rf_button_count = 16;
     snprintf(g_active_activity_id, sizeof(g_active_activity_id), "12");
@@ -645,8 +657,8 @@ static void check_command_grid_overflow(void) {
     for (int footer = 0; footer <= 1; ++footer) {
         g_theme.footer_navigation = footer;
         int view_h = activity_screen_bottom() - UI_CONTENT_Y;
-        for (int i = 0; i < UI_ACTIVITY_GRID_COUNT; ++i) {
-            g_activity_grid = ui_activity_grids[i];
+        for (int i = 0; i < UI_GRID_CHOICES; ++i) {
+            g_activity_grid = ui_grid_choices[i];
             int last_visible_bottom, next_top, last_top, last_bottom, total_h;
             screen_btns_item_y(page_sizes[i] - 1, NULL, &last_visible_bottom, NULL);
             screen_btns_item_y(page_sizes[i], &next_top, NULL, NULL);
@@ -699,6 +711,87 @@ static void check_restart_page(void) {
     }
     g_language = lang_was;
     if (s_fail == failed) printf("[+] Restart remote page: says on battery that it is no full restart, on every other source not\n");
+}
+
+/* ---- Breadcrumbs ---- */
+static void hide_focus(void) {   /* a touch hides the keys' focus */
+    ui_press_begin();
+    ui_press_cancel();
+}
+
+/* The one lit row on the drawn page, -1 for none, -2 for more than one */
+static int lit_row(void) {
+    s_cards = 0;
+    render_settings_screen();
+    int lit = -1;
+    for (int i = 0; i < s_cards; i++)
+        if (s_card[i].lit) lit = lit == -1 ? i : -2;
+    return lit;
+}
+
+static void expect_eq(const char *what, int got, int want) {
+    if (got != want) {
+        printf("[-] %s: %d, expected %d\n", what, got, want);
+        s_fail = 1;
+    }
+}
+
+static void check_breadcrumbs(void) {
+    int failed = s_fail;
+    g_touch_enabled = true;   /* with the touchscreen off the keys' focus always shows */
+    g_current_view = VIEW_SETTINGS;
+    g_settings_subview = SETTINGS_VIEW_TOUCH;
+    memset(g_settings_crumbs, 0, sizeof(g_settings_crumbs));
+    g_breadcrumbs = false;
+
+    /* 1. Choosing a row remembers it, whether Breadcrumbs is on or not */
+    bool cap = g_cap_buttons_enabled;
+    s_pass_actions = true;
+    execute_settings_action(1);
+    execute_settings_action(1);
+    s_pass_actions = false;
+    expect_eq("touch keys toggled twice", g_cap_buttons_enabled, cap);
+    expect_eq("remembered row", settings_crumb(SETTINGS_VIEW_TOUCH), 1);
+
+    /* 2. Off, a touch leaves nothing lit; on, the chosen row stays lit, on every page */
+    hide_focus();
+    expect_eq("lit row after a touch, Breadcrumbs off", lit_row(), -1);
+    g_breadcrumbs = true;
+    expect_eq("lit row after a touch, Breadcrumbs on", lit_row(), 1);
+    g_theme.menus = MENUS_CARDS;
+    s_all_cards = true;
+    expect_eq("lit card after a touch, Breadcrumbs on", lit_row(), 1);
+    s_all_cards = false;
+    g_theme.menus = MENUS_DEFAULT;
+    g_settings_crumbs[SETTINGS_VIEW_CATEGORIES] = 3 + 1;
+    g_settings_subview = SETTINGS_VIEW_CATEGORIES;
+    expect_eq("Categories trail", lit_row(), 3);
+    g_settings_subview = SETTINGS_VIEW_POWER;
+    expect_eq("a page with no chosen row", lit_row(), -1);
+    g_settings_subview = SETTINGS_VIEW_REBOOT;
+    g_settings_crumbs[SETTINGS_VIEW_REBOOT] = 1;
+    expect_eq("confirmation pages keep no trail", lit_row(), -1);
+    g_settings_crumbs[SETTINGS_VIEW_REBOOT] = 0;
+
+    /* 3. The keys' focus wins over the trail while it shows */
+    g_settings_subview = SETTINGS_VIEW_TOUCH;
+    g_selected_sub_item = 3;
+    ui_local_key_used();
+    expect_eq("focus over the trail", lit_row(), 3);
+
+    /* 4. The trail is written as one number per page and read back */
+    char saved[SETTINGS_VIEW_COUNT * 4 + 1];
+    settings_crumbs_format(saved, sizeof(saved));
+    memset(g_settings_crumbs, 0, sizeof(g_settings_crumbs));
+    settings_crumbs_parse(saved);
+    expect_eq("Touch after reading back", settings_crumb(SETTINGS_VIEW_TOUCH), 1);
+    expect_eq("Categories after reading back", settings_crumb(SETTINGS_VIEW_CATEGORIES), 3);
+    settings_crumbs_parse("x,9999,-3");
+    expect_eq("a damaged line is ignored", settings_crumb(SETTINGS_VIEW_CATEGORIES), -1);
+
+    g_breadcrumbs = false;
+    memset(g_settings_crumbs, 0, sizeof(g_settings_crumbs));
+    if (s_fail == failed) printf("[+] Breadcrumbs: the row last chosen on each page stays lit after a touch\n");
 }
 
 int main(void) {
@@ -829,7 +922,7 @@ int main(void) {
     }
     g_current_view = VIEW_SETTINGS;
     g_settings_subview = SETTINGS_VIEW_TOUCH;
-    bool rows_ok = get_settings_sub_count() == 5;
+    bool rows_ok = get_settings_sub_count() == 6;
     if (keys_fit && rows_ok) {
         printf("[+] Navigation keys: no switch on the TOUCH page, the Select key prompt fits in every language\n");
     } else {
@@ -839,6 +932,9 @@ int main(void) {
 
     /* 5. The Restart remote page follows the power source */
     check_restart_page();
+
+    /* 6. Breadcrumbs */
+    check_breadcrumbs();
 
     if (s_fail) {
         printf("[-] test_remote_settings_screens: FAILED\n");

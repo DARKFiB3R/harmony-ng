@@ -123,7 +123,52 @@ bool settings_go_back(void) {
     return true;
 }
 
+/* Pages whose rows are remembered: not the pages of choices, which light the one in use, Learn
+ * infrared or the two-button confirmation pages */
+static bool crumb_page(settings_subview_t page) {
+    return (int)page < SETTINGS_VIEW_COUNT && page != SETTINGS_VIEW_THEME_PICKER &&
+           page != SETTINGS_VIEW_IR_LEARN && page != SETTINGS_VIEW_UPDATE &&
+           page != SETTINGS_VIEW_FACTORY_RESET && page != SETTINGS_VIEW_REBOOT && page != SETTINGS_VIEW_SUSPEND &&
+           page != SETTINGS_VIEW_RADIO && page != SETTINGS_VIEW_HOME_STYLE && page != SETTINGS_VIEW_HOME_GRID &&
+           page != SETTINGS_VIEW_ACTIVITY_GRID && page != SETTINGS_VIEW_ROW_HEIGHT;
+}
+
+/* The row last chosen on a page, or -1 */
+int settings_crumb(settings_subview_t page) {
+    return crumb_page(page) ? g_settings_crumbs[page] - 1 : -1;
+}
+
+/* Remembers the chosen row. With Breadcrumbs on the trail survives a restart, so a
+ * different row is saved; choosing the same row again writes nothing. */
+static void settings_crumb_chosen(settings_subview_t page, int idx) {
+    if (!crumb_page(page) || idx < 0 || idx > 100 || g_settings_crumbs[page] == idx + 1) return;
+    g_settings_crumbs[page] = (signed char)(idx + 1);
+    if (g_breadcrumbs) save_settings_conf();
+}
+
+/* settings_crumbs=a,b,... one number per page, the row + 1 */
+void settings_crumbs_format(char *buf, size_t size) {
+    size_t n = 0;
+    if (size) buf[0] = 0;
+    for (int i = 0; i < SETTINGS_VIEW_COUNT && n < size; i++)
+        n += (size_t)snprintf(buf + n, size - n, i ? ",%d" : "%d", g_settings_crumbs[i]);
+}
+
+/* Reads what settings_crumbs_format() wrote. NULL, a short list (an older file with fewer
+ * pages) or a damaged entry leaves the pages it doesn't cover with no trail. */
+void settings_crumbs_parse(const char *s) {
+    memset(g_settings_crumbs, 0, sizeof(g_settings_crumbs));
+    for (int i = 0; i < SETTINGS_VIEW_COUNT && s && *s; i++) {
+        char *end;
+        long v = strtol(s, &end, 10);
+        if (end == s) break;
+        if (v >= 0 && v <= 100 && crumb_page((settings_subview_t)i)) g_settings_crumbs[i] = (signed char)v;
+        s = *end == ',' ? end + 1 : end;
+    }
+}
+
 void execute_settings_action(int idx) {
+    settings_crumb_chosen(g_settings_subview, idx);
     if (g_settings_subview == SETTINGS_VIEW_CATEGORIES) {
         if (idx == SETTINGS_CATEGORY_APPS && idx < settings_category_count()) {
             g_selected_category = idx;
@@ -196,14 +241,15 @@ void execute_settings_action(int idx) {
                 break;
             case SETTINGS_HOME_GRID:
                 g_settings_subview = SETTINGS_VIEW_HOME_GRID;
-                g_selected_sub_item = g_home_grid >= RF_GRID_1X2 && g_home_grid <= RF_GRID_3X5
-                    ? g_home_grid - RF_GRID_1X2 : 0;
+                g_selected_sub_item = 0;
+                for (int i = 0; i < UI_GRID_CHOICES; i++)
+                    if (ui_grid_choices[i] == (g_home_grid ? g_home_grid : RF_GRID_2X3)) g_selected_sub_item = i;
                 break;
             case SETTINGS_ACTIVITY_GRID:
                 g_settings_subview = SETTINGS_VIEW_ACTIVITY_GRID;
-                g_selected_sub_item = UI_ACTIVITY_GRID_COUNT; /* the list */
-                for (int i = 0; i < UI_ACTIVITY_GRID_COUNT; i++)
-                    if (ui_activity_grids[i] == g_activity_grid) g_selected_sub_item = i;
+                g_selected_sub_item = UI_GRID_CHOICES; /* the list */
+                for (int i = 0; i < UI_GRID_CHOICES; i++)
+                    if (ui_grid_choices[i] == activity_grid()) g_selected_sub_item = i;
                 break;
             case SETTINGS_ROW_HEIGHT:
                 g_settings_subview = SETTINGS_VIEW_ROW_HEIGHT;
@@ -226,11 +272,11 @@ void execute_settings_action(int idx) {
                 apply_home_layout(idx);
                 break;
             case SETTINGS_VIEW_HOME_GRID:
-                g_home_grid = RF_GRID_1X2 + idx;
+                g_home_grid = ui_grid_choices[idx];
                 apply_home_layout(HOME_LAYOUT_GRID);
                 break;
             case SETTINGS_VIEW_ACTIVITY_GRID:
-                g_activity_grid = idx == UI_ACTIVITY_GRID_COUNT ? RF_GRID_DEFAULT : ui_activity_grids[idx];
+                g_activity_grid = idx == UI_GRID_CHOICES ? RF_GRID_DEFAULT : ui_grid_choices[idx];
                 list_scroll_cancel();
                 break;
             case SETTINGS_VIEW_ROW_HEIGHT:
@@ -249,7 +295,7 @@ void execute_settings_action(int idx) {
         if (idx < 0 || idx >= get_settings_sub_count()) return;
         pthread_mutex_lock(&g_render_mutex); /* frees the scaled fonts the renderer may draw with */
         /* From the first choice here the two are separate */
-        g_menu_font_size = idx ? (menu_font_size() + 1) % 3 : menu_font_size();
+        g_menu_font_size = idx ? (menu_font_size() + 1) % MENU_FONT_COUNT : menu_font_size();
         if (!idx) g_font_size = (g_font_size + 1) % 3;
         theme_apply_font_size(g_font_size);
         theme_select_fonts(g_current_view, false);
@@ -379,6 +425,10 @@ void execute_settings_action(int idx) {
             case 4:
                 if (g_theme.footer_navigation) g_original_home_activities = !g_original_home_activities;
                 else g_home_key_activities = !g_home_key_activities;
+                save_settings_conf();
+                break;
+            case 5:
+                g_breadcrumbs = !g_breadcrumbs;
                 save_settings_conf();
                 break;
             default: break;

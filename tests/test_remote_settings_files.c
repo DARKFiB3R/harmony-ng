@@ -297,6 +297,53 @@ int main(void) {
     }
     CHECK(modes_ok, "the settings file keeps the navigation key mode (physical_nav 0, 1 or 2)");
 
+    /* 6. Breadcrumbs: off with no trail when the file says nothing (every file written before
+     *    it); saved and read back; a damaged, short or longer trail, or keys this version
+     *    doesn't know, change nothing else */
+    g_breadcrumbs = true;
+    g_settings_crumbs[SETTINGS_VIEW_DISPLAY] = 3;
+    write_mock("remote_settings.conf", "brightness=2\nhaptic=40\n");
+    load_settings_conf();
+    CHECK(!g_breadcrumbs && g_settings_crumbs[SETTINGS_VIEW_DISPLAY] == 0,
+          "a settings file without breadcrumbs= loads Breadcrumbs off, with no trail");
+    g_breadcrumbs = true;
+    g_settings_crumbs[SETTINGS_VIEW_CATEGORIES] = 2;
+    g_settings_crumbs[SETTINGS_VIEW_TOUCH] = 6;
+    save_settings_conf();
+    g_breadcrumbs = false;
+    memset(g_settings_crumbs, 0, sizeof(g_settings_crumbs));
+    load_settings_conf();
+    CHECK(g_breadcrumbs && g_settings_crumbs[SETTINGS_VIEW_CATEGORIES] == 2 && g_settings_crumbs[SETTINGS_VIEW_TOUCH] == 6,
+          "breadcrumbs=1 and the trail are saved and read back");
+    write_mock("remote_settings.conf",
+               "breadcrumbs=1\nsettings_crumbs=3,x,9999\nsome_future_key=7\nhaptic=40\n");
+    load_settings_conf();
+    CHECK(g_breadcrumbs && g_settings_crumbs[SETTINGS_VIEW_CATEGORIES] == 3 &&
+          g_settings_crumbs[SETTINGS_VIEW_ACTIVITIES] == 0 && g_haptic_ms == 40,
+          "a damaged trail keeps what it can read; an unknown key changes nothing");
+    write_mock("remote_settings.conf",
+               "breadcrumbs=2\nsettings_crumbs=1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1\n");
+    load_settings_conf();
+    CHECK(!g_breadcrumbs && g_settings_crumbs[SETTINGS_VIEW_REBOOT] == 0 && g_settings_crumbs[SETTINGS_VIEW_TOUCH] == 1,
+          "breadcrumbs= other than 1 is off; a longer trail is cut and keeps none for confirmation pages");
+
+    /* 7. The activity buttons' grid is the theme's until one is saved; the menus also have XXL */
+    write_mock("remote_settings.conf", "haptic=40\n");
+    load_settings_conf();
+    CHECK(g_activity_grid == ACTIVITY_GRID_THEME, "no activity_grid_size= leaves the grid to the theme");
+    g_menu_font_size = MENU_FONT_XXLARGE;
+    save_settings_conf();
+    g_activity_grid = RF_GRID_2X3;
+    g_menu_font_size = -1;
+    load_settings_conf();
+    CHECK(g_activity_grid == ACTIVITY_GRID_THEME && g_menu_font_size == MENU_FONT_XXLARGE,
+          "the theme's grid and the menus' XXL are saved and read back");
+    write_mock("remote_settings.conf", "activity_grid_size=0\nmenu_font_size=4\n");
+    g_menu_font_size = -1;
+    load_settings_conf();
+    CHECK(g_activity_grid == RF_GRID_DEFAULT && g_menu_font_size == -1,
+          "a saved List stays a list; an unknown menu size is ignored");
+
     if (s_fail) {
         printf("[-] test_remote_settings_files: FAILED\n");
         return 1;

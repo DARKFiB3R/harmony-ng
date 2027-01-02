@@ -68,6 +68,7 @@ typedef struct {
     const font_aa_t *font_title_base;
     const font_aa_t *font_main_large;
     const font_aa_t *font_main_xlarge;
+    const font_aa_t *font_main_xxlarge; /* the menus only */
     const font_aa_t *font_title_large;
     const font_aa_t *font_title_xlarge;
     const font_aa_t *key_digits, *key_letters;
@@ -89,6 +90,7 @@ typedef struct {
     /* Navigation geometry stays stable across automatic colour changes. */
     bool footer_navigation;
     bool title_left;           /* theme.json "header": "title_left" */
+    uint8_t activity_grid;     /* theme.json "activity_grid": RF_GRID_*, for an activity's buttons until the user picks one */
     uint8_t menus;             /* theme.json "menus": MENUS_* */
     bool footer_help;
     bool telephone_keypad;

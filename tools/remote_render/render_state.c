@@ -256,7 +256,7 @@ static void apply_ui_state_spec(const char *spec) {
 }
 
 static int text_size(const char *name) {
-    return name && !strcmp(name, "large") ? RF_FONT_LARGE : name && !strcmp(name, "xlarge") ? RF_FONT_XLARGE : RF_FONT_NORMAL;
+    return name && !strcmp(name, "xxlarge") ? MENU_FONT_XXLARGE : name && !strcmp(name, "large") ? RF_FONT_LARGE : name && !strcmp(name, "xlarge") ? RF_FONT_XLARGE : RF_FONT_NORMAL;
 }
 
 void render_load(const render_options_t *o) {

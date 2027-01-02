@@ -133,6 +133,7 @@ typedef enum {
     STR_FONT_NORMAL,
     STR_FONT_LARGE,
     STR_FONT_XLARGE,
+    STR_FONT_XXLARGE,
     STR_ROW_SIZE,
     STR_CLOCK_FORMAT,
     STR_NUMPAD_ENABLE,
@@ -143,6 +144,7 @@ typedef enum {
     STR_CAP_BUTTONS,
     STR_TOUCH_SENSITIVITY,
     STR_HAPTIC_FEEDBACK,
+    STR_BREADCRUMBS,
 
     /* Settings POWER subview */
     STR_TILT_WAKE,
