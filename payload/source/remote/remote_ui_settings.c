@@ -1294,7 +1294,7 @@ static void render_settings_view(settings_subview_t page, int selected) {
             snprintf(values[SETTINGS_SYSTEM_HUB], sizeof(values[0]), "%s", tr(g_rf_link_connected ? STR_DETAIL_LINKED : STR_DETAIL_OPEN));
             snprintf(values[SETTINGS_SYSTEM_DEBUG], sizeof(values[0]), "%s", tr(g_debug_logging ? STR_DETAIL_ON : STR_DETAIL_OFF));
             snprintf(values[SETTINGS_SYSTEM_CLOCK], sizeof(values[0]), "%s", g_clock_format == CLOCK_FORMAT_12H ? "12h" : "24h");
-            const bool radio = remote_radio_supported(), radio_fast = remote_radio_is_fast();
+            const bool radio = cc2544_fw_supported(), radio_fast = remote_radio_is_fast();
             snprintf(values[SETTINGS_SYSTEM_RADIO], sizeof(values[0]), "%s", tr(radio_fast ? STR_DETAIL_ON : STR_DETAIL_OFF));
             uint16_t cols[SETTINGS_SYSTEM_COUNT] = {
                 g_rf_link_connected ? RGB_TEAL : RGB_YELLOW,

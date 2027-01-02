@@ -16,6 +16,7 @@
 #include "http_api_network.h"
 #include "http_api_remotes.h"
 #include "http_api_ota.h"
+#include "http_api_locales.h"
 #include "http_api_backup.h"
 #include "http_api_backup_gist.h"
 #include "http_api_system.h"
@@ -303,13 +304,20 @@ static long http_body_limit(const char *req) {
         { "POST /api/plugins/install", (long)lim.http_body_max_large },
         /* a remote plugin package as base64 JSON */
         { "POST /api/remote-plugins/install", (long)lim.http_body_max_large },
+        /* a whole device with its commands, as the app imports one from a file */
+        { "POST /api/device-save", REMOTE_MAP_FILE_MAX },
         { "POST /api/rf-mapping-save", REMOTE_MAP_FILE_MAX },
         { "POST /api/remote-mapping-save", REMOTE_MAP_FILE_MAX },
         { "POST /api/ui-remote-layout", REMOTE_MAP_FILE_MAX },
+        { "PUT /api/locales/", HARMONY_LOCALE_MAX_BYTES },
     };
     for (size_t i = 0; i < sizeof(limits) / sizeof(limits[0]); i++) {
         size_t n = strlen(limits[i].route);
-        if (strncmp(req, limits[i].route, n) == 0 && (req[n] == ' ' || req[n] == '?')) return limits[i].max;
+        if (limits[i].route[n - 1] == '/') {
+            if (strncmp(req, limits[i].route, n) == 0) return limits[i].max;
+        } else if (strncmp(req, limits[i].route, n) == 0 && (req[n] == ' ' || req[n] == '?')) {
+            return limits[i].max;
+        }
     }
     return HTTP_BODY_MAX;
 }
@@ -483,6 +491,14 @@ static int serve_static_file(int client_fd, const char *req, const char *path, i
         }
     }
 
+    /* themes and the screen preview can be on a network disk (payload/scripts/net_disk.sh) */
+    if (strncmp(rel_path, "/assets/themes/", 15) == 0 || strcmp(rel_path, "/assets/remote_render.wasm") == 0) {
+        char gz[520];
+        snprintf(gz, sizeof(gz), "%s.gz", file_path);
+        if (access(file_path, F_OK) != 0 && access(gz, F_OK) != 0)
+            snprintf(file_path, sizeof(file_path), NET_DISK_DIR "/www%s", rel_path);
+    }
+
     int is_gzip = 0;
     FILE *f = NULL;
     char src_path[520] = "";
@@ -602,7 +618,7 @@ static int serve_static_file(int client_fd, const char *req, const char *path, i
 /* 1 when the request announces a body that did not arrive whole: the client stopped sending or
  * closed, the body is larger than what the server reads, or the length is not a number >= 0.
  * The routes read the body as text, so a NUL byte counts as its end. */
-static int http_body_incomplete(const char *req) {
+static int http_body_incomplete(const char *req, size_t total_bytes) {
     const char *hdr_end = strstr(req, "\r\n\r\n");
     if (!hdr_end) return 0;
     const char *cl = strcasestr(req, "Content-Length:");
@@ -612,6 +628,10 @@ static int http_body_incomplete(const char *req) {
     char *end = NULL;
     long n = strtol(cl, &end, 10);
     if (end == cl || n < 0) return 1;
+    if (strncmp(req, "PUT /api/locales/", 17) == 0) {
+        size_t hdr_len = (size_t)(hdr_end + 4 - req);
+        return total_bytes < hdr_len + (size_t)n;
+    }
     return strlen(hdr_end + 4) < (size_t)n;
 }
 
@@ -792,6 +812,7 @@ static void http_process_request(int client_fd, const char *req) {
     if (http_api_remote_plugins_handle(client_fd, method, clean_path, query, body, req)) return;
     if (http_api_remotes_handle(client_fd, method, clean_path, query, body, req)) return;
     if (http_api_ota_handle(client_fd, method, clean_path, query, body, req)) return;
+    if (http_api_locales_handle(client_fd, method, clean_path, query, body, req)) return;
     if (http_api_backup_handle(client_fd, method, clean_path, query, body, req)) return;
     if (http_api_backup_gist_handle(client_fd, method, clean_path, body)) return;
     if (http_api_plugins_handle(client_fd, method, clean_path, query, body, req)) return;
@@ -918,6 +939,7 @@ void http_handle_client(int client_fd) {
         const char *req = init_buf;
         char *dyn_buf = NULL;
 
+        size_t total_req_bytes = total_hdr;
         /* Check Content-Length for large bodies (e.g. bundle import up to 2MB) */
         char *hdr_end = strstr(init_buf, "\r\n\r\n");
         if (hdr_end) {
@@ -950,13 +972,14 @@ void http_handle_client(int client_fd) {
                         }
                         dyn_buf[total_read] = '\0';
                         req = dyn_buf;
+                        total_req_bytes = total_read;
                     }
                 }
             }
         }
 
         /* A body cut short used to be handled as if it were whole, and some routes saved it */
-        int bad_request = http_body_incomplete(req);
+        int bad_request = http_body_incomplete(req, total_req_bytes);
         char method[16] = {0}, path[HTTP_MAX_TARGET] = {0};
         int target_rc = http_parse_target(req, method, sizeof(method), path, sizeof(path));
         if (target_rc == -1) {

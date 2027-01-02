@@ -214,7 +214,7 @@ jobs:
           bash build/build_bluez_tools.sh
           bash build/build_e2fsprogs.sh
           STAGE="$RUNNER_TEMP/rootfs-hub" bash build/build_rootfs6.sh
-          ls -l build/output/kernel6/harmony-hub-rootfs.sqfs
+          ls -l build/output/kernel6/harmony-hub-rootfs.sqfs build/output/kernel6/harmony-hub-pro-rootfs.sqfs
       - name: U-Boot-NG (Hub and remote; v2026.10 with build/uboot_ng/patches, the Hub's size checked against its 320 KB slot)
         run: BOARDS="hub remote" WORK="$RUNNER_TEMP/uboot-ng" bash build/build_uboot_ng.sh
       - name: Modules of the last releases load in these kernels (the fallback root file systems)
@@ -236,7 +236,9 @@ jobs:
             for k in hub remote; do
               tar -xzf "$last/harmony-$k-$tag.tar.gz" -C "$last/$k"
             done
-            python3 build/check_fallback_modules.py build/output/kernel6 "$last/hub/kernel6/harmony-hub-rootfs.sqfs" || rc=1
+            for root in "$last"/hub/kernel6/harmony-hub-*rootfs.sqfs; do
+              python3 build/check_fallback_modules.py build/output/kernel6 "$root" || rc=1
+            done
             python3 build/check_fallback_modules.py build/output/kernel6_remote "$last/remote/kernel6/harmony-remote-rootfs.sqfs" || rc=1
           done
           exit $rc

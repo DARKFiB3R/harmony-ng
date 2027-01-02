@@ -187,6 +187,47 @@ if [ -n "$SWITCH_UNFINISHED" ]; then
   echo "$(date) The files of the last update could not all be put in place: no Hub service is started. Over SSH, $_way." >> "$LOG"
   echo "init.sh: the last update is half installed: no Hub service started" > /dev/kmsg 2>/dev/null || true
 fi
+
+# Reset to a clean configuration (POST /api/system-action reset_config, docs/API.md 1.10), asked for
+# before this start: done here, before any service runs, as each holds its files in memory and would
+# write them back. The mark goes last, so a reset cut by a power loss is done again.
+# Kept: the programs (also installed plugins), the Hub's id, the paired remotes (their pairing is in
+# the radio chip; rf_slot_map.txt says which slot each has), SSH keys and the update channel.
+RESET_MARK=/data/harmony/reset_config
+if [ -f "$RESET_MARK" ] && [ -z "$SWITCH_UNFINISHED" ]; then
+  echo "$(date) Resetting the configuration ($(cat "$RESET_MARK"))" >> "$LOG"
+  rm -rf /data/harmony/config/*.json* /data/harmony/config/log_level /data/harmony/debug_logging.conf \
+         /data/harmony/sequences.json /data/harmony/mqtt.json /data/harmony/webui_auth.conf \
+         /data/harmony/backup_gist.json /data/harmony/learned_ir.json /data/harmony/current_activity \
+         /data/harmony/remote_slot[1-6]_map.json /data/harmony/bt_remote_map.json \
+         /data/harmony/web_remote_layouts.json /data/harmony/rf_pushed.json \
+         /data/harmony/custom_icons /data/harmony/custom_icons_registry.json \
+         /data/harmony/plugin-data /data/harmony/remote_plugin_storage \
+         /data/harmony/bt /data/harmony/bt-devices.json /data/harmony/bt_host_profiles \
+         /data/harmony/bt_settings.json /data/harmony/btstack_keys.* /data/harmony/bthid_host_target \
+         /data/harmony/bt_remote_target /data/harmony/bt_classic_input \
+         /data/harmony/bt_disabled.conf /data/harmony/rf_disabled.conf
+  _reset_rc=$?
+  # the remotes take the empty lists: their copy has the old number (rf_sync.c)
+  if read -r _ver _rev < /data/harmony/config_version 2>/dev/null; then
+    echo "$((_ver % 255 + 1)) $_rev" > /data/harmony/config_version || _reset_rc=1
+  fi
+  if grep -q '^keep_network=0' "$RESET_MARK"; then
+    # rcS.local has started it with the old network, and it may write its file (update_config)
+    killall -9 wpa_supplicant 2>/dev/null || true
+    rm -f /data/harmony/ethernet.conf /etc/wpa_supplicant.ath0.conf \
+          /etc/wpa_supplicant*.pretest || _reset_rc=1
+    printf 'ctrl_interface=/var/run/wpa_supplicant\nupdate_config=1\n' > /etc/wpa_supplicant.conf || _reset_rc=1
+  fi
+  sync_fs
+  if [ "$_reset_rc" = 0 ]; then
+    rm -f "$RESET_MARK"
+    sync_fs
+    echo "$(date) The configuration is reset" >> "$LOG"
+  else
+    echo "$(date) Not everything could be reset: the next start tries again" >> "$LOG"
+  fi
+fi
 echo "$$" > /tmp/harmony_watchdog.pid
 
 # 5-minute stability timer in background
@@ -411,6 +452,10 @@ if [ -n "$_net_mgr" ]; then
     fi
   fi
 fi
+
+# The disk on the network, once one is set up (docs/NET_DISK.md): mounted in the background, whenever
+# its server answers. A services restart leaves it as it is.
+[ -s /data/harmony/net_disk.conf ] && [ -f /data/harmony/net_disk.sh ] && sh /data/harmony/net_disk.sh start
 
 # No Hub service starts in either case below: the light flashes red slowly (hub_led.h
 # HUB_LED_FAILED, docs/HUB_LED.md) instead of the green of a Hub that is starting

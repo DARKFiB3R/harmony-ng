@@ -169,6 +169,9 @@ void apply_hub_settings(const struct hub_settings *s) {
     }
 }
 
+/* read by init.sh at the next start */
+#define RESET_CONFIG_MARK "/data/harmony/reset_config"
+
 int http_api_system_handle(int client_fd, const char *method, const char *clean_path,
                            const char *query, const char *body, const char *req,
                            enum http_role auth_role, const char *auth_user) {
@@ -772,6 +775,55 @@ int http_api_system_handle(int client_fd, const char *method, const char *clean_
                     close(client_fd);
                     return 1;
                 }
+            } else if (p_act && cJSON_IsString(p_act) && strcmp(p_act->valuestring, "reset_config") == 0 &&
+                       PLATFORM_OS_MANAGED) {
+                cJSON_Delete(params); /* init.sh, which resets, runs on a Hub only */
+                send_json_error(client_fd, 501, "Not available on this platform: the operating system manages it");
+                close(client_fd);
+                return 1;
+            } else if (p_act && cJSON_IsString(p_act) && strcmp(p_act->valuestring, "reset_config") == 0) {
+                cJSON *p_conf = cJSON_GetObjectItemCaseSensitive(params, "confirm");
+                cJSON *p_keep = cJSON_GetObjectItemCaseSensitive(params, "keepNetwork");
+                int keep_net = (!p_keep || !cJSON_IsBool(p_keep) || cJSON_IsTrue(p_keep));
+                if (!p_conf || !cJSON_IsString(p_conf) || strcmp(p_conf->valuestring, "RESET") != 0) {
+                    cJSON_Delete(params);
+                    send_json_error(client_fd, 400, "Confirmation parameter 'RESET' required");
+                    close(client_fd);
+                    return 1;
+                }
+                cJSON_Delete(params);
+                if (ota_update_busy()) {
+                    send_json_error(client_fd, 409, "Software update in progress. Reset blocked.");
+                    close(client_fd);
+                    return 1;
+                }
+                if (ota_kernel_incomplete()) {
+                    send_json_error(client_fd, 409, "The last update could not write the kernel: the Hub would not start. "
+                                    "Run the update again first. Reset blocked.");
+                    close(client_fd);
+                    return 1;
+                }
+                /* init.sh resets at the next start, before the services that hold the files run */
+                if (write_file_atomic(RESET_CONFIG_MARK, keep_net ? "keep_network=1\n" : "keep_network=0\n") != 0) {
+                    send_json_error(client_fd, 500, "The reset could not be prepared (flash full?). Nothing was changed.");
+                    close(client_fd);
+                    return 1;
+                }
+                cJSON *resp = cJSON_CreateObject();
+                cJSON_AddBoolToObject(resp, "ok", 1);
+                cJSON_AddBoolToObject(resp, "keepNetwork", keep_net ? 1 : 0);
+                cJSON_AddStringToObject(resp, "message",
+                                        "The Hub restarts and resets its configuration.");
+                send_cjson_resp(client_fd, 200, resp);
+                cJSON_Delete(resp);
+                close(client_fd);
+#ifndef TEST_HARNESS
+                sync();
+                system("/data/harmony/bin/safe_reboot.sh 2>/dev/null || (killall -9 hub_rf hub_btstack 2>/dev/null; sync 2>/dev/null; sleep 2; reboot -f) 2>/dev/null &");
+#else
+                printf("[*] reset_config (test build, reboot skipped)\n");
+#endif
+                return 1;
             } else if (p_act && cJSON_IsString(p_act) && strcmp(p_act->valuestring, "mqtt_publish") == 0) {
                 cJSON *j_top = cJSON_GetObjectItemCaseSensitive(params, "topic");
                 cJSON *j_pay = cJSON_GetObjectItemCaseSensitive(params, "payload");

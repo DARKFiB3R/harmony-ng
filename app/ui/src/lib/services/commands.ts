@@ -42,6 +42,8 @@ export function commandStep(command: DeviceCommand): MacroStep {
 /** What a save sets on a command (docs/API.md 3.5): a field left out keeps the stored value. */
 export interface CommandFields {
   readonly name: string;
+  /** In a batch: the saved command it changes, by its stable id. */
+  readonly commandId?: string;
   /** Its code; left out, the Hub keeps the stored one. */
   readonly raw?: string;
   /** A Bluetooth script without its `BT:SCRIPT:`, in place of `raw`: the Hub marks it `isMacro`. */
@@ -216,6 +218,41 @@ export async function deleteCommand(
   if (reply?.ok === false) {
     throw new HubError('http', 'The Hub has no such command', { status: 200, data: reply });
   }
+}
+
+/**
+ * Deletes commands in one write (docs/API.md 3.7, `commandIds`) and resolves to how many are gone.
+ * A Hub from before the list answers `{"ok": false}`, and a command without an id cannot be
+ * listed: those go one by one.
+ */
+export async function deleteCommands(
+  http: CommandsHttp,
+  deviceId: string,
+  commands: readonly DeviceCommand[],
+): Promise<number> {
+  const listed = commands.filter(({ id }) => id !== undefined);
+  let deleted = 0;
+  let single = commands;
+  if (listed.length > 0) {
+    const reply = await http.post<{ ok?: boolean; count?: number } | null>('/api/command-delete', {
+      deviceId,
+      commandIds: listed.map(({ id }) => String(id)),
+    });
+    if (reply?.ok === true) {
+      deleted = reply.count ?? listed.length;
+      single = commands.filter(({ id }) => id === undefined);
+    }
+  }
+  for (const command of single) {
+    try {
+      await deleteCommand(http, deviceId, command);
+      deleted++;
+    } catch (failure) {
+      // One that is gone already does not stop the others; a Hub that fails does.
+      if (!(failure instanceof HubError) || failure.status !== 200) throw failure;
+    }
+  }
+  return deleted;
 }
 
 /** Saves a sequence, new or renamed, with its steps in the Hub's limits; resolves to its id. */

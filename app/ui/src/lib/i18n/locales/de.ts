@@ -769,6 +769,45 @@ const de: Catalog = {
       'Ein Bluetooth-Code wird nach dem Speichern per Bluetooth gesendet: Testen sendet nur Infrarot.',
     delete_title: '{command} löschen?',
     delete_message: 'Er wird endgültig von diesem Gerät entfernt.',
+    bulk_select: 'Auswählen',
+    bulk_label: 'Ausgewählte Befehle',
+    bulk_count: '{count} ausgewählt',
+    bulk_hidden: {
+      one: '{count} weiterer ist durch die Suche ausgeblendet und bleibt außen vor.',
+      other: '{count} weitere sind durch die Suche ausgeblendet und bleiben außen vor.',
+    },
+    bulk_all: 'Alle auswählen',
+    bulk_none: 'Keine auswählen',
+    bulk_edit: 'Infrarot ändern',
+    bulk_delete: 'Auswahl löschen',
+    bulk_delete_title: {
+      one: '{count} Befehl löschen?',
+      other: '{count} Befehle löschen?',
+    },
+    bulk_delete_message:
+      'Sie werden endgültig von {device} entfernt. Fernbedienungstasten, die sie senden, werden nicht geprüft.',
+    bulk_used: 'Noch verwendet von {names}.',
+    bulk_users_unknown:
+      'Die Aktivitäten konnten nicht gelesen werden: Prüfe, dass keine diese Befehle verwendet.',
+    bulk_edit_title: {
+      one: '{count} Infrarotbefehl ändern',
+      other: '{count} Infrarotbefehle ändern',
+    },
+    bulk_edit_message:
+      'Schalte ein, was du ändern möchtest. Alles andere bleibt bei jedem Befehl, wie es ist.',
+    bulk_not_ir: {
+      one: '{count} ausgewählter Befehl ist kein Infrarotbefehl und bleibt, wie er ist.',
+      other: '{count} ausgewählte Befehle sind keine Infrarotbefehle und bleiben, wie sie sind.',
+    },
+    bulk_deleted: {
+      one: '{count} Befehl gelöscht.',
+      other: '{count} Befehle gelöscht.',
+    },
+    bulk_changed: {
+      one: '{count} Befehl geändert.',
+      other: '{count} Befehle geändert.',
+    },
+    bulk_failed: 'Nicht alles wurde ausgeführt: {error}',
     locked_badge: 'Gesperrt',
     locked_hint:
       'Connect und Disconnect steuern die Bluetooth-Verbindung: Sie können weder umbenannt noch gelöscht werden.',
@@ -1200,6 +1239,7 @@ const de: Catalog = {
     start_page_commands: 'Befehle',
     start_page_numpad: 'Ziffernblock',
     start_page_favorites: 'Favoriten',
+    start_page_activities: 'Aktivitätsliste',
     start_app: 'App',
     start_app_hint:
       'Öffnet sich über dieser Seite, wenn die Aktivität auf dieser Fernbedienung gestartet wird, und schließt sich mit der Aktivität.',
@@ -1560,6 +1600,7 @@ const de: Catalog = {
     state_stopped: 'Gestoppt',
     state_disabled: 'Deaktiviert',
     state_incompatible: 'Update nötig',
+    state_disk_away: 'Netzwerklaufwerk nicht erreichbar',
     state_on_demand: 'Bei Bedarf',
     state_unused: 'Von keinem Gerät verwendet',
     version: 'Version {version}',
@@ -1857,6 +1898,21 @@ const de: Catalog = {
     turned_on: 'RF-Empfänger eingeschaltet: Er startet in wenigen Sekunden.',
     receiver: 'Empfänger',
     radio_firmware: 'Funk-Firmware',
+    radio_fast: 'Schnellere Übertragung',
+    radio_fast_detail:
+      'Updates, Bilder und Apps kommen schneller auf eine Fernbedienung mit Display, wenn auch deren Funk umgestellt ist.',
+    radio_fast_on: 'An',
+    radio_fast_off: 'Aus',
+    radio_fast_install: 'Installieren',
+    radio_fast_restore: 'Original wiederherstellen',
+    radio_fast_install_title: 'Funk-Firmware ändern?',
+    radio_fast_restore_title: 'Original-Funk-Firmware wiederherstellen?',
+    radio_fast_message:
+      'Die Fernbedienungen und Bluetooth fallen etwa eine Minute aus. Trennen Sie den Hub nicht vom Strom. Kopplungen bleiben erhalten.',
+    radio_fast_started:
+      'Der Funk wird umgestellt: Die Fernbedienungen sind in etwa einer Minute wieder da.',
+    radio_fast_failed: 'Die letzte Änderung ist fehlgeschlagen. Versuchen Sie es erneut.',
+    radio_fast_unknown: 'Dieser Funkchip hat eine Firmware, die sich nicht ändern lässt.',
     hub_address: 'RF-Adresse des Hubs',
     pairing: 'Kopplung',
     pairing_closed: 'Geschlossen',
@@ -2403,6 +2459,7 @@ const de: Catalog = {
     duplicate: 'Duplizieren',
     move_up_name: '{name} nach oben verschieben',
     move_down_name: '{name} nach unten verschieben',
+    delete: 'Aktivität löschen',
     delete_title: '{name} löschen?',
     delete_message: 'Ihre Schritte werden mitgelöscht; ihre Geräte bleiben.',
     deleted: '{name} gelöscht',
@@ -2642,6 +2699,22 @@ const de: Catalog = {
     changed_elsewhere:
       'Dieses Gerät wurde inzwischen auf dem Hub geändert. Beim Speichern bleiben diese Änderungen erhalten, außer den hier bearbeiteten Einstellungen.',
     reload: 'Neu laden',
+  },
+  device_file: {
+    section: 'Gerätedatei',
+    help: 'Speichert das Gerät mit seinen Befehlen als Datei für einen anderen Hub. Prüfe HTTP-Pfade und MQTT-Topics der Befehle auf private Werte, bevor du die Datei weitergibst.',
+    left_out: 'Nicht in der Datei: {parts}. Stelle dies auf dem anderen Hub neu ein.',
+    export: 'Gerätedatei speichern',
+    import: 'Gerätedatei öffnen',
+    import_help: 'Aus einer Gerätedatei, die ein anderer Hub gespeichert hat',
+    not_device: 'Das ist keine Gerätedatei von Harmony-NG.',
+    newer: 'Diese Gerätedatei stammt von einer neueren Version: Aktualisiere zuerst den Hub.',
+    out_network: 'Netzwerkadresse, Anmeldung und HTTP-Header',
+    out_plugin: 'die Plugin-Einstellungen',
+    out_bluetooth: 'Bluetooth-Kopplung und -Name',
+    out_mqtt: 'das MQTT-Topic',
+    out_power: 'die Ein- und Ausschaltsequenzen und der Bluetooth-Auslöser',
+    out_state: 'die Statusquelle und verknüpfte Geräte',
   },
   device_users: {
     activity_name: 'Aktivität {name}',
@@ -3336,6 +3409,23 @@ const de: Catalog = {
     running_message:
       'Der Hub startet mit der Logitech-Firmware neu und diese App antwortet nicht mehr. Richten Sie ihn mit der Logitech-App neu ein.',
     failed: 'Der Hub ist nicht zur Originalfirmware zurückgekehrt: {error}',
+  },
+  reset_config: {
+    title: 'Konfiguration zurücksetzen',
+    removed:
+      'Macht den Hub wie neu installiert, weiterhin mit Harmony-NG. Löscht Geräte, Aktivitäten, Sequenzen, Tastenbelegungen, Einstellungen, MQTT, Konten und Token, eigene Symbole, Plugin-Daten und Bluetooth-Kopplungen.',
+    kept: 'Installierte Plugins und gekoppelte Fernbedienungen bleiben. Ohne Konten kann jeder in deinem Netzwerk diese App öffnen.',
+    keep_network: 'Netzwerkeinstellungen behalten',
+    keep_network_hint: 'Wenn aus, werden auch das WLAN und die Ethernet-Einstellungen gelöscht.',
+    start: 'Konfiguration zurücksetzen',
+    confirm_title: 'Konfiguration zurücksetzen?',
+    confirm_message:
+      'Der Hub startet ohne seine Konfiguration neu. Das lässt sich nicht rückgängig machen: Sichere sie zuerst.',
+    confirm_message_network:
+      'Der Hub startet ohne seine Konfiguration neu und verlässt das Netzwerk: Du musst sein Netzwerk neu einrichten. Das lässt sich nicht rückgängig machen: Sichere zuerst.',
+    confirm: 'Zurücksetzen und neu starten',
+    started: 'Der Hub startet neu und setzt seine Konfiguration zurück.',
+    failed: 'Die Konfiguration wurde nicht zurückgesetzt: {error}',
   },
   discovery: {
     title: 'Erkennung',
@@ -4107,6 +4197,43 @@ const de: Catalog = {
     copied: 'Zeiten kopiert',
     copy_failed: 'Die Zeiten konnten nicht kopiert werden',
   },
+  net_disk: {
+    title: 'Netzwerklaufwerk',
+    about:
+      'Ein Laufwerk im Heimnetz für Symbole, Plugins, Designs und Update-Downloads, damit der Speicher des Hubs frei bleibt. Ohne das Laufwerk arbeitet der Hub weiter, aber Plugins darauf stehen still.',
+    server: 'Server',
+    host: 'Serveradresse',
+    host_invalid: 'Gib eine IP-Adresse oder einen Hostnamen ein',
+    port: 'Port',
+    port_invalid: 'Gib einen Port von 1 bis 65535 ein',
+    export: 'Exportname',
+    export_hint: 'Der Name des Laufwerks auf dem NBD-Server, einer je Hub',
+    export_invalid: 'Gib Buchstaben, Ziffern, Punkte, Binde- und Unterstriche ein',
+    trust:
+      'Plugins laufen von diesem Laufwerk, und die Verbindung hat weder Passwort noch Verschlüsselung: Nutze nur einen Server in einem vertrauenswürdigen Heimnetz.',
+    use: 'Dieses Laufwerk nutzen',
+    erase: 'Löschen und nutzen',
+    erase_title: '{name} auf {host} löschen?',
+    erase_message: 'Alles auf diesem Laufwerk geht verloren.',
+    busy: 'Der Hub verschiebt seine Dateien. Das kann einige Minuten dauern.',
+    connected: 'Verbunden',
+    away: 'Nicht erreichbar',
+    space: 'Speicherplatz',
+    space_free: '{free} von {total} frei',
+    turn_off: 'Nicht mehr nutzen',
+    off_title: 'Netzwerklaufwerk nicht mehr nutzen?',
+    off_message: 'Der Hub holt Symbole, Plugins und Designs in seinen eigenen Speicher zurück.',
+    off_away_message:
+      'Das Laufwerk antwortet nicht, seine Dateien können nicht zurückgeholt werden. Symbole und Plugins darauf fehlen, bis du dieses Laufwerk wieder einrichtest.',
+    not_ours: 'Auf diesem Laufwerk sind andere Daten. Nichts wurde geändert.',
+    no_package:
+      'Der Hub konnte den Treiber für Netzwerklaufwerke nicht laden. Prüfe seine Internetverbindung.',
+    no_answer: 'Der Server antwortet nicht. {error}',
+    failed: 'Das Laufwerk kann nicht genutzt werden. {error}',
+    load_failed: 'Der Status konnte nicht gelesen werden: {error}',
+    action_failed: 'Der Hub hat abgelehnt: {error}',
+    unsupported: 'Dieser Hub kann kein Netzwerklaufwerk nutzen. Er braucht ein neueres Harmony-NG.',
+  },
   usb_boot: {
     legacy_uboot_ng:
       'Die Daten liegen auf einem USB-Stick der alten Art. Installieren Sie U-Boot-NG (tools/install_kernel6.py --uboot-ng): Der nächste Start macht den Stick zu einem System, das davon startet.',
@@ -4177,6 +4304,19 @@ const de: Catalog = {
     language_hint: 'Wird auf diesem Gerät gespeichert.',
     language_failed: 'Die Sprache konnte nicht geladen werden: {error}',
     language_system: 'System ({language})',
+    language_not_installed_short: 'nicht installiert',
+    language_not_installed: '{language} ist auf diesem Hub noch nicht installiert.',
+    language_install: 'Installieren',
+    language_installing: '{language} wird installiert …',
+    language_installed: '{language} installiert.',
+    language_upload: 'Sprachpaket hochladen',
+    language_remove: '{language} entfernen',
+    language_removed: '{language} entfernt.',
+    language_admin_required:
+      'Bitten Sie einen Administrator, {language} auf diesem Hub zu installieren.',
+    language_update_first:
+      'Die Update-Quelle hat {language} nur für eine andere Version. Aktualisiere zuerst den Hub.',
+    language_wrong_pack: 'Diese Datei ist nicht das Sprachpaket {language} dieser Version.',
     theme: 'Design',
     theme_system: 'System',
     theme_system_hint: 'Folgt der hellen oder dunklen Einstellung des Geräts.',

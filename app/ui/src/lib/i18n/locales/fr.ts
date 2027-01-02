@@ -764,6 +764,44 @@ const fr: Catalog = {
       'Un code Bluetooth part en Bluetooth une fois enregistré : Tester n’envoie que de l’infrarouge.',
     delete_title: 'Supprimer {command} ?',
     delete_message: 'Elle est retirée de cet appareil définitivement.',
+    bulk_select: 'Sélectionner',
+    bulk_label: 'Commandes sélectionnées',
+    bulk_count: 'Sélection : {count}',
+    bulk_hidden: {
+      one: '{count} autre est masquée par la recherche et laissée de côté.',
+      other: '{count} autres sont masquées par la recherche et laissées de côté.',
+    },
+    bulk_all: 'Tout sélectionner',
+    bulk_none: 'Ne rien sélectionner',
+    bulk_edit: 'Modifier l’infrarouge',
+    bulk_delete: 'Supprimer la sélection',
+    bulk_delete_title: {
+      one: 'Supprimer {count} commande ?',
+      other: 'Supprimer {count} commandes ?',
+    },
+    bulk_delete_message:
+      'Elles sont retirées de {device} définitivement. Les touches de télécommande qui les envoient ne sont pas vérifiées.',
+    bulk_used: 'Encore utilisées par {names}.',
+    bulk_users_unknown:
+      'Les activités n’ont pas pu être lues : vérifiez qu’aucune n’utilise ces commandes.',
+    bulk_edit_title: {
+      one: 'Modifier {count} commande infrarouge',
+      other: 'Modifier {count} commandes infrarouges',
+    },
+    bulk_edit_message: 'Activez ce que vous voulez modifier. Le reste ne change pas.',
+    bulk_not_ir: {
+      one: '{count} commande sélectionnée n’est pas infrarouge et ne change pas.',
+      other: '{count} commandes sélectionnées ne sont pas infrarouges et ne changent pas.',
+    },
+    bulk_deleted: {
+      one: '{count} commande supprimée.',
+      other: '{count} commandes supprimées.',
+    },
+    bulk_changed: {
+      one: '{count} commande modifiée.',
+      other: '{count} commandes modifiées.',
+    },
+    bulk_failed: 'Tout n’a pas été fait : {error}',
     locked_badge: 'Verrouillée',
     locked_hint:
       'Connect et Disconnect gèrent la liaison Bluetooth : elles ne peuvent être ni renommées ni supprimées.',
@@ -1193,6 +1231,7 @@ const fr: Catalog = {
     start_page_commands: 'Commandes',
     start_page_numpad: 'Pavé numérique',
     start_page_favorites: 'Favoris',
+    start_page_activities: 'Liste des activités',
     start_app: 'App',
     start_app_hint:
       'S’ouvre par-dessus cette page quand l’activité est lancée sur cette télécommande, et se ferme avec l’activité.',
@@ -1553,6 +1592,7 @@ const fr: Catalog = {
     state_stopped: 'Arrêté',
     state_disabled: 'Désactivé',
     state_incompatible: 'Mise à jour requise',
+    state_disk_away: 'Disque réseau injoignable',
     state_on_demand: 'À la demande',
     state_unused: 'Utilisé par aucun appareil',
     version: 'Version {version}',
@@ -1847,6 +1887,21 @@ const fr: Catalog = {
     turned_on: 'Récepteur RF activé : il démarre dans quelques secondes.',
     receiver: 'Récepteur',
     radio_firmware: 'Firmware radio',
+    radio_fast: 'Transferts plus rapides',
+    radio_fast_detail:
+      'Les mises à jour, images et apps arrivent plus vite sur une télécommande à écran, si sa radio est modifiée aussi.',
+    radio_fast_on: 'Activé',
+    radio_fast_off: 'Désactivé',
+    radio_fast_install: 'Installer',
+    radio_fast_restore: 'Restaurer l’original',
+    radio_fast_install_title: 'Modifier le firmware radio ?',
+    radio_fast_restore_title: 'Remettre le firmware radio d’origine ?',
+    radio_fast_message:
+      'Les télécommandes et le Bluetooth s’arrêtent environ une minute. Ne débranchez pas le Hub. Les appairages sont conservés.',
+    radio_fast_started:
+      'La radio est en cours de modification : les télécommandes reviennent dans environ une minute.',
+    radio_fast_failed: 'La dernière modification a échoué. Réessayez.',
+    radio_fast_unknown: 'Cette radio a un firmware qui ne peut pas être modifié.',
     hub_address: 'Adresse RF du Hub',
     pairing: 'Appairage',
     pairing_closed: 'Fermé',
@@ -2398,6 +2453,7 @@ const fr: Catalog = {
     duplicate: 'Dupliquer',
     move_up_name: 'Monter {name}',
     move_down_name: 'Descendre {name}',
+    delete: 'Supprimer l’activité',
     delete_title: 'Supprimer {name} ?',
     delete_message: 'Ses étapes sont supprimées avec elle ; ses appareils restent.',
     deleted: '{name} supprimée',
@@ -2639,6 +2695,22 @@ const fr: Catalog = {
     changed_elsewhere:
       'Cet appareil a été modifié sur le Hub entre-temps. L’enregistrement garde ces modifications, sauf les réglages changés ici.',
     reload: 'Recharger',
+  },
+  device_file: {
+    section: 'Fichier de l’appareil',
+    help: 'Enregistre l’appareil et ses commandes dans un fichier à utiliser sur un autre Hub. Avant de le partager, cherchez des valeurs privées dans les chemins HTTP et les sujets MQTT des commandes.',
+    left_out: 'Absent du fichier : {parts}. À régler de nouveau sur l’autre Hub.',
+    export: 'Enregistrer le fichier de l’appareil',
+    import: 'Ouvrir un fichier d’appareil',
+    import_help: 'Depuis un fichier d’appareil enregistré par un autre Hub',
+    not_device: 'Ce n’est pas un fichier d’appareil de Harmony-NG.',
+    newer: 'Ce fichier vient d’une version plus récente : mettez d’abord le Hub à jour.',
+    out_network: 'l’adresse réseau, la connexion et les en-têtes HTTP',
+    out_plugin: 'les réglages du plugin',
+    out_bluetooth: 'l’appairage et le nom Bluetooth',
+    out_mqtt: 'le sujet MQTT',
+    out_power: 'les séquences de mise en marche et d’arrêt et le déclencheur Bluetooth',
+    out_state: 'la source d’état et les appareils liés',
   },
   device_users: {
     activity_name: 'Activité {name}',
@@ -3326,6 +3398,24 @@ const fr: Catalog = {
     running_message:
       'Le Hub redémarre sur le firmware Logitech et cette app ne répond plus. Reconfigurez-le avec l’app Logitech.',
     failed: 'Le Hub n’est pas revenu au firmware d’origine : {error}',
+  },
+  reset_config: {
+    title: 'Réinitialiser la configuration',
+    removed:
+      'Remet le Hub comme après l’installation, toujours sous Harmony-NG. Supprime les appareils, activités, séquences, touches attribuées, réglages, MQTT, comptes et jetons, icônes personnelles, données des plugins et appairages Bluetooth.',
+    kept: 'Les plugins installés et les télécommandes appairées restent. Sans compte, toute personne sur votre réseau peut ouvrir cette app.',
+    keep_network: 'Garder les réglages réseau',
+    keep_network_hint:
+      'Si désactivé, le réseau Wi-Fi et les réglages Ethernet sont aussi supprimés.',
+    start: 'Réinitialiser la configuration',
+    confirm_title: 'Réinitialiser la configuration ?',
+    confirm_message:
+      'Le Hub redémarre sans sa configuration. C’est irréversible : enregistrez d’abord une sauvegarde.',
+    confirm_message_network:
+      'Le Hub redémarre sans sa configuration et quitte le réseau : il faudra configurer de nouveau son réseau. C’est irréversible : enregistrez d’abord une sauvegarde.',
+    confirm: 'Réinitialiser et redémarrer',
+    started: 'Le Hub redémarre et réinitialise sa configuration.',
+    failed: 'La configuration n’a pas été réinitialisée : {error}',
   },
   discovery: {
     title: 'Découverte',
@@ -4096,6 +4186,44 @@ const fr: Catalog = {
     copied: 'Durées copiées',
     copy_failed: 'Impossible de copier les durées',
   },
+  net_disk: {
+    title: 'Disque réseau',
+    about:
+      'Un disque de votre réseau domestique pour les icônes, les plugins, les thèmes et les téléchargements de mises à jour, afin de libérer la mémoire du Hub. Sans le disque, le Hub fonctionne, mais ses plugins s’arrêtent.',
+    server: 'Serveur',
+    host: 'Adresse du serveur',
+    host_invalid: 'Saisissez une adresse IP ou un nom d’hôte',
+    port: 'Port',
+    port_invalid: 'Saisissez un port de 1 à 65535',
+    export: 'Nom d’export',
+    export_hint: 'Le nom du disque sur le serveur NBD, un par Hub',
+    export_invalid: 'Saisissez des lettres, chiffres, points, tirets et tirets bas',
+    trust:
+      'Les plugins s’exécutent depuis ce disque, et la connexion n’a ni mot de passe ni chiffrement : utilisez uniquement un serveur sur un réseau domestique de confiance.',
+    use: 'Utiliser ce disque',
+    erase: 'Effacer et utiliser',
+    erase_title: 'Effacer {name} sur {host} ?',
+    erase_message: 'Tout le contenu de ce disque sera perdu.',
+    busy: 'Le Hub déplace ses fichiers. Cela peut prendre quelques minutes.',
+    connected: 'Connecté',
+    away: 'Injoignable',
+    space: 'Espace',
+    space_free: '{free} libres sur {total}',
+    turn_off: 'Ne plus l’utiliser',
+    off_title: 'Ne plus utiliser le disque réseau ?',
+    off_message: 'Le Hub remet ses icônes, plugins et thèmes dans sa propre mémoire.',
+    off_away_message:
+      'Le disque ne répond pas, ses fichiers ne peuvent donc pas être récupérés. Les icônes et plugins qu’il contient manquent jusqu’à ce que vous configuriez de nouveau ce disque.',
+    not_ours: 'Ce disque contient d’autres données. Rien n’a été modifié.',
+    no_package:
+      'Le Hub n’a pas pu télécharger le pilote des disques réseau. Vérifiez sa connexion internet.',
+    no_answer: 'Le serveur ne répond pas. {error}',
+    failed: 'Le disque ne peut pas être utilisé. {error}',
+    load_failed: 'L’état n’a pas pu être lu : {error}',
+    action_failed: 'Le Hub a refusé : {error}',
+    unsupported:
+      'Ce Hub ne peut pas utiliser de disque réseau. Il lui faut un Harmony-NG plus récent.',
+  },
   usb_boot: {
     legacy_uboot_ng:
       'Les données sont sur une clé USB de l’ancien type. Installez U-Boot-NG (tools/install_kernel6.py --uboot-ng) : le prochain démarrage transforme la clé en système et démarre dessus.',
@@ -4166,6 +4294,18 @@ const fr: Catalog = {
     language_hint: 'Gardée sur cet appareil.',
     language_failed: 'La langue n’a pas pu être chargée : {error}',
     language_system: 'Système ({language})',
+    language_not_installed_short: 'non installé',
+    language_not_installed: '{language} n’est pas encore installé sur ce Hub.',
+    language_install: 'Installer',
+    language_installing: 'Installation de {language}…',
+    language_installed: '{language} installé.',
+    language_upload: 'Importer un pack de langue',
+    language_remove: 'Supprimer {language}',
+    language_removed: '{language} supprimé.',
+    language_admin_required: 'Demandez à un administrateur d’installer {language} sur ce Hub.',
+    language_update_first:
+      'La source des mises à jour n’a {language} que pour une autre version. Mettez d’abord le Hub à jour.',
+    language_wrong_pack: 'Ce fichier n’est pas le pack {language} de cette version.',
     theme: 'Thème',
     theme_system: 'Système',
     theme_system_hint: 'Suit le réglage clair ou sombre de l’appareil.',

@@ -572,8 +572,8 @@ static int ir_encode_groups(uint32_t freq_hz,
 /* A part that ends on a mark (odd count) followed by one that starts with a space (a 0 us mark
  * at index 0): stock plays that space right after the mark, but the sender puts 40 ms of idle
  * (bb_append_sequence) and its own lead-in and tail between parts, so the receiver misses the
- * first symbol. Such a code is refused until the parts of a press are played as one stream. The
- * pairs follow the sender: start (or repeat, or finish), repeat (or start) again and again,
+ * first symbol. encode_proto_def() joins the parts of such a code into one sequence. The pairs
+ * follow the sender: start (or repeat, or finish), repeat (or start) again and again,
  * finish. Only for the five protocols whose definitions put a space-first part after one that
  * ends on a mark (measured against the archive's Pronto): another protocol whose data bit
  * happens to start with a space keeps the playout it had. */
@@ -599,6 +599,37 @@ static int parts_gap_hides_space(const char *name, const uint32_t *s, size_t sn,
     return bad;
 }
 
+/* Append one timing part (start, repeat, or finish) into a single combined sequence,
+ * merging adjacent marks/spaces so a part starting with a space (leading 0 us mark)
+ * immediately follows a part ending on a mark without an artificial 40 ms gap. */
+static int append_joined_part(uint32_t *dst, size_t *dst_n, size_t cap,
+                              const uint32_t *src, size_t src_n) {
+    if (!src || src_n == 0) return 0;
+    size_t i = 0;
+    if (*dst_n > 0) {
+        int dst_ends_mark = (*dst_n % 2) != 0;
+        int src_starts_space = (src[0] == 0);
+        if (dst_ends_mark && src_starts_space) {
+            i = 1;
+        } else if (dst_ends_mark && !src_starts_space) {
+            dst[*dst_n - 1] += src[0];
+            i = 1;
+        } else if (!dst_ends_mark && src_starts_space) {
+            if (src_n > 1) {
+                dst[*dst_n - 1] += src[1];
+                i = 2;
+            } else {
+                return 0;
+            }
+        }
+    }
+    for (; i < src_n; i++) {
+        if (*dst_n >= cap) return -1;
+        dst[(*dst_n)++] = src[i];
+    }
+    return 0;
+}
+
 static int encode_proto_def(const ir_proto_def_t *p, const char *start_hex, const char *repeat_hex,
                             const char *finish_hex, int toggle, uint8_t repeats,
                             uint8_t **out_buf, size_t *out_len) {
@@ -617,9 +648,27 @@ static int encode_proto_def(const ir_proto_def_t *p, const char *start_hex, cons
         return -2;
     }
     if (parts_gap_hides_space(name, start_t, start_n, rep_t, rep_n, fin_t, fin_n)) {
-        fprintf(stderr, "[!] IR: '%s' code has a part that starts with a space after one that ends on a "
-                "mark; the sender cannot join them yet, not sent\n", name);
-        return -2;
+        /* Play start + repeat + finish as one joined stream so the sender does not insert
+         * a 40 ms idle gap between a trailing mark and a leading space. */
+        uint32_t joined[IR_TIMINGS_MAX * 3];
+        size_t joined_n = 0;
+        if (append_joined_part(joined, &joined_n, sizeof(joined) / sizeof(joined[0]), start_t, start_n) != 0 ||
+            append_joined_part(joined, &joined_n, sizeof(joined) / sizeof(joined[0]), rep_t, rep_n) != 0 ||
+            append_joined_part(joined, &joined_n, sizeof(joined) / sizeof(joined[0]), fin_t, fin_n) != 0) {
+            fprintf(stderr, "[!] IR: '%s' joined sequence overflow, not sent\n", name);
+            return -2;
+        }
+        int rc = ir_encode_groups(p->carrier_hz, joined, joined_n, NULL, 0, NULL, 0,
+                                  1, out_buf, out_len);
+        if (rc != 0) {
+            fprintf(stderr, "[!] IR: '%s' code could not be encoded (%d), not sent\n", name, rc);
+            return rc;
+        }
+        /* The sequence is the whole press, its start and finish parts with codes of their own: no
+         * repeat location, so a press sends it once whatever N (ir_press_repeat_parts()) and a
+         * held key once per hold, as a learned code */
+        write_be16(&(*out_buf)[12], 0);
+        return 0;
     }
 
     int rc = ir_encode_groups(p->carrier_hz, start_t, start_n, rep_t, rep_n, fin_t, fin_n,

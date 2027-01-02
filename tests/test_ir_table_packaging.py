@@ -46,6 +46,9 @@ class IrTablePackaging(unittest.TestCase):
         for archive in ("hub_ota.tar.gz", "scripts.tar.gz"):
             with tarfile.open(self.dir / "out" / archive) as tar:
                 self.assertEqual(tar.extractfile(f"scripts/{NAME}").read(), b"table", archive)
+                # BusyBox tar on the Hub unpacks a folder by name only when it has its own entry
+                for folder in ("scripts", "config"):
+                    self.assertTrue(tar.getmember(folder).isdir(), f"{archive}: {folder}")
 
     def test_no_online_update_without_it(self):
         with self.assertRaises(SystemExit) as cm:

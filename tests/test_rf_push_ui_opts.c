@@ -395,6 +395,7 @@ int main(void) {
                  " \"7\": {\"swipeOrder\": [\"commands\", \"numpad\"]},"
                  " \"8\": {\"swipeOrder\": [\"commands\", \"numpad\", \"unknown\"]},"
                  " \"9\": {\"swipeOrder\": [\"commands\", \"numpad\", \"favorites\"]},"
+                 " \"10\": {\"startPage\": \"activities\"},"
                  " \"%d\": {\"favoritesEnabled\": true}}}", RF_MAX_ACTIVITIES);
         write_file("/data/harmony/remote_slot1_map.json", map3);
         write_file("/data/harmony/remote_slot2_map.json", map3);
@@ -417,6 +418,7 @@ int main(void) {
               "hub pushes RF_MSG_ACT_FLAGS for the last activity");
         CHECK(act_flags_of(1, "1") == RF_ACT_START_FAVORITES && act_flags_of(1, "2") == RF_ACT_START_NUMPAD,
               "startPage favorites and numpad: their RF_ACT_START_* bits");
+        CHECK(act_flags_of(1, "10") == RF_ACT_START_ACTIVITIES, "startPage activities: RF_ACT_START_ACTIVITIES");
         CHECK(act_flags_of(1, "4") == RF_ACT_START_FAVORITES,
               "startPage wins over the numpadFirst of a map saved before it");
         CHECK(act_flags_of(1, "3") == -1 && act_flags_of(1, "5") == -1,

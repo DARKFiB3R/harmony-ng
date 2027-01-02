@@ -651,6 +651,7 @@ static uint8_t act_start_page_flags(const cJSON *aobj) {
     if (cJSON_IsString(jsp) && jsp->valuestring) {
         if (strcmp(jsp->valuestring, "numpad") == 0) return RF_ACT_START_NUMPAD;
         if (strcmp(jsp->valuestring, "favorites") == 0) return RF_ACT_START_FAVORITES;
+        if (strcmp(jsp->valuestring, "activities") == 0) return RF_ACT_START_ACTIVITIES;
         return RF_ACT_START_COMMANDS;
     }
     return cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(aobj, "numpadFirst")) ? RF_ACT_START_NUMPAD

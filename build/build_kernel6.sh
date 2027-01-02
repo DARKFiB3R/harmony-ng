@@ -174,7 +174,8 @@ tar -czf "$OUT_DIR/modules.tar.gz" -C modroot lib
 # (kernel module packages), each with what it needs. One modules.dep and modules.alias for all of
 # them in the root file system: modprobe.sh finds a packaged module in its installed package
 # (docs/KERNEL_PACKAGES.md), rc.sh the USB Wi-Fi driver of an adapter by its alias. A module the
-# root file system's modules need stays there; so does one that two packages need.
+# root file system's modules need stays there; so does one that two packages need, except a module
+# that packages.list names for both (and its needs): a copy in each.
 KREL_SET="$(cat include/config/kernel.release)"
 # the kernel build a package fits: no MODVERSIONS, and the exported symbols depend on the modules
 # built with it (TRIM_UNUSED_KSYMS): a package only loads into the kernel of its own build
@@ -207,16 +208,21 @@ for e in entries(sys.argv[2]):
     if len(e) != 2:
         sys.exit(f"Error: packages.list: '{' '.join(e)}' is not '<package> <module>'")
     pkgs.setdefault(e[0], []).append(e[1])
-owner = {m: "-" for m in base}
+named = [m for mods in pkgs.values() for m in set(mods)]
+copied = closure(m for m in named if named.count(m) > 1) - base
+owner = {m: ["-"] for m in base}
 for name in sorted(pkgs):
     for m in sorted(closure(pkgs[name]) - base):
-        if owner.get(m, name) != name:
-            print(f"[!] {m}: needed by packages {owner[m]} and {name}, kept in the root file system", file=sys.stderr)
-            owner[m] = "-"
-        elif m not in owner:
-            owner[m] = name
+        if m not in owner:
+            owner[m] = [name]
+        elif m in copied:
+            owner[m].append(name)
+        else:
+            print(f"[!] {m}: needed by packages {owner[m][0]} and {name}, kept in the root file system", file=sys.stderr)
+            owner[m] = ["-"]
 for m in sorted(owner):
-    print(owner[m], m)
+    for name in owner[m]:
+        print(name, m)
 EOF
 while read -r owner m; do
     mkdir -p "modset/$KREL_SET/$(dirname "$m")" && cp "modroot/lib/modules/$KREL_SET/$m" "modset/$KREL_SET/$m"
@@ -230,11 +236,12 @@ for name in $(cut -d' ' -f1 "$OUT_DIR/kpkg/index" | sort -u); do
     rm -rf "kpkg-$name" && mkdir -p "kpkg-$name/modules"
     awk -v n="$name" '$1 == n { print $2 }' "$OUT_DIR/kpkg/index" | while read -r m; do
         mkdir -p "kpkg-$name/modules/$(dirname "$m")"
-        mv "modset-root/lib/modules/$KREL_SET/$m" "kpkg-$name/modules/$m"
+        cp "modset-root/lib/modules/$KREL_SET/$m" "kpkg-$name/modules/$m"
     done
     tar -czf "$OUT_DIR/kpkg/$name-modules.tgz" -C "kpkg-$name" modules
     echo "kpkg/$name-modules.tgz: $(find "kpkg-$name" -name '*.ko' | wc -l) modules, $(du -sk "kpkg-$name" | cut -f1) KB"
 done
+cut -d' ' -f2 "$OUT_DIR/kpkg/index" | while read -r m; do rm -f "modset-root/lib/modules/$KREL_SET/$m"; done
 find modset-root -type d -empty -delete
 tar -czf "$OUT_DIR/kernel6-modules.tgz" -C modset-root/lib/modules "$KREL_SET"
 echo "kernel6-modules.tgz: $(find modset-root -name '*.ko' | wc -l) modules, $(du -sk modset-root | cut -f1) KB"

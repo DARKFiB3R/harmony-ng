@@ -21,6 +21,8 @@
 #include "rf_api.h"
 #include "rf_blob.h"
 #include "rf_pairing.h"
+#include "rf_ota.h"
+#include "rf_radio_fw.h"
 #include "wait_until.h"
 
 static int s_failures;
@@ -333,6 +335,47 @@ int main(void) {
     g_rf_ota.status_code = 0;
     CHECK(rf_restart_due(), "no restart once idle");
     g_restart_requested = false;
+    /* The radio's firmware: only with a boolean, and not on a system without the programmer */
+    st = api("POST /api/rf/radio-firmware HTTP/1.1\r\nHost: x\r\nContent-Length: 2\r\n\r\n{}");
+    CHECK(st == 400, "radio-firmware without \"fast\" answered %d", st);
+    st = api("POST /api/rf/radio-firmware HTTP/1.1\r\nHost: x\r\nContent-Length: 13\r\n\r\n{\"fast\":true}");
+    CHECK(st == 409 && !g_restart_requested, "radio-firmware without the programmer answered %d", st);
+    /* with it (-DCC2544_PROG_KO): the wish for the next start, never during an RF or Hub update */
+    FILE *ko = fopen("/data/harmony_cc2544_prog.ko", "w");
+    if (ko) fclose(ko);
+    unlink(RF_RADIO_FW_WISH);
+    pthread_mutex_lock(&g_ota_lock);
+    g_rf_ota.in_progress = true;
+    pthread_mutex_unlock(&g_ota_lock);
+    st = api("POST /api/rf/radio-firmware HTTP/1.1\r\nHost: x\r\nContent-Length: 13\r\n\r\n{\"fast\":true}");
+    CHECK(st == 409 && !g_restart_requested && access(RF_RADIO_FW_WISH, F_OK) != 0,
+          "radio-firmware during an RF update answered %d", st);
+    pthread_mutex_lock(&g_ota_lock);
+    g_rf_ota.in_progress = false;
+    pthread_mutex_unlock(&g_ota_lock);
+    FILE *flag = fopen("/tmp/hub_updating.flag", "w");
+    if (flag) fclose(flag);
+    st = api("POST /api/rf/radio-firmware HTTP/1.1\r\nHost: x\r\nContent-Length: 13\r\n\r\n{\"fast\":true}");
+    CHECK(st == 409 && !g_restart_requested && access(RF_RADIO_FW_WISH, F_OK) != 0,
+          "radio-firmware during a Hub update answered %d", st);
+    unlink("/tmp/hub_updating.flag");
+    static const char *const wishes[][2] = { { "{\"fast\":true}", "1" }, { "{\"fast\":false}", "0" } };
+    for (int i = 0; i < 2; i++) {
+        char req[160], got[4] = "";
+        snprintf(req, sizeof(req), "POST /api/rf/radio-firmware HTTP/1.1\r\nHost: x\r\nContent-Length: %zu\r\n\r\n%s",
+                 strlen(wishes[i][0]), wishes[i][0]);
+        st = api(req);
+        FILE *w = fopen(RF_RADIO_FW_WISH, "r");
+        if (w) {
+            if (!fgets(got, sizeof(got), w)) got[0] = '\0';
+            fclose(w);
+        }
+        CHECK(st == 202 && g_restart_requested && !strcmp(got, wishes[i][1]),
+              "radio-firmware %s answered %d and left \"%s\"", wishes[i][0], st, got);
+        g_restart_requested = false;
+        unlink(RF_RADIO_FW_WISH);
+    }
+    unlink("/data/harmony_cc2544_prog.ko");
 
     if (s_failures) {
         printf("[-] test_rf_api_params: %d failure(s)\n", s_failures);

@@ -225,6 +225,20 @@ class ModprobeScript(unittest.TestCase):
                           str(d / "modules/kernel/drivers/scsi/scsi_mod.ko"),
                           str(d / "modules/kernel/drivers/usb/storage/usb-storage.ko")])
 
+    def test_module_of_two_packages_from_the_installed_one(self):
+        ext4 = "kernel/fs/ext4/ext4.ko"
+        (self.mods / "modules.dep").write_text(DEP + ext4 + ":\n")
+        (self.kpkg / "kpkg.index").write_text(INDEX + f"nbd {ext4}\nusb-storage {ext4}\n")
+        for name in ("usb-storage", "nbd"):
+            with self.subTest(package=name):
+                f = self.pkgs / BUILD / name / "modules" / ext4
+                f.parent.mkdir(parents=True)
+                f.write_bytes(b"")
+                self.paths.unlink(missing_ok=True)
+                self.assertEqual(self.run_mp("ext4").returncode, 0)
+                self.assertEqual(self.paths.read_text().split(), [str(f)])
+                f.unlink()
+
     def test_package_not_installed_loads_nothing(self):
         res = self.run_mp("usb-storage")
         self.assertEqual(res.returncode, 1)

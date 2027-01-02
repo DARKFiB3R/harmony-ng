@@ -343,7 +343,7 @@ usb_interfaces() { ls -d /sys/bus/usb/devices/*-[1-9]*:* 2>/dev/null | wc -l; }
 uptime_ds() { sed 's/^\([0-9]*\)\.\([0-9]\).*/\1\2/' /proc/uptime; }
 WIFI_DRV=""
 KPKG_BG=""   # packages to install in the background, in one job
-if [ $ROOTFS = 1 ] && [ $RESCUE = 0 ] &&
+if [ $ROOTFS = 1 ] && [ $RESCUE = 0 ] && [ "$skin" != 115 ] &&   # a Pro's USB port: power only
    tr -d '\r"' < /data/harmony/ethernet.conf 2>/dev/null | grep -qx 'USB_WIFI_ADAPTER=1'; then
     if [ $USBDATA = 1 ]; then
         # host mode since init mounted the stick: the devices are there
@@ -411,7 +411,7 @@ bt_other_adapter() {
     grep -o '"id"[[:space:]]*:[[:space:]]*"[a-z0-9]*"' /data/harmony/config/bt_adapters.json 2>/dev/null |
         grep -qv '"default"'
 }
-if [ $ROOTFS = 1 ] && [ $RESCUE = 0 ] && [ ! -f /data/harmony/bt_disabled.conf ] && bt_other_adapter; then
+if [ $ROOTFS = 1 ] && [ $RESCUE = 0 ] && [ ! -f /data/harmony/bt_disabled.conf ] && [ "$skin" != 115 ] && bt_other_adapter; then
     if ! kpkg_ok usb-bluetooth; then
         up "USB Bluetooth adapter: the usb-bluetooth package is not installed: installing it (the adapter at the next restart)"
         KPKG_BG="$KPKG_BG usb-bluetooth"
@@ -560,6 +560,10 @@ if mount -t pstore pstore /sys/fs/pstore 2>/dev/null && [ -n "$(ls /sys/fs/pstor
     echo "rc.sh: crash records of the last reset saved as $C/$n-*.txt"
 fi
 echo 1 > /proc/sys/vm/overcommit_memory
+# No watermark boost: after fragmented allocations the kernel keeps up to 4 MB more free (a limit made
+# for big machines). On a 32 MB Hub that is most of what is left: it hung with 2.6 MB free and the
+# swap full, also in the middle of a software update
+echo 0 > /proc/sys/vm/watermark_boost_factor
 echo 0 > /proc/sys/vm/page-cluster 2>/dev/null || true
 echo 150 > /proc/sys/vm/vfs_cache_pressure 2>/dev/null || true
 # The kernel keeps up to 1/8 of the RAM as free pages in a list of the CPU, outside MemFree and

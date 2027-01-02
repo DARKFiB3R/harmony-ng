@@ -11,6 +11,7 @@
 #include "rf_plugin_stubs.h"
 
 bool is_ota_busy(void) { return false; }
+bool rf_radio_large(void) { return false; }
 bool is_slot_direct_mode(int slot) { (void)slot; return false; }
 const char *get_current_activity(void) { return "-1"; }
 void start_pairing_mode(int slot) { (void)slot; }

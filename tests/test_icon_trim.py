@@ -108,6 +108,20 @@ def main():
         check(st == 200 and r.get("icon_archive_keep") is True
               and os.path.exists(os.path.join(hub.data_dir, "icons_keep")), "icon_archive_keep true sets the mark", r)
 
+    # a disk on the network is set up: net_disk.sh moves the archive there, so it stays
+    with HubHarness(port=PORT, env={"HARMONY_TEST_ICON_TRIM_DELAY": "1"},
+                    extra_config_files={"icon_refs_test.json": {"icon": "top03.png"}},
+                    extra_data_files={"net_disk.conf": "nas 10809 hub1\n"}) as hub:
+        os.makedirs(os.path.join(hub.mock_dir, "cache"), exist_ok=True)
+        archive = os.path.join(hub.mock_dir, "cache", "icons.tar.gz")
+        test_icon_pack.make_archive(archive + ".new", files)
+        icon_pack.pack(archive + ".new", archive + ".new")
+        os.rename(archive + ".new", archive)
+        time.sleep(3)
+        check(os.path.exists(archive), "network disk: the archive stays")
+        check(os.path.exists(os.path.join(hub.data_dir, "stock_icons", "top03.png")),
+              "network disk: the icons in use are kept too")
+
     print("%s: %d failure(s)" % ("FAIL" if failures else "OK", len(failures)))
     return 1 if failures else 0
 

@@ -17,6 +17,7 @@ update path, checks against the signed release manifest and unpacks to the data 
 | USB Wi-Fi 6/7 | `mt7921u`, `mt7925u` (Wi-Fi 7), `rtw89_8851bu`/`8852bu` with `mt76-connac`/`mt792x` and the `rtw89` core; their firmware (about 4.6 MB). The `mt76` core it shares with `usb-wifi` moves to the image. Only for a system on a USB stick (9.). Built, not tried on a Hub | none (new) | `usb-wifi6`, 3,472 KB | **package** |
 | USB Bluetooth | `btusb` with `btintel`, `btbcm`, `btrtl`, `btmtk`: a USB Bluetooth adapter next to the CSR chip (docs/API.md 6.10); the firmware of Realtek RTL8761BU, RTL8821C, RTL8851BU, RTL8852BU and MediaTek MT7921/MT7925 dongles (built, not tried on a Hub) | none (new) | `usb-bluetooth`, about 1,070 KB | **package** |
 | USB Ethernet | `asix`, `ax88179_178a`, `cdc_ether`, `cdc_ncm`, `dm9601`, `r8152`, `rtl8150`, `smsc95xx` with `usbnet` and `mii` | -96 KB | (138 KB) | **kept** |
+| Network disk | `nbd`, `ext4` with `jbd2`, `mbcache`; `mke2fs`, `e2fsck`, `nbd_client` (build/kernel6/nbd_client.c). For the disk on the network, [NET_DISK.md](NET_DISK.md): `net_disk.sh` installs it when one is set up | none (new) | `nbd`, 955 KB | **package** |
 | FAT | `vfat`, `nls_cp437`, `nls_iso8859-1` | -36 KB | none | **dropped**: nothing mounts FAT |
 
 Measured on one kernel build, the image with each change alone (`mksquashfs` xz, see the commit
@@ -30,13 +31,20 @@ justify that trap. `regulatory.db` stays in the image as well: the built-in Wi-F
 The module lists: `build/kernel6/modules.list` (the image), `build/kernel6/packages.list`
 (`<package> <module>`). `build/build_kernel6.sh` adds each one's dependencies (`modules.dep`):
 a dependency of the image's modules stays in the image, a module two packages need goes to the
-image (with a warning).
+image (with a warning). A module that `packages.list` names for two packages (`ext4`: `usb-storage`
+and `nbd`) is in both instead, with its needs, so neither package needs the other; `modprobe.sh`
+takes it from an installed one.
 
 A system on a USB stick ([USB_BOOT.md](USB_BOOT.md)) gets every package of its build at the install
 (`tools/install_usb_boot.py`, `usb_boot.sh packages`): a stick has room for them, and an update keeps
 the installed ones. A flash system fetches one only when it needs it (5.1): `rc.sh` installs the
 package that holds the driver of a plugged-in Wi-Fi 5 adapter (`usb-wifi`). `usb-wifi6` is only for a
 system on a USB stick: a flash system does not list, install or require it (`update.sh kpkg_here`).
+Nor does a Hub Pro 2400 any `usb-` package: its USB port carries power only. It gets its own root
+file system, `harmony-hub-pro-rootfs.sqfs`, with the same kernel: `nbd` is inside, drivers for USB
+adapters are not, and its package index is empty. `update.sh`, `install_kernel6.py` and
+`deploy_hub.py` choose it by the factory skin (115), and take `harmony-hub-rootfs.sqfs` when a
+release has no such image.
 
 ## 2. Format
 
@@ -46,7 +54,9 @@ system on a USB stick: a flash system does not list, install or require it (`upd
 ```
 PACKAGE            name=usb-wifi  build=5d939b7ffad8d448  kernel=6.18.x  platform=v4
 modules/kernel/... the modules, at their /lib/modules/<release>/ paths
-bin/mke2fs         (usb-storage)
+bin/mke2fs         (usb-storage, nbd)
+bin/e2fsck         (nbd)
+bin/nbd_client     (nbd)
 firmware/...       (usb-wifi: mediatek/, rtw88/; usb-wifi6: mediatek/, rtw89/)
 ```
 

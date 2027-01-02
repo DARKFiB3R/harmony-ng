@@ -23,6 +23,7 @@
   import { partLabel } from './parts';
   import { appRestoreJob, type RestoreJob } from './restore-job.svelte';
   import GistBackupSection from './GistBackupSection.svelte';
+  import ResetConfigSection from './ResetConfigSection.svelte';
   import RestoreSection from './RestoreSection.svelte';
   import StockImportSection from './StockImportSection.svelte';
   import { saveFile } from './save-file';
@@ -122,6 +123,8 @@
 <RestoreSection {http} {job} hubKeepsSecrets={canLeaveOut} {opened} />
 
 <StockImportSection {http} />
+
+<ResetConfigSection {http} />
 
 <style>
   .secrets {

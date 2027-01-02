@@ -1732,8 +1732,9 @@ static int sanitize_devices_json_impl(cJSON *root, int for_import) {
             cJSON_AddStringToObject(cdev, "bdaddr", host_addr ? host_addr : "");
 
             cJSON *jrec = cJSON_GetObjectItemCaseSensitive(src_d, "btAutoReconnect");
-            if (has_bt || jrec) {
-                int rec = (jrec && cJSON_IsNumber(jrec)) ? jrec->valueint : (jrec && cJSON_IsBool(jrec) ? (cJSON_IsTrue(jrec) ? 1 : 0) : 1);
+            /* not set stays not set: its default depends on the host (bt_pairing.c, device_auto_reconnect()) */
+            if (jrec && !cJSON_IsNull(jrec)) {
+                int rec = cJSON_IsNumber(jrec) ? jrec->valueint : (cJSON_IsBool(jrec) ? (cJSON_IsTrue(jrec) ? 1 : 0) : 1);
                 cJSON_AddNumberToObject(cdev, "btAutoReconnect", rec);
             }
 

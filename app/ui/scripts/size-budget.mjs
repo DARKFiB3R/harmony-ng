@@ -63,17 +63,22 @@ async function withImports(file, found = new Set()) {
 
 /**
  * The languages, of which a visit loads one: Vite names a dynamic import's chunk after its module
- * (`assets/fr-<hash>.js` for `locales/fr.ts`).
+ * (`assets/fr-<hash>.js` for `locales/fr.ts`). In on-demand Hub builds, only `en` is bundled.
  */
 async function languageFiles(rows) {
   const codes = (await readdir(LOCALES_DIR))
     .filter((name) => name.endsWith('.ts'))
     .map((name) => name.slice(0, -'.ts'.length));
-  return codes.map((code) => {
+  const onDemand = process.env.HARMONY_ON_DEMAND_LOCALES === '1';
+  const found = [];
+  for (const code of codes) {
     const row = rows.find(({ file }) => new RegExp(`^${code}-[\\w-]+\\.js$`).test(basename(file)));
-    if (!row) throw new Error(`No chunk of the language "${code}" found in dist/assets.`);
-    return row.file;
-  });
+    if (row) found.push(row.file);
+    else if (!onDemand || code === 'en') {
+      throw new Error(`No chunk of the language "${code}" found in dist/assets.`);
+    }
+  }
+  return found;
 }
 
 function check(name, bytes, budget) {

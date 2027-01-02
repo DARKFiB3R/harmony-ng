@@ -78,6 +78,8 @@ int main(void) {
                        "{\"id\":\"5\",\"name\":\"E\",\"type\":\"IR\",\"btVendorId\":13,\"btKeyHoldMs\":120}]}");
     sanitize_devices_json(root);
     d = dev_of(root, 0);
+    CHECK(cJSON_GetObjectItemCaseSensitive(d, "btAutoReconnect") == NULL,
+          "btAutoReconnect not set stays not set (its default depends on the host)");
     CHECK(num_of(d, "btVendorId") == 13 && num_of(d, "btProductId") == 0x5678 && num_of(d, "btKeyHoldMs") == 120, "0x strings and btKeyHoldMs stored as numbers");
     CHECK(cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(d, "btName")) &&
           strcmp(cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(d, "btName")), "Harmony TV") == 0,

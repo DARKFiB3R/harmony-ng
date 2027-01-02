@@ -66,6 +66,14 @@ def main():
             check(st == 400 and "RESET" in str(r), "factory reset not confirmed with RESET: 400 (%s)" % confirm, (st, r))
         st, r = hub.http_post("/api/system-action", {"action": "factory_reset", "confirm": "RESET"})
         check(st != 409, "factory reset without the mark: not refused for the kernel", (st, r))
+        reset_mark = os.path.join(hub.data_dir, "reset_config")
+        st, r = hub.http_post("/api/system-action", {"action": "reset_config"})
+        check(st == 400 and not os.path.exists(reset_mark), "configuration reset not confirmed: 400", (st, r))
+        for keep in (True, False):
+            st, r = hub.http_post("/api/system-action", {"action": "reset_config", "confirm": "RESET", "keepNetwork": keep})
+            check(st == 200 and open(reset_mark).read() == "keep_network=%d\n" % keep,
+                  "configuration reset (keepNetwork %s): stored for the next start" % keep, (st, r))
+        os.unlink(reset_mark)
         st, r = hub.http_post("/api/update-check", {"remote_version": "v" + ver})
         check(r.get("update_available") is False, "same version without the mark: up to date", r)
 
@@ -79,6 +87,9 @@ def main():
         check(st == 409 and "kernel" in r.get("error", ""), "reboot with the mark: 409", (st, r))
         st, r = hub.http_post("/api/system-action", {"action": "factory_reset", "confirm": "RESET"})
         check(st == 409 and "kernel" in r.get("error", ""), "factory reset with the mark: 409", (st, r))
+        st, r = hub.http_post("/api/system-action", {"action": "reset_config", "confirm": "RESET"})
+        check(st == 409 and "kernel" in r.get("error", "") and not os.path.exists(reset_mark),
+              "configuration reset with the mark: 409, nothing stored", (st, r))
         st, r = hub.http_post("/api/wifi-save", wifi)
         check(st == 409 and "kernel" in r.get("error", ""), "Wi-Fi save with reboot and the mark: 409", (st, r))
         os.unlink(mark)

@@ -507,7 +507,7 @@ void execute_settings_action(int idx) {
                 ui_ir_learn_open(); /* a notice when this remote has no receiver it can use */
                 break;
             case SETTINGS_SYSTEM_RADIO:
-                if (!remote_radio_supported()) {
+                if (!cc2544_fw_supported()) {
                     show_notice(tr(STR_RADIO_UNAVAILABLE), 3500);
                 } else {
                     g_settings_subview = SETTINGS_VIEW_RADIO;

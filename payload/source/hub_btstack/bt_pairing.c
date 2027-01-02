@@ -1020,7 +1020,14 @@ void host_open_failed(const bd_addr_t conn_addr_in, uint16_t cid, uint8_t status
     read_current_activity(cur_act, sizeof(cur_act));
     if (!g_host_pairing && cur_act[0] && strcmp(cur_act, "-1") != 0 && strcasecmp(cur_act, "poweroff") != 0) {
         if (known && !g_host_reconnect_active && !host_manual_disconnect(conn_addr) && !host_try_over(conn_addr)) {
-            start_host_reconnect(conn_addr, MAX_HOST_RECONNECT_ATTEMPTS);
+            if (host_auto_reconnect_disabled(conn_addr)) {
+                char dmsg[128];
+                snprintf(dmsg, sizeof(dmsg), "Host %s has btAutoReconnect disabled, suppressing reconnect",
+                         bd_addr_to_str(conn_addr));
+                log_msg(dmsg);
+            } else {
+                start_host_reconnect(conn_addr, MAX_HOST_RECONNECT_ATTEMPTS);
+            }
         }
     } else {
         log_msg("Host disconnected while Activity is PowerOff, suppressing reconnect");
@@ -1204,9 +1211,11 @@ void host_choose_for_activity(const bd_addr_t addr) {
     if (h) g_active_host_idx = (int)(h - g_hosts);
 }
 
-/* "Reconnect by itself" (btAutoReconnect, on when not set), as hw_action.c reads it */
-static bool device_auto_reconnect(const cJSON *dev) {
+/* "Reconnect by itself" (btAutoReconnect) of a device on host. Not set: on, but off for a PS3, which
+ * switches itself on when the Hub connects, so it could not be switched off while its activity runs */
+static bool device_auto_reconnect(const cJSON *dev, const bd_addr_t host) {
     const cJSON *j = cJSON_GetObjectItemCaseSensitive(dev, "btAutoReconnect");
+    if (!j || cJSON_IsNull(j)) return host_profile_load(host) != BT_PROFILE_PS3;
     if (cJSON_IsNumber(j)) return j->valuedouble != 0;
     if (cJSON_IsString(j) && j->valuestring) return atoi(j->valuestring) != 0;
     return !cJSON_IsFalse(j);
@@ -1245,7 +1254,7 @@ static bool activity_find_host(const char *act_id, const char *device_id, const 
                                      (device_is_combined(dev) && (device_transports(dev, NULL) & DEV_TR_BT));
                         if (dev_bt && bt_instance_owns_device(dev) &&
                             jaddr && cJSON_IsString(jaddr) && parse_bd_addr(jaddr->valuestring, out) && !is_null_bd_addr(out) &&
-                            (!host || memcmp(out, host, 6) == 0) && (!by_itself || device_auto_reconnect(dev))) {
+                            (!host || memcmp(out, host, 6) == 0) && (!by_itself || device_auto_reconnect(dev, out))) {
                             found = true;
                         }
                         break;
@@ -1274,7 +1283,8 @@ static bool auto_reconnect_allowed(char *act, size_t len) {
  * activity_reconnects_host() decide (so non-BT linked devices sharing that bdaddr without
  * btAutoReconnect cannot override a BT device set to 0, and an inactive BT device set to 0
  * does not block the active activity). Otherwise falls back to checking all devices on this
- * instance with that bdaddr (covering standalone plugin devices and no running activity). */
+ * instance with that bdaddr (covering standalone plugin devices and no running activity); when none
+ * of them has the setting, a PS3 is not reconnected (device_auto_reconnect()). */
 bool host_auto_reconnect_disabled(const bd_addr_t host) {
     if (!host || is_null_bd_addr(host)) return false;
     char cur_act[64] = "-1";
@@ -1286,7 +1296,7 @@ bool host_auto_reconnect_disabled(const bd_addr_t host) {
     }
     cJSON *devs = load_json_file(DEVICES_FILE, harmony_effective_config_max());
     cJSON *dlist = devs ? cJSON_GetObjectItemCaseSensitive(devs, "devices") : NULL;
-    bool disabled = false;
+    bool disabled = false, set = false;
     if (dlist && cJSON_IsArray(dlist)) {
         cJSON *dev = NULL;
         cJSON_ArrayForEach(dev, dlist) {
@@ -1295,14 +1305,17 @@ bool host_auto_reconnect_disabled(const bd_addr_t host) {
             bd_addr_t da;
             if (!jaddr || !cJSON_IsString(jaddr) || !parse_bd_addr(jaddr->valuestring, da)) continue;
             if (memcmp(da, host, 6) != 0 || !bt_instance_owns_device(dev)) continue;
-            if (!device_auto_reconnect(dev)) {
+            const cJSON *jauto = cJSON_GetObjectItemCaseSensitive(dev, "btAutoReconnect");
+            if (!jauto || cJSON_IsNull(jauto)) continue;
+            set = true;
+            if (!device_auto_reconnect(dev, host)) {
                 disabled = true;
                 break;
             }
         }
     }
     if (devs) cJSON_Delete(devs);
-    return disabled;
+    return disabled || (!set && host_profile_load(host) == BT_PROFILE_PS3);
 }
 
 void host_closed_reconnect(void) {

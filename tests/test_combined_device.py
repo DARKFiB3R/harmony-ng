@@ -618,7 +618,7 @@ def main():
             st, r = hub.http_post("/api/device-save", {"id": "80", "transports": ["plugin"]})
             d = dev_by_id("80") or {}
             check(d.get("controlPort") == 4 and d.get("mqttTopic") == "home/six/{command}" and
-                  d.get("bdaddr") == "00:11:22:33:44:55" and "btAutoReconnect" in d,
+                  d.get("bdaddr") == "00:11:22:33:44:55" and "btReconnectDurationSec" in d,
                   "unticked ir, bt and mqtt keep their settings", d)
             time.sleep(0.4)
             ws.send_json({"action": "send_command", "deviceId": "80", "command": "IrKey", "id": "off1"})
@@ -904,6 +904,19 @@ def main():
             cmds90_del = (dev_by_id("90") or {}).get("commands", [])
             check(st == 200 and [c["id"] for c in cmds90_del] == [id_ir, id_kodi],
                   "command-delete by commandId removes only target", (st, cmds90_del))
+
+            # commandIds deletes a list at once, skips an unknown id, and keeps the others
+            hub.http_post("/api/commands-batch", {"deviceId": "90", "commands": [
+                {"name": "Gone1", "transport": "ir", "raw": "0000 006D 0001 0000 0010 0010"},
+                {"name": "Gone2", "transport": "ir", "raw": "0000 006D 0001 0000 0010 0010"}]})
+            gone = [c["id"] for c in (dev_by_id("90") or {}).get("commands", []) if c["name"].startswith("Gone")]
+            st, r = hub.http_post("/api/command-delete", {"deviceId": "90", "commandIds": gone + ["c_none"]})
+            left = [c["id"] for c in (dev_by_id("90") or {}).get("commands", [])]
+            check(len(gone) == 2 and st == 200 and isinstance(r, dict) and r.get("ok") is True and r.get("count") == 2 and
+                  left == [id_ir, id_kodi], "command-delete by commandIds removes the list", (st, r, gone, left))
+            st, r = hub.http_post("/api/command-delete", {"deviceId": "90", "commandIds": ["c_none"]})
+            check(st == 200 and isinstance(r, dict) and r.get("ok") is False and r.get("count") == 0,
+                  "a list with no known id deletes nothing", (st, r))
 
             # Finding 1: form post with config as JSON text updates plugins[primary]
             st, r = hub.http_post("/api/device-save", None,

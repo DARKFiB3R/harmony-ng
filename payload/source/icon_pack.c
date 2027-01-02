@@ -1,5 +1,6 @@
 #define _GNU_SOURCE
 #include "icon_pack.h"
+#include "icon_trim.h"
 
 #include <fcntl.h>
 #include <pthread.h>
@@ -26,7 +27,8 @@
 #include "stb_image.h"
 
 #ifndef ICON_PACK_ARCHIVES
-#define ICON_PACK_ARCHIVES { "/data/harmony/icons.tar.gz", "/cache/icons.tar.gz", "/cache/www/assets/icons.tar.gz" }
+#define ICON_PACK_ARCHIVES { "/data/harmony/icons.tar.gz", "/cache/icons.tar.gz", "/cache/www/assets/icons.tar.gz", \
+                             NET_DISK_ICONS }
 #endif
 
 /* gzip header written by tools/icon_pack.py: 10 bytes, XLEN, subfield 'H' 'I' with 20 bytes */

@@ -98,6 +98,41 @@ export function withFrenchSpaces(message: Message): Message {
   ) as PluralMessage;
 }
 
+/** A standalone packed language file served on demand by the Hub (`<code>.json.gz`). */
+export interface LocalePack {
+  readonly code: string;
+  readonly keysHash: string;
+  readonly messages: readonly Message[];
+}
+
+export function isLocalePack(value: unknown): value is LocalePack {
+  if (typeof value !== 'object' || value === null) return false;
+  const candidate = value as { code?: unknown; keysHash?: unknown; messages?: unknown };
+  return (
+    typeof candidate.code === 'string' &&
+    typeof candidate.keysHash === 'string' &&
+    Array.isArray(candidate.messages) &&
+    candidate.messages.every(isMessage)
+  );
+}
+
+/** Validate a downloaded language pack's key hash and rebuild its catalogue. */
+export function unpackLocalePack(
+  keys: CatalogKeys,
+  expectedKeysHash: string,
+  pack: unknown,
+): Catalog {
+  if (!isLocalePack(pack)) {
+    throw new Error('The language pack has an invalid format.');
+  }
+  if (pack.keysHash !== expectedKeysHash) {
+    throw new Error(
+      `The language pack for "${pack.code}" does not match this app version (${pack.keysHash} != ${expectedKeysHash}).`,
+    );
+  }
+  return unpackMessages(keys, pack.messages);
+}
+
 /** The catalogue with English's keys and the packed messages; see `packMessages`. */
 export function unpackMessages(keys: CatalogKeys, messages: readonly Message[]): Catalog {
   let next = 0;

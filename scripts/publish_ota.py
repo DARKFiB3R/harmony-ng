@@ -45,6 +45,11 @@ WWW_SEARCH_PATHS = [
     REPO_ROOT / "artifacts" / "webui-assets",
     REPO_ROOT / "payload" / "www",
 ]
+LOCALES_SEARCH_PATHS = [
+    REPO_ROOT / "artifacts" / "webui-locales",
+    REPO_ROOT / "payload" / "locales",
+    REPO_ROOT / "app" / "ui" / "dist-locales",
+]
 VERSION_FILE = REPO_ROOT / "VERSION"
 STAGING_DIR = REPO_ROOT / "build" / "ota_staging"
 
@@ -93,6 +98,18 @@ def package_remote(ota_tar: Path, remote_bin: Path) -> None:
                 tar.add(sp, arcname=sf)
 
 PLATFORMS = ("v4", "v4-time64")
+
+
+def add_script_folders(tar: tarfile.TarFile) -> None:
+    """Entries for scripts/ and config/ themselves: update.sh of v4.1.2, v4.1.3 and v4.9.0 unpacks
+    the two by name on a 32 MB Hub, and BusyBox tar ends with an error ("not found in archive")
+    without them. Keep them while any Hub may run one of those versions."""
+    for name in ("scripts", "config"):
+        info = tarfile.TarInfo(name)
+        info.type = tarfile.DIRTYPE
+        info.mode = 0o755
+        info.mtime = int(time.time())
+        tar.addfile(info)
 
 
 def shared_package_missing(signed: bool, platform) -> None:
@@ -313,18 +330,53 @@ def package_ota(output_dir: Path, version: str, ota_installable: bool = True, ch
         if "--require-signature" in sys.argv:
             sys.exit(1)
 
+    # 4a. On-demand web UI language packs (locales/<code>.json.gz), signed in manifest.json.
+    locales_src = None
+    for lsp in LOCALES_SEARCH_PATHS:
+        if (lsp / "index.json").is_file():
+            locales_src = lsp
+            break
+    if locales_src:
+        loc_meta = json.loads((locales_src / "index.json").read_text(encoding="utf-8"))
+        keys_hash = loc_meta.get("keysHash", "")
+        loc_out = output_dir / "locales"
+        loc_out.mkdir(parents=True, exist_ok=True)
+        loc_count = 0
+        for code, entry in sorted(loc_meta.get("locales", {}).items()):
+            fname = entry.get("file", f"{code}.json.gz")
+            src_file = locales_src / fname
+            if not src_file.is_file():
+                continue
+            dst_file = loc_out / fname
+            shutil.copy2(src_file, dst_file)
+            lmd5, lsha = get_file_hashes(dst_file)
+            manifest_entry = {
+                "size": dst_file.stat().st_size,
+                "md5": lmd5,
+                "sha256": lsha,
+            }
+            if keys_hash:
+                manifest_entry["keysHash"] = keys_hash
+            manifest_files[f"locales/{fname}"] = manifest_entry
+            loc_count += 1
+        print(f"[+] Packaged {loc_count} on-demand language pack(s) from {locales_src}")
+
     # 4b. Linux 6.18 system (build/build_kernel6.sh, build/build_rootfs6.sh): kernel and root
     # file system images, for Hubs that run it (update.sh writes the kernel and stages the root
     # file system for the next boot). Optional: a release without them updates Harmony-NG only.
     k6_src = REPO_ROOT / "build" / "output" / "kernel6"
     k6_target = output_dir / "kernel6"
     # harmony-hub-usb.uImage: the kernel of a system on a USB stick (docs/USB_BOOT.md; update.sh
-    # puts it on the stick with the root file system)
-    for k6name in ("harmony-hub-flash.uImage", "harmony-hub-usb.uImage", "harmony-hub-rootfs.sqfs"):
+    # puts it on the stick with the root file system). harmony-hub-pro-rootfs.sqfs: the Hub Pro 2400's
+    # own root file system, for the same kernel (update.sh kernel6_root_name)
+    for k6name in ("harmony-hub-flash.uImage", "harmony-hub-usb.uImage", "harmony-hub-rootfs.sqfs",
+                   "harmony-hub-pro-rootfs.sqfs"):
         src = k6_src / k6name
         if not src.is_file():
             print("[*] harmony-hub-usb.uImage not built: this release updates no Linux 6.18 system on a USB stick"
                   if k6name == "harmony-hub-usb.uImage" else
+                  "[*] harmony-hub-pro-rootfs.sqfs not built: a Hub Pro 2400 gets the other Hubs' root file system"
+                  if k6name == "harmony-hub-pro-rootfs.sqfs" else
                   f"[*] {k6name} not built: no Linux 6.18 system image in this release")
             continue
         k6_target.mkdir(parents=True, exist_ok=True)
@@ -360,6 +412,7 @@ def package_ota(output_dir: Path, version: str, ota_installable: bool = True, ch
         # Version
         ver_file = (output_dir / "v2" / "VERSION") if (major >= 2 and (output_dir / "v2" / "VERSION").exists()) else (output_dir / "VERSION")
         tar.add(ver_file, arcname="VERSION")
+        add_script_folders(tar)
         # Binaries
         # BusyBox and dropbear are the Linux 6.18 root file system's (build/build_rootfs6.sh)
         for bname in HUB_BINARIES:
@@ -443,6 +496,7 @@ def package_ota(output_dir: Path, version: str, ota_installable: bool = True, ch
     # Small scripts + config bundle for low-RAM modular updates (avoids downloading hub_ota.tar.gz)
     scripts_tar = output_dir / "scripts.tar.gz"
     with tarfile.open(scripts_tar, "w:gz") as star:
+        add_script_folders(star)
         scripts_dir = REPO_ROOT / "payload" / "scripts"
         if scripts_dir.is_dir():
             for f in sorted(scripts_dir.iterdir()):

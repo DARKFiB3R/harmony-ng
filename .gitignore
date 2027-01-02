@@ -5,6 +5,8 @@ AGENTS.md
 !.agents/rules/
 # web UI build output (app/ui/dist)
 dist/
+app/ui/dist-locales/
+payload/locales/
 # Rust workspace build output
 app/target/
 # local work folders at the top of the checkout only: a source folder with one of these
