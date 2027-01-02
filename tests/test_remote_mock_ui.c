@@ -1905,6 +1905,24 @@ int main(void) {
         g_selected_activity = 2;
         g_current_view = VIEW_ACTIVITIES;
         assert(list_scroll_offset() == 0);
+        /* Opening the running activity changes the view before the list: back on the home, the
+           same place again, where the list opened and where a finger left it */
+        char was_active[sizeof(g_active_activity_id)];
+        snprintf(was_active, sizeof(was_active), "%s", g_active_activity_id);
+        snprintf(g_active_activity_id, sizeof(g_active_activity_id), "1001");
+        g_selected_activity = 6;
+        g_current_view = VIEW_DEVICE_BROWSER;
+        (void)list_scroll_offset();
+        g_current_view = VIEW_ACTIVITIES;
+        assert(list_scroll_offset() == grid_max);
+        assert(ui_open_running_activity() && g_current_view == VIEW_DEVICES && list_scroll_offset() == 0);
+        g_current_view = VIEW_ACTIVITIES;
+        assert(list_scroll_offset() == grid_max);
+        list_scroll_to(50);
+        assert(ui_open_running_activity());
+        g_current_view = VIEW_ACTIVITIES;
+        assert(list_scroll_offset() == 50);
+        snprintf(g_active_activity_id, sizeof(g_active_activity_id), "%s", was_active);
         g_selected_activity = 0;
         /* A slow drag comes to rest where it was let go, unless Snap to rows is on, when it
            comes to rest on the nearest row */

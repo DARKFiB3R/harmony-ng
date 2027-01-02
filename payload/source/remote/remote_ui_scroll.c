@@ -368,7 +368,7 @@ int list_level_offset(list_geom_t *g, int y, int count, int selected, int parent
     return parent_scroll < 0 ? initial_offset(g) : clamp_scroll(g, parent_scroll);
 }
 
-/* What the home list on screen shows now; list_sync() adds its scroll when it is left */
+/* What the home list on screen shows now; keep_home_scroll() adds its scroll when it is left */
 static void keep_home_place(const list_geom_t *g) {
     if (!is_home_list(g->key)) return;
     int i = g->key - KEY_HOME_PAGES;
@@ -378,10 +378,15 @@ static void keep_home_place(const list_geom_t *g) {
     s_home_left[i].total_h = g->total_h;
 }
 
+/* The scroll of the home list last shown, before l goes to another list */
+static void keep_home_scroll(void) {
+    if (is_home_list(l.key)) s_home_left[l.key - KEY_HOME_PAGES].scroll = l.settling ? l.settle_to : l.scroll;
+}
+
 static bool list_sync(list_geom_t *g) {
     if (!list_geometry(g)) return false;
     if (g->key != l.key) {
-        if (is_home_list(l.key)) s_home_left[l.key - KEY_HOME_PAGES].scroll = l.settling ? l.settle_to : l.scroll;
+        keep_home_scroll();
         l.key = g->key;
         l.tracking = l.dragging = l.caught = l.settling = false;
         l.scroll = initial_offset(g);
@@ -537,9 +542,11 @@ int list_scroll_offset(void) {
     return l.scroll;
 }
 
-/* The list on screen opens as if it had not been shown before */
+/* The list on screen opens as if it had not been shown before. The view may have changed already:
+ * the home list it came from keeps its place. */
 static void open_afresh(void) {
     list_geom_t g;
+    keep_home_scroll();
     l.key = -1;
     if (list_geometry(&g) && is_home_list(g.key)) s_home_left[g.key - KEY_HOME_PAGES].set = false;
 }
