@@ -126,6 +126,13 @@ void ui_empty(const char *title, const char *hint, const char *detail) {
 
 void ui_panel_heading(const char *title) {
     ui_clear_panel();
+    if (card_menus()) { /* as the heading of a device's page */
+        bool rtl = remote_lang_is_rtl();
+        int h = SETTINGS_LIST_Y - UI_CONTENT_Y;
+        fb_chevron(rtl ? FB_WIDTH - 18 : 18, UI_CONTENT_Y + h / 2, !rtl, RGB_TEAL);
+        ui_label(rtl ? 12 : 34, UI_CONTENT_Y, FB_WIDTH - 46, h, title, &g_font_title, RGB_TEAL, false);
+        return;
+    }
     fb_chevron(21, UI_CONTENT_Y + 17, true, RGB_TEAL);
     ui_label(40, UI_CONTENT_Y + 1, FB_WIDTH - 52, 32, title, &g_font_title, RGB_WHITE, false);
 }
@@ -165,6 +172,15 @@ void ui_confirm_key(int x, int y, int w, int h) {
     fb_fill_rect(x, y, 3, h, RGB_YELLOW);
 }
 
+/* "menus": "cards": a framed card, lit when it is selected and brighter under a finger */
+void ui_card(int x, int y, int w, int h, bool selected, bool pressed) {
+    uint16_t border = selected || pressed ? RGB_TEAL : RGB_CARD_BORDER;
+    uint16_t face = selected ? RGB_CARD_SEL : RGB_CARD;
+    if (pressed) face = fb_mix(face, RGB_TEAL, 10);
+    fb_round(x, y, w, h, 5, border, border);
+    fb_round(x + 1, y + 1, w - 2, h - 2, 4, face, face);
+}
+
 /* Straight reflections on the key surfaces. Two solid fills avoid colour
  * banding on RGB565. Reverse the highlight on contact. */
 static void glass_key(int x, int y, int w, int h, bool focused, bool pressed) {
@@ -182,6 +198,10 @@ static void glass_key(int x, int y, int w, int h, bool focused, bool pressed) {
 }
 
 void ui_key(int x, int y, int w, int h, bool focused, bool pressed) {
+    if (g_theme.menus == MENUS_CARDS) {
+        ui_card(x, y, w, h, focused, pressed);
+        return;
+    }
     if (g_theme.glass_controls) {
         glass_key(x, y, w, h, focused, pressed);
         return;
@@ -196,6 +216,10 @@ void ui_key(int x, int y, int w, int h, bool focused, bool pressed) {
 /* Themes with flush keys share one surface. Mark the gutters in the tap grid
  * with inset rules, reserving a brighter fill for a real press or focus. */
 void ui_cell(int x, int y, int w, int h, bool focused, bool pressed) {
+    if (g_theme.menus == MENUS_CARDS) {
+        ui_card(x, y, w, h, focused, pressed);
+        return;
+    }
     if (g_theme.glass_controls) {
         glass_key(x, y, w, h, focused, pressed);
         return;
@@ -208,6 +232,10 @@ void ui_cell(int x, int y, int w, int h, bool focused, bool pressed) {
 }
 
 void ui_row(int x, int y, int w, int h, bool focused, bool pressed, bool divider) {
+    if (g_theme.menus == MENUS_CARDS) {
+        ui_card(x, y, w, h, focused, pressed);
+        return;
+    }
     if (g_has_wallpaper) fb_fill_rect(x, y, w, h, RGB_CARD);
     if (pressed || focused) {
         int edge = remote_lang_is_rtl() ? x + w - 2 : x;
@@ -234,6 +262,7 @@ const font_aa_t *ui_display_font(void) {
 /* Equipment names need enough weight at a glance, even in the denser
  * seven-row layout. The label fitter still steps down for long models. */
 const font_aa_t *ui_device_font(void) {
+    if (card_menus()) return &g_font_main; /* the names of every card are one size */
     const font_aa_t *medium = g_theme.font_title_large;
     return medium && medium->height > g_font_title.height ? medium : &g_font_title;
 }
@@ -872,7 +901,12 @@ int ui_row_icon_size_beside(int size, int row_h, const char *text, const font_aa
     return big;
 }
 
+int ui_card_row_h(void) {
+    return theme_card_name_font()->height + theme_card_value_font()->height + 6;
+}
+
 int ui_screen_btn_row_h(void) {
+    if (card_menus()) return ui_card_row_h() + ui_row_size_extra();
     int h = g_font_main.height + 25;
     h = g_theme.footer_navigation ? STOCK_ROW_PITCH - 6 : (h < 40 ? 40 : h) + ui_row_size_extra();
     if (receiver_strip_h()) {
@@ -886,6 +920,7 @@ int ui_screen_btn_row_h(void) {
 }
 
 int ui_list_row_h(void) {
+    if (card_menus()) return ui_card_row_h() + ui_row_size_extra();
     if (g_theme.footer_navigation) return STOCK_ROW_PITCH - LIST_ROW_GAP;
     /* At Large and XL leave room for a second line and keep a whole
      * number of device rows on screen. Normal retains seven rows. */
@@ -1194,12 +1229,17 @@ void render_key_hint(void) {
         : (printed ? STR_KEY_HINT_MENU : STR_KEY_HINT_MENU_STAR);
     const remote_str_id_t hints[] = {printed ? STR_KEY_HINT_ACTIVITIES : STR_KEY_HINT_STAR,
         right, STR_KEY_HINT_OFF, menu};
+    const font_aa_t *all = &g_font_main; /* cards share the size their longest line needs */
+    for (int i = 0; i < 4; i++)
+        if (fb_text_width_aa(tr(hints[i]), all) > CARD_W - 2 * CARD_INSET) all = g_theme.font_main_base;
     for (int i = 0; i < 4; i++) {
         int y = 82 + i * 45;
         const char *msg = tr(hints[i]);
-        const font_aa_t *font = fb_text_width_aa(msg, &g_font_main) > 216 ? g_theme.font_main_base : &g_font_main;
-        ui_label(12, y, 216, 44, msg, font, RGB_WHITE, false);
-        fb_fill_rect(12, y + 44, 216, 1, RGB_DIVIDER);
+        const font_aa_t *font = card_menus() ? all : fb_text_width_aa(msg, &g_font_main) > 216 ? g_theme.font_main_base : &g_font_main;
+        const bool card = g_theme.menus == MENUS_CARDS;
+        if (card) ui_card(6, y, FB_WIDTH - 12, 41, false, false);
+        else fb_fill_rect(12, y + 44, 216, 1, RGB_DIVIDER);
+        ui_label(card ? CARD_X + CARD_INSET : 12, y, card ? CARD_W - 2 * CARD_INSET : 216, card ? 41 : 44, msg, font, RGB_WHITE, false);
     }
     ui_label(12, 265, 216, 48, tr(STR_KEY_HINT_DISMISS), &g_font_main, RGB_TEAL, true);
 }
@@ -1519,8 +1559,10 @@ void render_frame(void) {
         if (ui_help_active() || ui_sleep_active() || ui_now_playing_active() || ui_apps_active() || g_menu_open || g_link_panel_open ||
             (g_key_hint_pending && is_remote_paired()))
             s_dot.valid = false;
+        if (card_menus()) theme_select_card_fonts(); /* whatever page they cover */
         if (ui_help_active()) render_help();
         if (ui_sleep_active()) render_sleep();
+        if (card_menus()) theme_select_fonts(g_current_view, g_browse_dev >= 0);
         if (ui_now_playing_active()) ui_now_playing_render();
         if (ui_apps_active()) render_apps();
         if (g_menu_open) {
@@ -1528,8 +1570,12 @@ void render_frame(void) {
             render_menu();
             theme_select_fonts(g_current_view, g_browse_dev >= 0);
         }
-        else if (g_key_hint_pending && is_remote_paired()) render_key_hint();
-        else if (g_link_panel_open) render_link_panel();
+        else if ((g_key_hint_pending && is_remote_paired()) || g_link_panel_open) {
+            if (card_menus()) theme_select_card_fonts();
+            if (g_key_hint_pending && is_remote_paired()) render_key_hint();
+            else render_link_panel();
+            if (card_menus()) theme_select_fonts(g_current_view, g_browse_dev >= 0);
+        }
     }
 
     if (!g_is_ota_updating && g_notice_until_ms > get_monotonic_ms() && g_notice_msg[0]) {

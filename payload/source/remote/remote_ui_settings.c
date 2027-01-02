@@ -168,19 +168,9 @@ bool settings_scrolls(settings_subview_t page) {
     return false;
 }
 
-/* The name is a step above the value, and both follow the text size */
-static const font_aa_t *card_name_font(void) {
-    return menu_font_size() == RF_FONT_NORMAL && g_theme.font_main_large ? g_theme.font_main_large : theme_menu_font();
-}
-
-static const font_aa_t *card_value_font(void) {
-    if (menu_font_size() != RF_FONT_NORMAL && g_theme.font_main_large) return g_theme.font_main_large;
-    return g_theme.font_main_base ? g_theme.font_main_base : &g_font_main;
-}
-
 static int card_height(settings_subview_t page) {
     /* One pixel less lets the six categories fit at the normal size */
-    return card_name_font()->height + card_value_font()->height + (page == SETTINGS_VIEW_CATEGORIES ? 5 : 6);
+    return ui_card_row_h() - (page == SETTINGS_VIEW_CATEGORIES);
 }
 
 void settings_scroll_item_y(settings_subview_t page, int item, int *top, int *bottom, int *total) {
@@ -430,11 +420,7 @@ static const remote_str_id_t home_styles[] = {
 };
 
 static void draw_card(picker_rect_t r, bool selected, bool down) {
-    uint16_t border = selected || down ? RGB_TEAL : RGB_CARD_BORDER;
-    uint16_t face = selected ? RGB_CARD_SEL : RGB_CARD;
-    if (down) face = fb_mix(face, RGB_TEAL, 10);
-    fb_round(r.x, r.y, r.w, r.h, 5, border, border);
-    fb_round(r.x + 1, r.y + 1, r.w - 2, r.h - 2, 4, face, face);
+    ui_card(r.x, r.y, r.w, r.h, selected, down);
 }
 
 static void layout_card(picker_rect_t r, bool selected) {
@@ -476,7 +462,7 @@ static void render_cards(settings_subview_t page, int selected, int current, con
     const int top = settings_top(), bottom = settings_bottom();
     const int scroll = list_settings_offset(page, selected, &g), h = card_height(page);
     const int icon_size = page == SETTINGS_VIEW_HOME_LAYOUT ? 22 : 20;
-    const font_aa_t *name_font = card_name_font(), *value_font = card_value_font();
+    const font_aa_t *name_font = theme_card_name_font(), *value_font = theme_card_value_font();
     const font_aa_t *small = g_theme.font_main_base ? g_theme.font_main_base : &g_font_main;
     const bool rtl = remote_lang_is_rtl();
     fb_clip_rows(top, bottom);
@@ -847,6 +833,10 @@ static void render_settings_items(settings_subview_t page, int selected, const c
 }
 
 static void setting_action(int y, int h, int i) {
+    if (card_menus()) {
+        ui_key(CARD_X, y, CARD_W, h, i == g_selected_sub_item && ui_local_focus(), ui_pressed(0, y, FB_WIDTH, h));
+        return;
+    }
     if (g_theme.glass_controls) {
         ui_key(8, y, FB_WIDTH - 16, h, i == g_selected_sub_item && ui_local_focus(),
                ui_pressed(0, y, FB_WIDTH, h));

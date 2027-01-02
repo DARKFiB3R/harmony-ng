@@ -12,9 +12,9 @@
 
 #define NUMPAD_COLS  3
 #define NUMPAD_ROWS  4
-#define NUMPAD_X     8
-#define NUMPAD_Y     70  /* below the heading */
-#define NUMPAD_GAP   6
+#define NUMPAD_X     (card_menus() ? CARD_X : 8)
+#define NUMPAD_Y     (card_menus() ? SETTINGS_LIST_Y : 70) /* below the heading */
+#define NUMPAD_GAP   (card_menus() ? CARD_GAP : 6)
 #define NUMPAD_CELL_W ((FB_WIDTH - 2 * NUMPAD_X - (NUMPAD_COLS - 1) * NUMPAD_GAP) / NUMPAD_COLS)
 #define NUMPAD_CELL_H ((ui_content_bottom() - receiver_strip_h() - NUMPAD_Y - 6 - (NUMPAD_ROWS - 1) * NUMPAD_GAP) / NUMPAD_ROWS)
 
@@ -131,7 +131,7 @@ void render_numpad_screen(void) {
         render_receiver_strip();
         return;
     }
-    ui_label(14, UI_CONTENT_Y, 212, 28, tr(STR_NUMPAD), &g_font_title, RGB_TEAL, false);
+    ui_label(14, UI_CONTENT_Y, 212, card_menus() ? SETTINGS_LIST_Y - UI_CONTENT_Y : 28, tr(STR_NUMPAD), &g_font_title, RGB_TEAL, false);
     uint64_t now = get_monotonic_ms();
     for (int n = 0; n < NUMPAD_KEYS; n++) {
         int x, y;

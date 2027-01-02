@@ -14,11 +14,16 @@
 #define FIX_REFRESH_MS  2000   /* after a result, the list is asked for again: the state it changed */
 #define FIX_IDLE_MS     30000  /* the list closes: a later OK is for the activity, not for the row selected last */
 
-#define ROW_X   8
-#define ROW_W   (FB_WIDTH - 16)
-#define ROW_H   44
-#define ROWS_Y  (UI_CONTENT_Y + 34)
-#define ROWS    5              /* on a page */
+#define ROW_X   (card_menus() ? CARD_X : 8)
+#define ROW_W   (FB_WIDTH - 2 * ROW_X)
+#define ROW_H   (card_menus() ? ui_card_row_h() + CARD_GAP : 44)
+#define ROWS_Y  (card_menus() ? SETTINGS_LIST_Y : UI_CONTENT_Y + 34)
+#define ROWS    rows_on_page()
+/* Five, or four of the taller cards of a larger text size */
+static int rows_on_page(void) {
+    int n = (FB_HEIGHT - 28 - ROWS_Y) / ROW_H;
+    return n < 5 ? n : 5;
+}
 #define PAGER_Y (ROWS_Y + ROWS * ROW_H)
 
 typedef struct {
@@ -287,6 +292,15 @@ static void draw_row(int row, int y) {
         }
     }
     ui_row(ROW_X, y, ROW_W, ROW_H - 4, row == s.sel, ui_panel_pressed(ROW_X, y, ROW_W, ROW_H - 4), true);
+    if (card_menus()) {
+        const font_aa_t *name = theme_card_name_font(), *small = theme_card_value_font();
+        char fit[96];
+        int top = y + (ROW_H - CARD_GAP - name->height - small->height - 1) / 2, w = ROW_W - 2 * CARD_INSET;
+        ui_label(ROW_X + CARD_INSET, top, w, name->height, fb_fit_text_aa(fit, sizeof(fit), title, name, w), name, title_color, false);
+        ui_label(ROW_X + CARD_INSET, top + name->height + 1, w, small->height,
+                 fb_fit_text_aa(fit, sizeof(fit), hint, small, w), small, hint_color, false);
+        return;
+    }
     ui_label(ROW_X + 10, y, ROW_W - 20, 21, title, &g_font_main, title_color, false);
     ui_label(ROW_X + 10, y + 20, ROW_W - 20, 19, hint, g_theme.font_main_base, hint_color, false);
 }
@@ -305,7 +319,8 @@ void fixes_render(void) {
         char text[24];
         snprintf(text, sizeof(text), "%d / %d", page + 1, pages);
         ui_label(60, PAGER_Y, FB_WIDTH - 120, FB_HEIGHT - PAGER_Y, text, g_theme.font_main_base, RGB_TEXT_MUTED, true);
-        if (page > 0) fb_chevron(24, PAGER_Y + 14, true, RGB_TEAL);
-        if (page + 1 < pages) fb_chevron(FB_WIDTH - 24, PAGER_Y + 14, false, RGB_TEAL);
+        const int mid = card_menus() ? (PAGER_Y + FB_HEIGHT) / 2 : PAGER_Y + 14;
+        if (page > 0) fb_chevron(24, mid, true, RGB_TEAL);
+        if (page + 1 < pages) fb_chevron(FB_WIDTH - 24, mid, false, RGB_TEAL);
     }
 }

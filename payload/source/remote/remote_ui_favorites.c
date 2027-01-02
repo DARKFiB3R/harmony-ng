@@ -11,9 +11,9 @@
 
 #define FAV_COLS       3
 #define FAV_VIS_ROWS   4
-#define FAV_X          8
+#define FAV_X          (card_menus() ? CARD_X : 8)
 #define FAV_Y          66
-#define FAV_GAP        6
+#define FAV_GAP        (card_menus() ? CARD_GAP : 6)
 #define FAV_CELL_H     57
 #define FAV_ROW_PITCH  (FAV_CELL_H + FAV_GAP)
 #define FAV_VIEW_H     (FAV_VIS_ROWS * FAV_ROW_PITCH - FAV_GAP)
@@ -33,11 +33,13 @@ bool favorites_is_for(const char *act_id) {
     return act_id && act_id[0] && strcmp(act_id, s_fav_activity) == 0;
 }
 
-#define FAV_NARROW_W   ((FB_WIDTH - 20 - (FAV_COLS - 1) * FAV_GAP) / FAV_COLS) /* clears the scrollbar */
+#define FAV_NARROW_W   ((FB_WIDTH - (card_menus() ? 2 * CARD_X : 20) - (FAV_COLS - 1) * FAV_GAP) / FAV_COLS) /* clears the scrollbar */
 
 static int fav_cell_h(void) {
     return ui_tile_h(FAV_NARROW_W, FAV_CELL_H);
 }
+
+int favorites_view_h(void) { return FAV_VIEW_H; }
 
 int favorites_row_pitch(void) {
     return fav_cell_h() + FAV_GAP;
@@ -85,7 +87,7 @@ void favorites_press(int n) {
 }
 
 void render_favorites_screen(void) {
-    ui_label(14, UI_CONTENT_Y, 212, 28, tr(STR_FAVORITES), &g_font_title, RGB_TEAL, false);
+    ui_label(14, UI_CONTENT_Y, 212, card_menus() ? SETTINGS_LIST_Y - UI_CONTENT_Y : 28, tr(STR_FAVORITES), &g_font_title, RGB_TEAL, false);
     int total = get_active_btn_count(RF_CTYPE_FAVORITE);
     if (total <= 0) {
         fb_draw_text_aa(14, FAV_Y + 20, tr(STR_NO_COMMANDS), RGB_WHITE, &g_font_title);

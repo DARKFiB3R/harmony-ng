@@ -36,7 +36,16 @@ static inline bool spacious_list(void) {
 #define ACT_FOOTER_GRID_PITCH (ACT_FOOTER_TILE_H + ACT_CARD_GAP) /* one row and the gap below it */
 #define LIST_PAGE_SIZE    7   /* command and device rows per page */
 #define LIST_ROW_H        34
-#define LIST_ROW_GAP      5
+/* "menus": "cards": one margin, gap and row height (ui_card_row_h()) on every page of cards */
+#define CARD_X            6
+#define CARD_W            (FB_WIDTH - 2 * CARD_X)
+#define CARD_GAP          4
+#define CARD_INSET        10 /* from the frame to the text */
+#define CARD_ICON         22
+#define CARD_ICON_TEXT    41 /* from the frame to the text beside an icon */
+static inline bool card_menus(void) { return g_theme.menus == MENUS_CARDS; }
+int ui_card_row_h(void);
+#define LIST_ROW_GAP      (card_menus() ? CARD_GAP : 5)
 #define SETTINGS_HEADING_Y 42 /* heading of a Settings page, below the status bar */
 #define SETTINGS_LIST_Y   66
 /* With the title in the status bar a Settings page has no heading row of its own, which leaves
@@ -45,8 +54,8 @@ static inline int settings_top(void) { return g_theme.title_left ? UI_CONTENT_Y 
 static inline int settings_bottom(void) {
     return g_theme.title_left && g_theme.footer_navigation ? STOCK_FOOTER_Y : FB_HEIGHT;
 }
-#define SETTINGS_ACTION_H      49
-#define SETTINGS_ACTION_GAP    10
+#define SETTINGS_ACTION_H      (card_menus() ? ui_card_row_h() : 49)
+#define SETTINGS_ACTION_GAP    (card_menus() ? CARD_GAP : 10)
 #define SETTINGS_BOTTOM_Y      (FB_HEIGHT - SETTINGS_ACTION_H - 8)
 #define HDR_BAR_H         34  /* the flat status bar of "header": "title_left", with its line */
 #define HDR_GEAR_W        34  /* touch width of the gear at the left of the status bar */
@@ -104,6 +113,7 @@ bool ui_header_title_fits(const char *title); /* in full, without "..." */
 /* Edge-lit surface for a single active target on an otherwise flat list. */
 void ui_highlight(int x, int y, int w, int h, uint16_t tint, bool pressed);
 void ui_confirm_key(int x, int y, int w, int h);
+void ui_card(int x, int y, int w, int h, bool selected, bool pressed);
 void ui_key(int x, int y, int w, int h, bool focused, bool pressed);
 void ui_cell(int x, int y, int w, int h, bool focused, bool pressed);
 void ui_row(int x, int y, int w, int h, bool focused, bool pressed, bool divider);
@@ -184,6 +194,8 @@ int ui_row_icon_size_beside(int size, int row_h, const char *text, const font_aa
 int ui_tile_h(int w, int h);
 bool ui_draw_tile(int x, int y, int w, int h, const char *icon, const char *caption, uint16_t colour);
 int ui_screen_btn_row_h(void);
+static inline int ui_screen_btn_gap(void) { return card_menus() ? CARD_GAP : 6; }
+int ui_menu_pitch(void); /* of the menu opened from the footer */
 int ui_list_row_h(void);
 int ui_list_row_pitch(void);
 int ui_list_page_size(void);
@@ -287,6 +299,7 @@ void render_favorites_screen(void);
 bool favorites_open(void);
 bool favorites_is_for(const char *act_id);
 int favorites_row_pitch(void);
+int favorites_view_h(void);
 int favorites_item_at(int x, int y, int scroll);
 void favorites_item_y(int idx, int *top_rel, int *bot_rel, int *total_h);
 void favorites_press(int n);

@@ -24,10 +24,17 @@
 static const uint16_t k_durations[SLEEP_N_DURATIONS] = { 15, 30, 45, 60, 90, 120, 180, 240 };
 
 /* The grid: two columns of duration buttons, then Cancel across the width */
-#define SLEEP_GRID_Y   (UI_CONTENT_Y + 70)
-#define SLEEP_CELL_H   36
-#define SLEEP_CELL_GAP 6
-#define SLEEP_CELL_W   ((FB_WIDTH - 24 - SLEEP_CELL_GAP) / 2)
+#define SLEEP_GRID_Y   (UI_CONTENT_Y + (card_menus() ? 60 : 70))
+#define SLEEP_CELL_GAP (card_menus() ? CARD_GAP : 6)
+#define SLEEP_X        (card_menus() ? CARD_X : 12)
+#define SLEEP_CELL_W   ((FB_WIDTH - 2 * SLEEP_X - SLEEP_CELL_GAP) / 2)
+#define SLEEP_CELL_H   sleep_cell_h()
+/* A card's height, or less where five rows of them would not fit */
+static int sleep_cell_h(void) {
+    if (!card_menus()) return 36;
+    int h = ui_card_row_h(), room = (FB_HEIGHT - CARD_GAP - SLEEP_GRID_Y) / 5 - CARD_GAP;
+    return h < room ? h : room;
+}
 #define SLEEP_CANCEL_Y (SLEEP_GRID_Y + 4 * (SLEEP_CELL_H + SLEEP_CELL_GAP))
 #define SLEEP_CANCEL   SLEEP_N_DURATIONS  /* the index of Cancel */
 
@@ -199,7 +206,7 @@ static void duration_label(int i, char *out, size_t len) {
     else snprintf(out, len, tr(STR_SLEEP_HOURS_MINUTES), m / 60, m % 60);
 }
 
-static int cell_x(int i) { return 12 + (i % 2) * (SLEEP_CELL_W + SLEEP_CELL_GAP); }
+static int cell_x(int i) { return SLEEP_X + (i % 2) * (SLEEP_CELL_W + SLEEP_CELL_GAP); }
 static int cell_y(int i) { return SLEEP_GRID_Y + (i / 2) * (SLEEP_CELL_H + SLEEP_CELL_GAP); }
 
 static void draw_cell(int x, int y, int w, const char *label, bool sel, bool enabled, uint16_t text) {
@@ -232,8 +239,8 @@ void render_sleep(void) {
             }
             break;
     }
-    ui_label(12, y + 34, 216, 25, buf, &g_font_main, color, false);
-    fb_fill_rect(12, y + 60, FB_WIDTH - 24, 1, RGB_DIVIDER);
+    ui_label(card_menus() ? 14 : 12, y + (card_menus() ? 29 : 34), 212, 25, buf, &g_font_main, color, false);
+    if (!card_menus()) fb_fill_rect(12, y + 60, FB_WIDTH - 24, 1, RGB_DIVIDER);
 
     bool enabled = s_sleep.state == SLEEP_READY || s_sleep.state == SLEEP_ERROR;
     for (int i = 0; i < SLEEP_N_DURATIONS; i++) {
@@ -241,7 +248,7 @@ void render_sleep(void) {
         draw_cell(cell_x(i), cell_y(i), SLEEP_CELL_W, buf, enabled && s_sleep.sel == i, enabled, RGB_WHITE);
     }
     if (s_sleep.active) {
-        draw_cell(12, SLEEP_CANCEL_Y, FB_WIDTH - 24, tr(STR_SLEEP_CANCEL), enabled && s_sleep.sel == SLEEP_CANCEL,
+        draw_cell(SLEEP_X, SLEEP_CANCEL_Y, FB_WIDTH - 2 * SLEEP_X, tr(STR_SLEEP_CANCEL), enabled && s_sleep.sel == SLEEP_CANCEL,
                   enabled, RGB_RED);
     }
     pthread_mutex_unlock(&s_sleep_lock);
@@ -305,7 +312,7 @@ void ui_sleep_handle_tap(int x, int y) {
     if (s_sleep.state == SLEEP_DONE ||
         (y >= UI_CONTENT_Y && y < UI_CONTENT_Y + SLEEP_TITLE_ROW_H && x < FB_WIDTH / 2)) {
         close_locked(); /* the back button (and the title next to it) */
-    } else if (s_sleep.active && y >= SLEEP_CANCEL_Y && y < SLEEP_CANCEL_Y + SLEEP_CELL_H && x >= 12 && x < FB_WIDTH - 12) {
+    } else if (s_sleep.active && y >= SLEEP_CANCEL_Y && y < SLEEP_CANCEL_Y + SLEEP_CELL_H && x >= SLEEP_X && x < FB_WIDTH - SLEEP_X) {
         s_sleep.sel = SLEEP_CANCEL;
         pick_locked(SLEEP_CANCEL);
     } else {

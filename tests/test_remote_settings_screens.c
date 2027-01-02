@@ -381,6 +381,65 @@ static void finish_scroll(void) {
     while (list_scroll_settling()) list_scroll_tick(get_monotonic_ms() + 5000);
 }
 
+/* The menu has the theme's colours under a menu style, and Original's blue without one */
+static void check_menu_colours(void) {
+    const uint8_t menus = g_theme.menus;
+    const bool footer = g_theme.footer_navigation;
+    g_theme.footer_navigation = true;
+    ui_menu_open();
+    for (int style = MENUS_DEFAULT; style <= MENUS_ROWS; style++) {
+        g_theme.menus = style;
+        render_menu();
+        int blue = 0;
+        for (int i = 0; i < FB_WIDTH * FB_HEIGHT; i++) blue += g_backbuffer[i] == 0x1b53 || g_backbuffer[i] == 0x120c;
+        if ((blue > 0) != (style == MENUS_DEFAULT)) {
+            printf("[-] menu style %d: %d pixels of Original's blue\n", style, blue);
+            s_fail = 1;
+        }
+    }
+    ui_menu_close();
+    g_theme.menus = menus;
+    g_theme.footer_navigation = footer;
+}
+
+/* Every list of cards has the same margin and row height, at every menu size, with and without a footer */
+static void check_card_rows(void) {
+    const uint8_t menus = g_theme.menus;
+    const bool footer = g_theme.footer_navigation;
+    const ui_view_t view = g_current_view;
+    const int menu_size = g_menu_font_size, browse = g_browse_dev;
+    g_theme.menus = MENUS_CARDS;
+    for (int i = 0; i < 2 * (RF_FONT_XLARGE + 1); i++) {
+        g_theme.footer_navigation = i & 1;
+        g_menu_font_size = i / 2;
+        theme_apply_font_size(g_font_size);
+        const int pitch = ui_card_row_h() + CARD_GAP;
+        for (int list = 0; list < 4; list++) {
+            list_geom_t g;
+            g_menu_open = list == 3;
+            if (list == 3 && !g_theme.footer_navigation) break;
+            g_current_view = list ? VIEW_DEVICE_BROWSER : VIEW_DEVICES;
+            g_browse_dev = list == 2 ? 0 : -1;
+            if (!list_geometry(&g) || g.row_pitch != pitch) {
+                printf("[-] cards: list %d has rows of %d px, not %d\n", list, g.row_pitch, pitch);
+                s_fail = 1;
+            }
+            theme_select_fonts(g_current_view, g_browse_dev >= 0);
+            if (!g_menu_open && &g_font_main != theme_card_name_font()) {
+                printf("[-] cards: list %d has a text size of its own\n", list);
+                s_fail = 1;
+            }
+        }
+        g_menu_open = false;
+    }
+    g_menu_font_size = menu_size;
+    g_browse_dev = browse;
+    g_current_view = view;
+    g_theme.menus = menus;
+    g_theme.footer_navigation = footer;
+    theme_apply_font_size(g_font_size);
+}
+
 static void check_card_pages(void) {
     static const int pages[] = { SETTINGS_VIEW_CATEGORIES, SETTINGS_VIEW_ACTIVITIES, SETTINGS_VIEW_DISPLAY, SETTINGS_VIEW_TOUCH,
                                  SETTINGS_VIEW_POWER, SETTINGS_VIEW_SYSTEM, SETTINGS_VIEW_HOME_LAYOUT,
@@ -680,6 +739,8 @@ int main(void) {
         g_theme.footer_navigation = footer;
         check_settings_layout();
     }
+    check_menu_colours();
+    check_card_rows();
     check_card_pages();
     g_theme.title_left = g_theme.footer_navigation = false;
 

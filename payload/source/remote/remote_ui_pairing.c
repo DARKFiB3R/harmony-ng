@@ -122,8 +122,8 @@ void render_pairing_screen(void) {
                                  searching ? STR_STOP_PAIRING : paired ? STR_UNPAIR_FROM_HUB : STR_START_PAIRING;
         bool down = ui_pressed(0, y, FB_WIDTH, PAIR_ACTION_H);
         bool selected = i == g_selected_pair_opt;
-        if (g_theme.glass_controls) {
-            ui_key(10, y, FB_WIDTH - 20, PAIR_ACTION_H, selected, down);
+        if (g_theme.glass_controls || g_theme.menus == MENUS_CARDS) {
+            ui_key(card_menus() ? CARD_X : 10, y, card_menus() ? CARD_W : FB_WIDTH - 20, PAIR_ACTION_H, selected, down);
         } else if (wipe) {
             if (g_has_wallpaper) fb_fill_rect(10, y, FB_WIDTH - 20, PAIR_ACTION_H, RGB_BG);
             if (selected || down) {
@@ -147,8 +147,9 @@ void render_not_paired_screen(void) {
     ui_label(10, 161, 220, 25, tr(STR_CONTROL_ACTS_DEVS), &g_font_main, RGB_TEXT_MUTED, true);
     bool pressed = ui_pressed(16, 190, FB_WIDTH - 32, 76);
     if (g_theme.glass_controls) ui_key(10, 201, FB_WIDTH - 20, 52, true, pressed);
+    else if (card_menus()) ui_card(CARD_X, 207, CARD_W, ui_card_row_h(), true, pressed);
     else ui_row(10, 201, FB_WIDTH - 20, 52, true, pressed, false);
-    ui_label(22, 201, FB_WIDTH - 44, 52, tr(STR_PAIR_TO_HUB), &g_font_title, RGB_WHITE, true);
+    ui_label(22, card_menus() ? 207 : 201, FB_WIDTH - 44, card_menus() ? ui_card_row_h() : 52, tr(STR_PAIR_TO_HUB), &g_font_title, RGB_WHITE, true);
     /* The physical shortcut still works when the touch sensor does not. */
     ui_label(10, 264, 220, 50, tr(STR_HOLD_KEYS_TO_PAIR), &g_font_main, RGB_TEXT_MUTED, true);
 }

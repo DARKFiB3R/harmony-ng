@@ -37,6 +37,8 @@ int ui_menu_item_count(void) {
     return menu_items(items);
 }
 
+int ui_menu_pitch(void) { return card_menus() ? ui_card_row_h() + CARD_GAP : 54; }
+
 static int saved_list_offset;
 
 void ui_menu_open(void) {
@@ -87,25 +89,33 @@ void render_menu(void) {
             [MENU_EDIT] = STR_EDIT_WEBUI, [MENU_SLEEP] = STR_SLEEP_TIMER, [MENU_FAVORITES] = STR_FAVORITES,
             [MENU_APPS] = STR_APPS
         };
-        if (g_theme.glass_rows && g_has_wallpaper)
+        /* A theme with a menu style of its own brings its colours too */
+        const bool cards = g_theme.menus == MENUS_CARDS, rows = g_theme.menus == MENUS_ROWS;
+        const bool themed = g_theme.glass_rows || cards || rows;
+        if (themed && g_has_wallpaper)
             memcpy(g_backbuffer, g_bg_wallpaper, sizeof(g_backbuffer));
-        else fb_fill_rect(0, 0, FB_WIDTH, FB_HEIGHT, g_theme.glass_rows ? RGB_BG : 0x1b53);
-        fb_fill_rect(0, 0, FB_WIDTH, 36, g_theme.glass_rows ? g_theme.pal.header : 0x120c);
+        else fb_fill_rect(0, 0, FB_WIDTH, FB_HEIGHT, themed ? RGB_BG : 0x1b53);
+        fb_fill_rect(0, 0, FB_WIDTH, 36, themed ? g_theme.pal.header : 0x120c);
         fb_draw_text_aa(8,8,tr(STR_ORIGINAL_MENU),RGB_WHITE,&g_font_title);
         fb_draw_text_aa(213,8,"X",RGB_WHITE,&g_font_title);
+        const int pitch = ui_menu_pitch();
+        const font_aa_t *name = cards ? theme_card_name_font() : &g_font_title;
         int off=list_scroll_offset(); fb_clip_rows(38,320);
         for(int i=0;i<n;i++) {
-            int y=38+i*54-off;
-            if(y+54<=38 || y>=320)continue;
-            if (g_theme.glass_rows)
+            int y=38+i*pitch-off;
+            if(y+pitch<=38 || y>=320)continue;
+            const bool down = y >= 38 && ui_panel_pressed(0, y, FB_WIDTH, pitch);
+            if (cards) ui_card(CARD_X, y + CARD_GAP, CARD_W, pitch - CARD_GAP, i == g_menu_sel && ui_local_focus(), down);
+            else if (rows) ui_row(8, y, FB_WIDTH - 16, 52, i == g_menu_sel && ui_local_focus(), down, i + 1 < n);
+            else if (g_theme.glass_rows)
                 fb_glass_card(6, y + 3, FB_WIDTH - 12, 48, i == g_menu_sel ? RGB_CARD_SEL : RGB_CARD);
-            if (i == g_menu_sel)
+            if (i == g_menu_sel && !cards && !rows)
                 fb_fill_rect(0, y, 4, 53, RGB_WHITE);
             char fit[128];
-            fb_draw_text_aa(14, y + (54 - g_font_title.height) / 2,
-                            fb_fit_text_aa(fit, sizeof(fit), tr(labels[items[i]]), &g_font_title, FB_WIDTH - 28),
-                            RGB_WHITE, &g_font_title);
-            if (!g_theme.glass_rows) fb_fill_rect(8,y+53,224,1,0x5497);
+            fb_draw_text_aa(cards ? CARD_X + CARD_INSET : 14, y + (pitch + (cards ? CARD_GAP : 0) - name->height) / 2,
+                            fb_fit_text_aa(fit, sizeof(fit), tr(labels[items[i]]), name, FB_WIDTH - 32),
+                            RGB_WHITE, name);
+            if (!themed) fb_fill_rect(8,y+53,224,1,0x5497);
         }
         fb_clip_reset();return;
     }

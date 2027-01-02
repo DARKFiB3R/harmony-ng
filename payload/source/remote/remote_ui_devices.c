@@ -56,8 +56,8 @@ const uint8_t ui_activity_grids[UI_ACTIVITY_GRID_COUNT] = {
 static int compute_screen_btn_rects(screen_btn_rect_t *rects, int max, int *out_total_h) {
     int total = get_active_btn_count(RF_CTYPE_SCREEN_BTN);
     int row_h = ui_screen_btn_row_h();
-    const int gap = 6;
-    const int avail_w = FB_WIDTH - 20; /* 8 px left, 12 px right (clears scrollbar) */
+    const int gap = ui_screen_btn_gap(), left = card_menus() ? CARD_X : 8;
+    const int avail_w = card_menus() ? CARD_W : FB_WIDTH - 20; /* 8 px left, 12 px right (clears scrollbar) */
     if (g_activity_grid != RF_GRID_DEFAULT) {
         int cols, visible;
         ui_grid_dims(g_activity_grid, &cols, &visible);
@@ -66,13 +66,13 @@ static int compute_screen_btn_rects(screen_btn_rect_t *rects, int max, int *out_
         for (int i = 0; rects && i < total && i < max; ++i) {
             int col = i % cols;
             if (remote_lang_is_rtl()) col = cols - 1 - col;
-            rects[i] = (screen_btn_rect_t){8 + col * (width + gap),
+            rects[i] = (screen_btn_rect_t){left + col * (width + gap),
                 UI_CONTENT_Y + (i / cols) * pitch, width, pitch - gap, RF_BTN_WIDTH_FULL};
         }
         if (out_total_h) *out_total_h = total ? ((total + cols - 1) / cols) * pitch - gap : 0;
         return total;
     }
-    int cur_x = 8, cur_y = UI_CONTENT_Y, line_h = 0;
+    int cur_x = left, cur_y = UI_CONTENT_Y, line_h = 0;
     bool row_has = false;
     int written = 0;
 
@@ -84,8 +84,8 @@ static int compute_screen_btn_rects(screen_btn_rect_t *rects, int max, int *out_
         else if (w_enum == RF_BTN_WIDTH_THIRD) bw = (avail_w - 2 * gap) / 3;
         int bh = w_enum == RF_BTN_WIDTH_THIRD ? ui_tile_h(bw, row_h) : row_h;
 
-        if (row_has && (w_enum == RF_BTN_WIDTH_FULL || cur_x + bw > 8 + avail_w + 1)) {
-            cur_x = 8;
+        if (row_has && (w_enum == RF_BTN_WIDTH_FULL || cur_x + bw > left + avail_w + 1)) {
+            cur_x = left;
             cur_y += line_h + gap;
             line_h = 0;
             row_has = false;
@@ -98,7 +98,7 @@ static int compute_screen_btn_rects(screen_btn_rect_t *rects, int max, int *out_
         cur_x += bw + gap;
         row_has = true;
         if (w_enum == RF_BTN_WIDTH_FULL) {
-            cur_x = 8;
+            cur_x = left;
             cur_y += line_h + gap;
             line_h = 0;
             row_has = false;
@@ -677,6 +677,8 @@ static void draw_half_button(int x, int y, int w, int h, const char *icon, const
     int room = w - HALF_LABEL_X - 2;
     /* the state's mark is in the top right corner, over the end of a label that fills its room */
     if (mark_w && !rtl && fb_text_width_aa(label, &g_font_main) > room - mark_w) room -= mark_w;
+    char fit[RF_BUTTON_LABEL_SIZE];
+    if (card_menus()) label = fb_fit_text_aa(fit, sizeof(fit), label, &g_font_main, room);
     ui_label_side(rtl ? x + 2 : x + HALF_LABEL_X, y + 1, room, h - 2, label, &g_font_main, RGB_WHITE, rtl);
 }
 
@@ -729,7 +731,7 @@ void render_devices_screen(void) {
         if (confirming) {
             ui_confirm_key(x, y, w, h);
         } else {
-            if (spacious_list() && w_enum == RF_BTN_WIDTH_FULL && !icon_only) {
+            if (spacious_list() && w_enum == RF_BTN_WIDTH_FULL && !icon_only && g_theme.menus != MENUS_CARDS) {
                 if (is_sel || is_held || ui_pressed(x,y,w,h)) fb_fill_rect(x,y,w,h,RGB_CARD_SEL);
                 fb_fill_rect(0,y+h,FB_WIDTH,1,RGB_DIVIDER);
             } else if (g_theme.glass_rows) {
@@ -823,8 +825,8 @@ void render_devices_screen(void) {
         } else {
             bool icon_drawn = false;
             if (!confirming && has_btn_icon)
-                icon_drawn = blit_png_file(rtl ? x+w-30 : x+8, y + (h - 22) / 2, 22, 22, btn_icon_path);
-            int tx = icon_drawn ? (x + 36) : (x + 10);
+                icon_drawn = blit_png_file(rtl ? x+w-30 : x+(card_menus() ? CARD_INSET : 8), y + (h - 22) / 2, 22, 22, btn_icon_path);
+            int tx = icon_drawn ? (x + (card_menus() ? CARD_ICON_TEXT : 36)) : (x + 10);
             int max_tw = (x + w - 8) - tx - mark_w;
             if (rtl) max_tw -= 2; /* match the mirrored 10px text inset */
             if (w_enum == RF_BTN_WIDTH_FULL && is_sel) max_tw -= 14;
@@ -835,7 +837,7 @@ void render_devices_screen(void) {
                 int right = icon_drawn ? x+w-36 : x+w-10;
                 fb_draw_text_aa(right-fb_text_width_aa(fit,f),ty,fit,text_col,f);
             } else {
-                ui_label(tx, y + 1, max_tw, h - 2, disp, f, text_col,
+                ui_label(tx, y + 1, max_tw, h - 2, card_menus() ? fit : disp, f, text_col,
                          w_enum == RF_BTN_WIDTH_HALF && !icon_drawn);
             }
             if (w_enum == RF_BTN_WIDTH_FULL && is_sel && !confirming) {
@@ -1070,7 +1072,7 @@ const rf_dev_cmd_t *browser_cmd(int n) {
 /* Fit whole command rows between the back heading and the bottom edge. */
 int browser_row_height(void) {
     int h = ui_list_row_h();
-    if (!device_browser_in_sub()) return h;
+    if (!device_browser_in_sub() || card_menus()) return h;
     int available = FB_HEIGHT - SETTINGS_LIST_Y - 6 + LIST_ROW_GAP;
     int rows = available / (h + LIST_ROW_GAP);
     return rows > 0 ? available / rows - LIST_ROW_GAP : h;
@@ -1115,7 +1117,7 @@ static void browser_label(const char *name, char *out, size_t size) {
     out[o] = '\0';
 }
 
-#define BROWSER_X 8
+#define BROWSER_X (card_menus() ? CARD_X : 8)
 
 /* The screen showing the activity card a device was opened from, or -1 */
 static int s_card_view = -1;
@@ -1639,32 +1641,37 @@ static void device_list_row(int dev, const char *label, const char *row_icon, in
                             bool pressed, bool divider, bool chevron) {
     if (g_theme.glass_rows) fb_glass_card(6, y + 1, FB_WIDTH - 12, card_h - 2, (is_sel || pressed) ? RGB_CARD_SEL : RGB_CARD);
     else ui_row(BROWSER_X, y, FB_WIDTH - 2 * BROWSER_X, card_h, is_sel, pressed, divider);
+    const bool card = card_menus();
+    const int icon_x = card ? CARD_X + CARD_INSET : 10;
     bool has_icon = false;
     if (dev >= 0) label = g_rf_devices[dev].name;
-    int icon_size = ui_row_icon_size_beside(32, card_h, label, ui_device_font(), FB_WIDTH - 22 - 49);
+    int icon_size = card ? CARD_ICON : ui_row_icon_size_beside(32, card_h, label, ui_device_font(), FB_WIDTH - 22 - 49);
     int icon_y = y + (card_h - icon_size) / 2;
     if (dev >= 0) {
         char dev_icon_path[128] = {0};
         /* a Home Assistant device the Hub says is off: its icon greyed and faded (5.3) */
         bool off = remote_ha_power(dev) == 0;
         has_icon = device_icon(dev, dev_icon_path, sizeof(dev_icon_path)) &&
-                   (off ? blit_png_file_faded(10, icon_y, icon_size, icon_size, dev_icon_path)
-                        : blit_png_file(10, icon_y, icon_size, icon_size, dev_icon_path));
+                   (off ? blit_png_file_faded(icon_x, icon_y, icon_size, icon_size, dev_icon_path)
+                        : blit_png_file(icon_x, icon_y, icon_size, icon_size, dev_icon_path));
     } else if (row_icon && row_icon[0]) {
         /* a Home Assistant level: a group's square icon as a device's; the stock home image
            (108x88) kept in proportion */
         if (strstr(row_icon, "/notification/home.png"))
-            has_icon = blit_png_logo(10, icon_y, icon_size, icon_size, row_icon, true, false);
+            has_icon = blit_png_logo(icon_x, icon_y, icon_size, icon_size, row_icon, true, false);
         else
-            has_icon = blit_png_file(10, icon_y, icon_size, icon_size, row_icon);
+            has_icon = blit_png_file(icon_x, icon_y, icon_size, icon_size, row_icon);
     }
-    int text_x = has_icon ? 17 + icon_size : 16;
+    int text_x = card ? CARD_X + (has_icon ? CARD_ICON_TEXT : CARD_INSET) : has_icon ? 17 + icon_size : 16;
+    int text_w = FB_WIDTH - (card ? 29 : 22) - text_x;
+    char fit[REMOTE_HA_GROUP_SIZE + 64];
+    if (card) label = fb_fit_text_aa(fit, sizeof(fit), label, ui_device_font(), text_w);
     /* the bridge is away (5.3): its devices and their rows greyed */
     bool greyed = dev >= 0 ? device_away(dev)
                   : dev <= DEVLIST_GROUP_ROW(0) ? user_group_away(DEVLIST_GROUP_ROW(dev)) : remote_ha_away();
-    ui_label(text_x, y, FB_WIDTH - 22 - text_x, card_h, label, ui_device_font(),
+    ui_label(text_x, y, text_w, card_h, label, ui_device_font(),
              greyed ? RGB_TEXT_MUTED : RGB_WHITE, false);
-    if (chevron) fb_chevron(FB_WIDTH - 14, y + card_h / 2, false, is_sel ? RGB_TEAL : RGB_TEXT_MUTED);
+    if (chevron) fb_chevron(FB_WIDTH - (card ? 18 : 14), y + card_h / 2, false, is_sel || card ? RGB_TEAL : RGB_TEXT_MUTED);
 }
 
 /* Both opening the browser and swiping towards it use this geometry.
@@ -1995,7 +2002,8 @@ static void command_row(int y, int width, int card_h, const char *label, uint16_
     int icon_size = ui_row_icon_size(20, card_h, width), iy = y + (card_h - icon_size) / 2;
     if (icon && icon_only && blit_png_file(BROWSER_X + (width - icon_size) / 2, iy, icon_size, icon_size, icon)) return;
     bool rtl = label_is_rtl(label);
-    int x = BROWSER_X + 6, room = width - 12;
+    const int inset = card_menus() ? CARD_INSET : 6;
+    int x = BROWSER_X + inset, room = width - 2 * inset;
     /* An icon must never displace a command name. */
     int left = room - 6 - fb_text_width_aa(label, &g_font_main);
     if (icon && left >= 20) {
@@ -2006,6 +2014,8 @@ static void command_row(int y, int width, int card_h, const char *label, uint16_
             if (rtl) x += icon_size + 6;
         }
     }
+    char fit[HA_LABEL_BUF + REMOTE_HA_OPTION_SIZE + 5];
+    if (card_menus()) label = fb_fit_text_aa(fit, sizeof(fit), label, &g_font_main, room);
     ui_label_side(x, y, room, card_h, label, &g_font_main, col, rtl);
 }
 
@@ -2195,7 +2205,11 @@ static void render_device_page(bool preview) {
                 }
             } else if (kind == RF_HA_KIND_SELECT) {
                 /* it opens the list of its options */
-                ui_label_side(BROWSER_X + 6, y, width - 26, card_h, text, &g_font_main, col, false);
+                const int inset = card_menus() ? CARD_INSET : 6;
+                char fit[sizeof(text)];
+                ui_label_side(BROWSER_X + inset, y, width - 20 - inset, card_h,
+                              card_menus() ? fb_fit_text_aa(fit, sizeof(fit), text, &g_font_main, width - 20 - inset) : text,
+                              &g_font_main, col, false);
                 fb_chevron(BROWSER_X + width - 12, y + card_h / 2, false, is_sel ? RGB_TEAL : RGB_TEXT_MUTED);
             } else {
                 bool icon = !confirming && !away &&

@@ -242,6 +242,10 @@ static void device_list_geometry(list_geom_t *g, int selected) {
         .view_h = rows * pitch - LIST_ROW_GAP, .row_pitch = pitch,
         .total_h = count ? count * pitch - LIST_ROW_GAP : 0
     };
+    if (card_menus()) { /* down to the footer or the edge, not to the last whole row */
+        g->view_h = (g_theme.footer_navigation ? ui_content_bottom() : FB_HEIGHT) - UI_CONTENT_Y - CARD_GAP;
+        g->rows = (g->view_h + CARD_GAP) / pitch;
+    }
 }
 
 /* A list below a heading: a device's commands, a select's options, or a level of the Home
@@ -282,7 +286,7 @@ static bool settings_geometry(settings_subview_t page, int selected, list_geom_t
 static bool page_geometry(ui_view_t page, list_geom_t *g) {
     if (g_theme.footer_navigation && g_menu_open && page == ui_current_page()) {
         int count = ui_menu_item_count();
-        *g = (list_geom_t){200, 38, count, count, g_menu_sel, 282, 54, count * 54};
+        *g = (list_geom_t){200, 38, count, count, g_menu_sel, 282, ui_menu_pitch(), count * ui_menu_pitch()};
         return true;
     }
     if (home_scrolls_continuously() && home_page_index(page) >= 0) {
@@ -305,7 +309,7 @@ static bool page_geometry(ui_view_t page, list_geom_t *g) {
         /* Opening the running activity from Home selects the first key. */
         int selected = g_current_view == VIEW_ACTIVITIES ? 0 : g_selected_device_cmd;
         screen_btns_item_y(selected, NULL, NULL, &total_h);
-        int pitch = ui_screen_btn_row_h() + 6;
+        int pitch = ui_screen_btn_row_h() + ui_screen_btn_gap();
         int vh = activity_screen_bottom() - UI_CONTENT_Y;
         *g = (list_geom_t){ 1, UI_CONTENT_Y, LIST_PAGE_SIZE, get_active_dev_cmd_count(), selected,
                             vh, pitch, total_h };
@@ -320,7 +324,7 @@ static bool page_geometry(ui_view_t page, list_geom_t *g) {
         int total_h = 0;
         favorites_item_y(g_fav_sel, NULL, NULL, &total_h);
         int pitch = favorites_row_pitch();
-        int vh = 4 * (57 + 6) - 6;
+        int vh = favorites_view_h();
         *g = (list_geom_t){ 100, 66, 4, get_active_btn_count(RF_CTYPE_FAVORITE), g_fav_sel,
                             vh, pitch, total_h };
     } else if (page == VIEW_SETTINGS) {

@@ -203,6 +203,21 @@ void theme_select_menu_fonts(void) {
     g_theme.font_title = s_menu_title;
 }
 
+/* The name is a step above the value, and both follow the text size */
+const font_aa_t *theme_card_name_font(void) {
+    return menu_font_size() == RF_FONT_NORMAL && g_theme.font_main_large ? g_theme.font_main_large : theme_menu_font();
+}
+
+const font_aa_t *theme_card_value_font(void) {
+    if (menu_font_size() != RF_FONT_NORMAL && g_theme.font_main_large) return g_theme.font_main_large;
+    return g_theme.font_main_base ? g_theme.font_main_base : &g_font_main;
+}
+
+void theme_select_card_fonts(void) {
+    g_theme.font_main = theme_card_name_font();
+    g_theme.font_title = g_menu_font_size >= 0 && s_menu_title ? s_menu_title : s_sized_title ? s_sized_title : g_theme.font_title_base;
+}
+
 static const struct { const char *name; size_t offset; } PALETTE_ROLES[] = {
 #define ROLE(r) { #r, offsetof(theme_palette_t, r) }
     ROLE(bg), ROLE(card), ROLE(card_sel), ROLE(card_border), ROLE(divider), ROLE(outline), ROLE(text),
@@ -303,8 +318,19 @@ static unsigned read_large_views(const cJSON *root) {
     return mask;
 }
 
+/* The pages of cards outside Settings. The activities keep the size of their own, and so does a
+ * grid of an activity's buttons. */
+static bool card_page(unsigned view) {
+    return g_theme.menus == MENUS_CARDS && home_page_index(view) < 0 && view != VIEW_SETTINGS && view != VIEW_PAIRING &&
+           view != VIEW_NOT_PAIRED && view != VIEW_APP && !(view == VIEW_DEVICES && g_activity_grid != RF_GRID_DEFAULT);
+}
+
 void theme_select_fonts(unsigned view, bool inside_device) {
-    if (!s_large_views && g_menu_font_size < 0) return;
+    if (card_page(view)) {
+        theme_select_card_fonts();
+        return;
+    }
+    if (g_theme.menus != MENUS_CARDS && !s_large_views && g_menu_font_size < 0) return;
     if (g_menu_font_size >= 0 && (view == VIEW_SETTINGS || view == VIEW_PAIRING || view == VIEW_NOT_PAIRED)) {
         theme_select_menu_fonts();
         return;

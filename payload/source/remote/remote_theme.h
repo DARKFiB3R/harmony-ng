@@ -132,6 +132,11 @@ void theme_select_fonts(unsigned view, bool inside_device);
    changes while the menus have no size of their own */
 const font_aa_t *theme_menu_font(void);
 void theme_select_menu_fonts(void);
+/* "menus": "cards": the faces of a card's name and of the smaller line below it, at the menus' size */
+const font_aa_t *theme_card_name_font(void);
+const font_aa_t *theme_card_value_font(void);
+/* Both faces of a page of cards, for what is drawn next */
+void theme_select_card_fonts(void);
 
 /* The name of the theme after the current one: Classic, then the themes in THEME_DIR in
    name order */
