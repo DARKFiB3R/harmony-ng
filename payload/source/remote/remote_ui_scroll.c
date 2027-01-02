@@ -258,6 +258,12 @@ enum { KEY_HOME_PAGES = 201 };
 
 static bool is_home_grid(int key) { return key >= KEY_HOME_PAGES && key < KEY_HOME_PAGES + 2 * RF_ACT_PAGES_MAX && (key - KEY_HOME_PAGES) % 2; }
 
+static bool is_home_list(int key) { return key >= KEY_HOME_PAGES && key < KEY_HOME_PAGES + 2 * RF_ACT_PAGES_MAX; }
+
+/* Where each home list was left. A finger scrolls it without moving the selection, so coming back
+ * from another page's list returns here, unless the selection or the rows have changed since. */
+static struct { bool set; int scroll, sel, row_pitch, total_h; } s_home_left[2 * RF_ACT_PAGES_MAX];
+
 static bool page_geometry(ui_view_t page, list_geom_t *g) {
     if (g_theme.footer_navigation && g_menu_open && page == ui_current_page()) {
         int count = ui_menu_item_count();
@@ -324,6 +330,11 @@ static int clamp_scroll(const list_geom_t *g, int px) {
 /* A list shown for the first time opens on the page holding its selection. */
 static int initial_offset(const list_geom_t *g) {
     int top = 0;
+    if (is_home_list(g->key)) {
+        int i = g->key - KEY_HOME_PAGES;
+        if (s_home_left[i].set && s_home_left[i].sel == g->sel && s_home_left[i].row_pitch == g->row_pitch &&
+            s_home_left[i].total_h == g->total_h) return clamp_scroll(g, s_home_left[i].scroll);
+    }
     if (is_home_grid(g->key)) {
         /* The screen of three whole grid rows holding the selection */
         int screen = FOOTER_GRID_ROWS * g->row_pitch;
@@ -339,7 +350,7 @@ int list_render_offset(ui_view_t page, list_geom_t *g) {
     if (!page_geometry(page, g)) { *g = (list_geom_t){0}; return 0; }
     if (page == ui_current_page()) return list_scroll_offset();
     if (g->key == l.key) return clamp_scroll(g, l.scroll);
-    return g->sel ? initial_offset(g) : 0;
+    return g->sel || is_home_list(g->key) ? initial_offset(g) : 0;
 }
 
 int list_device_offset(list_geom_t *g, int parent_scroll) {
@@ -357,15 +368,27 @@ int list_level_offset(list_geom_t *g, int y, int count, int selected, int parent
     return parent_scroll < 0 ? initial_offset(g) : clamp_scroll(g, parent_scroll);
 }
 
+/* What the home list on screen shows now; list_sync() adds its scroll when it is left */
+static void keep_home_place(const list_geom_t *g) {
+    if (!is_home_list(g->key)) return;
+    int i = g->key - KEY_HOME_PAGES;
+    s_home_left[i].set = true;
+    s_home_left[i].sel = g->sel;
+    s_home_left[i].row_pitch = g->row_pitch;
+    s_home_left[i].total_h = g->total_h;
+}
+
 static bool list_sync(list_geom_t *g) {
     if (!list_geometry(g)) return false;
     if (g->key != l.key) {
+        if (is_home_list(l.key)) s_home_left[l.key - KEY_HOME_PAGES].scroll = l.settling ? l.settle_to : l.scroll;
         l.key = g->key;
         l.tracking = l.dragging = l.caught = l.settling = false;
         l.scroll = initial_offset(g);
     } else if (!l.dragging && !l.settling) {
         l.scroll = clamp_scroll(g, l.scroll);
     }
+    keep_home_place(g);
     return true;
 }
 
@@ -514,9 +537,16 @@ int list_scroll_offset(void) {
     return l.scroll;
 }
 
-void list_scroll_set_drag(int px) {
+/* The list on screen opens as if it had not been shown before */
+static void open_afresh(void) {
     list_geom_t g;
     l.key = -1;
+    if (list_geometry(&g) && is_home_list(g.key)) s_home_left[g.key - KEY_HOME_PAGES].set = false;
+}
+
+void list_scroll_set_drag(int px) {
+    list_geom_t g;
+    open_afresh();
     if (!list_sync(&g)) return;
     l.scroll -= px;
     l.dragging = px != 0; /* held where the finger left it, past the ends too */
@@ -524,7 +554,7 @@ void list_scroll_set_drag(int px) {
 
 void list_scroll_to(int px) {
     list_geom_t g;
-    l.key = -1;
+    open_afresh();
     if (list_sync(&g)) l.scroll = clamp_scroll(&g, px);
 }
 
